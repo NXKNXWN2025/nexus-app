@@ -1,0 +1,74 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Payment {
+  id             String        @id @default(uuid())
+  user_id        String
+  amount         Decimal
+  currency       String        // 'USDT' or 'VES'
+  payment_method String        // 'BINANCE_PAY' or 'PAGO_MOVIL_C2P'
+  status         PaymentStatus @default(PENDING)
+  reference_id   String?       @unique // TXID de Binance o Referencia interbancaria
+  created_at     DateTime      @default(now())
+  updated_at     DateTime      @updatedAt
+}
+
+model PromoRedemption {
+  id            String   @id @default(uuid())
+  user_id       String
+  code          String
+  duration_days Int
+  promo_type    String   // 'promo' | 'premium'
+  created_at    DateTime @default(now())
+
+  @@unique([user_id, code])
+  @@index([code])
+}
+
+enum PaymentStatus {
+  PENDING
+  SUCCESS
+  FAILED
+  EXPIRED
+}
+
+model AiUsage {
+  id           String   @id @default(uuid())
+  user_id      String   @unique
+  count        Int      @default(0)
+  window_start DateTime @default(now())
+  updated_at   DateTime @updatedAt
+}
+
+model EncryptedBackup {
+  id         String   @id @default(uuid())
+  user_id    String   @unique
+  payload    String
+  checksum   String?
+  updated_at DateTime @updatedAt
+}
+
+model UserSubscription {
+  id         String   @id @default(uuid())
+  user_id    String   @unique
+  plan       String   @default("DELUXE")
+  is_active  Boolean  @default(true)
+  expires_at DateTime
+  updated_at DateTime @updatedAt
+}
+
+model User {
+  id            String   @id @default(uuid())
+  email         String   @unique
+  password_hash String
+  name          String
+  role          String   @default("personal") // "personal" | "professional"
+  created_at    DateTime @default(now())
+  updated_at    DateTime @updatedAt
+}

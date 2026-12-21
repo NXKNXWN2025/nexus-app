@@ -1,0 +1,37 @@
+{
+  "name": "nexus-payment-gateway",
+  "version": "2.0.0",
+  "description": "Backend seguro de pagos Nexus (Binance Pay, Pago Móvil, admin API)",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "jest",
+    "dev": "node --watch src/server.js"
+  },
+  "dependencies": {
+    "@neon/config": "^1.18.1",
+    "@neon/env": "^2.1.30",
+    "@prisma/client": "^5.5.2",
+    "axios": "^1.6.0",
+    "dotenv": "^17.4.2",
+    "express": "^4.18.2",
+    "imap-simple": "^5.1.0",
+    "mailparser": "^3.9.11",
+    "uuid": "^9.0.1"
+  },
+  "devDependencies": {
+    "jest": "^29.7.0",
+    "prisma": "^5.5.2",
+    "supertest": "^6.3.4"
+  },
+  "jest": {
+    "testEnvironment": "node",
+    "testMatch": [
+      "**/*.test.js"
+    ],
+    "collectCoverageFrom": [
+      "src/**/*.js",
+      "!src/tests/**"
+    ]
+  }
+}

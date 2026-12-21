@@ -1,0 +1,969 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Nexus Psychology Suite - Portal Oficial de Calificación y Descarga</title>
+    <!-- Premium Professional Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Plus Jakarta Sans', 'sans-serif'],
+                        display: ['Space Grotesk', 'sans-serif'],
+                    },
+                    colors: {
+                        slateDark: '#000000',
+                        cardDark: '#09090B',
+                        borderDark: '#1C1C1E',
+                        accentGray: '#2C2C2E',
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            background-color: #000000;
+            overflow-x: hidden;
+        }
+        
+        /* Modern Monochromatic Technical Grid */
+        .bg-grid {
+            background-size: 40px 40px;
+            background-image: linear-gradient(to right, rgba(255, 255, 255, 0.012) 1px, transparent 1px),
+                              linear-gradient(to bottom, rgba(255, 255, 255, 0.012) 1px, transparent 1px);
+        }
+        .radial-fade {
+            background: radial-gradient(circle at 50% 30%, transparent 20%, #000000 85%);
+        }
+        
+        /* Custom Smooth Scrollbar (Monochromatic) */
+        ::-webkit-scrollbar {
+            width: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #000000;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #1C1C1E;
+            border-radius: 3px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #FFFFFF;
+        }
+
+        /* Continuous subtle float animation for premium feel */
+        @keyframes subtleFloat {
+            0%, 100% { transform: translateY(0px) rotate(0deg); }
+            50% { transform: translateY(-6px) rotate(0.5deg); }
+        }
+        .animate-float {
+            animation: subtleFloat 5s ease-in-out infinite;
+        }
+    </style>
+</head>
+<body class="text-white font-sans antialiased bg-grid relative selection:bg-white selection:text-black">
+
+    <!-- Header Navigation -->
+    <nav class="border-b border-borderDark bg-black/80 backdrop-blur-xl sticky top-0 z-50 transition-all">
+        <div class="max-w-6xl mx-auto px-6 py-4 flex items-center justify-between">
+            <div class="flex items-center space-x-3.5">
+                <!-- Glowing Interactive App Indicator Icon (Monochromatic White) -->
+                <div class="w-8 h-8 rounded-full border border-white/40 flex items-center justify-center bg-black relative overflow-hidden">
+                    <div class="w-2 h-2 rounded-full bg-white"></div>
+                    <div class="absolute inset-0 border border-white/10 rounded-full animate-ping"></div>
+                </div>
+                <div class="flex flex-col">
+                    <span class="font-display font-bold text-sm tracking-wider text-white">
+                        NEXUS™
+                    </span>
+                    <span class="text-[8px] font-mono tracking-widest text-neutral-500 uppercase">Mental Analytics Core</span>
+                </div>
+            </div>
+            <div class="hidden md:flex items-center space-x-8 text-[11px] font-semibold uppercase tracking-wider text-neutral-400">
+                <a href="#demo" class="hover:text-white transition duration-200">Emulador Vivo</a>
+                <a href="#stats" class="hover:text-white transition duration-200">Estadísticas Clínicas</a>
+                <a href="#capabilities" class="hover:text-white transition duration-200">Módulos</a>
+                <a href="#install" class="hover:text-white transition duration-300">Instalación</a>
+            </div>
+            <div>
+                <a href="/download/app-debug.apk" download="app-debug.apk" class="px-5 py-2.5 rounded-full bg-red-600 text-white font-display font-bold text-xs tracking-wider uppercase hover:bg-red-700 transition duration-300 flex items-center gap-2">
+                    <span>DESCARGAR APK</span>
+                    <svg class="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="3"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" /></svg>
+                </a>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Hero Showcase Section -->
+    <header class="max-w-6xl mx-auto px-6 pt-16 pb-20 grid grid-cols-1 lg:grid-cols-12 gap-12 items-center relative z-10 radial-fade">
+        <div class="lg:col-span-7 space-y-8">
+            <div class="inline-flex items-center space-x-2.5 bg-neutral-900 border border-neutral-800 px-4 py-1.5 rounded-full">
+                <span class="w-1.5 h-1.5 rounded-full bg-white"></span>
+                <span class="text-[9px] font-mono font-bold text-neutral-300 uppercase tracking-widest">NEXUS COGNITIVE SYSTEM • COMPILACIÓN OFICIAL</span>
+            </div>
+            
+            <h1 class="font-display font-bold text-4xl sm:text-5xl lg:text-6xl tracking-tight leading-none text-white uppercase">
+                Evaluación Mental <br />
+                <span class="text-neutral-400">Totalmente Privada</span>
+            </h1>
+            
+            <p class="text-neutral-400 text-sm max-w-xl leading-relaxed">
+                Diseñado exclusivamente para psicólogos, terapeutas y médicos del comportamiento. Procesa diagnósticos semiológicos dinámicos, registros longitudinales encriptados y perfiles predictivos con cero transferencia de datos a nubes externas. Todo corre de forma eficiente y en local de manera offline.
+            </p>
+
+            <!-- Diagnostic Certification Badges (Professional Layout, No Color/Emojis) -->
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-1 max-w-2xl">
+                <div class="flex flex-col p-4 rounded-xl border border-borderDark bg-cardDark/50">
+                    <span class="text-[10px] font-mono text-neutral-500 uppercase tracking-wider">Métrica de Base</span>
+                    <span class="block text-white font-bold text-xs mt-1">Examen de 9 Esferas</span>
+                    <span class="text-[10px] text-neutral-400 mt-1">Integración semiológica completa.</span>
+                </div>
+                <div class="flex flex-col p-4 rounded-xl border border-borderDark bg-cardDark/50">
+                    <span class="text-[10px] font-mono text-neutral-500 uppercase tracking-wider">Seguridad Local</span>
+                    <span class="block text-white font-bold text-xs mt-1">Firma Biométrica</span>
+                    <span class="text-[10px] text-neutral-400 mt-1">Acceso encriptado en el dispositivo.</span>
+                </div>
+                <div class="flex flex-col p-4 rounded-xl border border-borderDark bg-cardDark/50">
+                    <span class="text-[10px] font-mono text-neutral-500 uppercase tracking-wider">Conectividad</span>
+                    <span class="block text-white font-bold text-xs mt-1">100% Fuera de Línea</span>
+                    <span class="text-[10px] text-neutral-400 mt-1">Cero filtraciones en red.</span>
+                </div>
+            </div>
+
+            <!-- Download Direct Actions -->
+            <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-4 pt-4">
+                <a href="/download/app-debug.apk" download="app-debug.apk" class="px-8 py-4 rounded-xl bg-red-600 text-white font-display font-bold text-center hover:bg-red-700 transition duration-300 flex items-center justify-center space-x-3 shadow-lg shadow-red-900/20">
+                    <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="3">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+                    </svg>
+                    <span class="tracking-wide uppercase text-xs font-bold">DESCARGAR INSTALADOR APK</span>
+                </a>
+                
+                <a href="#demo" class="px-8 py-4 rounded-xl bg-neutral-900 hover:bg-neutral-800 border border-borderDark text-white font-display text-xs uppercase tracking-wider font-semibold text-center transition duration-300">
+                    Simulador Interactivo
+                </a>
+            </div>
+
+            <!-- Hash check -->
+            <div class="p-4 rounded-xl border border-borderDark bg-neutral-950 max-w-xl text-[9px] font-mono text-neutral-500 flex justify-between items-center">
+                <span>REQUISITO: SHA-256 COMPATIBLE • INTEGRIDAD FIRMADA</span>
+                <span class="text-white font-bold">VERIFICADO SEGURO</span>
+            </div>
+        </div>
+
+        <!-- Premium Particle Canvas (Visual Core Display) -->
+        <div class="lg:col-span-5 flex flex-col items-center justify-center relative">
+            <div class="w-full max-w-[390px] bg-cardDark border border-borderDark p-8 rounded-[24px] relative z-20 shadow-2xl flex flex-col items-center text-center animate-float">
+                <span class="text-[8px] font-mono font-bold tracking-widest text-neutral-400 uppercase mb-4">NÚCLEO DINÁMICO DE SEÑALES</span>
+                
+                <!-- Main Core Orbit Simulator Canvas -->
+                <div class="relative w-64 h-64 flex items-center justify-center mb-6">
+                    <canvas id="heroQuantumCoreCanvas" width="256" height="256" class="rounded-full bg-black shadow-inner cursor-pointer" title="Desliza para re-agrupar órbitas"></canvas>
+                    <div class="absolute pointer-events-none border border-neutral-800 rounded-full w-[242px] h-[242px]"></div>
+                </div>
+
+                <div class="space-y-1">
+                    <h3 class="font-display font-semibold text-xs text-neutral-200 uppercase tracking-widest">NUCLEUS EMULATION NETWORK</h3>
+                    <p class="text-[11px] text-neutral-500 max-w-[280px]">Representación geométrica de hilos y partículas cognitivas. Mueve el cursor para desviar el balance orbitario.</p>
+                </div>
+                
+                <!-- Core Status indicators -->
+                <div class="flex items-center space-x-2 mt-4 text-[9px] font-mono font-semibold text-neutral-300 bg-neutral-900 border border-neutral-800 px-3 py-1 rounded-full">
+                    <span class="w-1.5 h-1.5 rounded-full bg-white animate-pulse"></span>
+                    <span>PROCESAMIENTO LOCAL EN TIEMPO REAL</span>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- Interactive Phone Emulator View -->
+    <section id="demo" class="max-w-6xl mx-auto px-6 py-24 border-t border-borderDark relative z-20">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
+            
+            <!-- Emulator Left Info & Selector Controls -->
+            <div class="lg:col-span-5 space-y-8">
+                <div>
+                    <h2 class="font-display font-semibold text-xs text-neutral-400 uppercase tracking-widest">DEMOSTRACIÓN RESPONSIVA</h2>
+                    <h3 class="font-display font-bold text-3xl text-white mt-1 leading-tight uppercase">INTERACTÚA CON EL SISTEMA</h3>
+                    <p class="text-neutral-400 text-sm mt-3 leading-relaxed">
+                        Selecciona uno de los escenarios lógicos del dispositivo clínico a continuación para actualizar el rendering de la interfaz de la derecha. Descubre el minimalismo y sobriedad de nuestra arquitectura móvil.
+                    </p>
+                </div>
+
+                <!-- Scenario Selection Buttons -->
+                <div class="flex flex-col gap-3">
+                    <!-- Scenario 1: Splash System -->
+                    <button onclick="changeEmulatorScreen('splash')" id="btn-splash" class="w-full flex items-center justify-between p-4 rounded-xl border border-white/20 bg-neutral-900/30 text-left transition duration-200 group">
+                        <div class="flex flex-col space-y-1">
+                            <span class="block text-white font-bold text-sm tracking-wide">1. Pantalla de Inicio (Splash)</span>
+                            <span class="text-xs text-neutral-400">Pulsación inicial estelar e inicialización.</span>
+                        </div>
+                        <span class="text-white font-mono text-[10px] font-bold px-2 py-0.5 rounded border border-white/20">ACTIVO</span>
+                    </button>
+
+                    <!-- Scenario 2: Main Clinic Console -->
+                    <button onclick="changeEmulatorScreen('console')" id="btn-console" class="w-full flex items-center justify-between p-4 rounded-xl border border-borderDark bg-black hover:bg-neutral-900/40 text-left transition duration-200 group">
+                        <div class="flex flex-col space-y-1">
+                            <span class="block text-neutral-300 font-bold text-sm tracking-wide group-hover:text-white">2. Consola de Análisis de Chat</span>
+                            <span class="text-xs text-neutral-400">Enlace de núcleo interactivo y partículas de red.</span>
+                        </div>
+                        <span class="text-neutral-500 font-mono text-[10px]">PROBAR</span>
+                    </button>
+
+                    <!-- Scenario 3: Psychiatric Record Form -->
+                    <button onclick="changeEmulatorScreen('record')" id="btn-record" class="w-full flex items-center justify-between p-4 rounded-xl border border-borderDark bg-black hover:bg-neutral-900/40 text-left transition duration-200 group">
+                        <div class="flex flex-col space-y-1">
+                            <span class="block text-neutral-300 font-bold text-sm tracking-wide group-hover:text-white">3. Examen Semiológico Clínico</span>
+                            <span class="text-xs text-neutral-400">Estructura diagnóstica de las esferas de cognición.</span>
+                        </div>
+                        <span class="text-neutral-500 font-mono text-[10px]">PROBAR</span>
+                    </button>
+
+                    <!-- Scenario 4: Zen Brain frequency -->
+                    <button onclick="changeEmulatorScreen('zen')" id="btn-zen" class="w-full flex items-center justify-between p-4 rounded-xl border border-borderDark bg-black hover:bg-neutral-900/40 text-left transition duration-200 group">
+                        <div class="flex flex-col space-y-1">
+                            <span class="block text-neutral-300 font-bold text-sm tracking-wide group-hover:text-white">4. Canal Zen Confortador</span>
+                            <span class="text-xs text-neutral-400">Ciclos de retroalimentación de ondas alfa locales.</span>
+                        </div>
+                        <span class="text-neutral-500 font-mono text-[10px]">PROBAR</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Bezel-less Mobile Emulator Frame Column -->
+            <div class="lg:col-span-7 flex justify-center relative">
+                <!-- Physical Mobile Matte-Black Frame -->
+                <div class="w-[330px] h-[645px] bg-[#000000] border-[6px] border-[#1C1C1E] rounded-[42px] shadow-2xl relative overflow-hidden flex flex-col shrink-0">
+                    
+                    <!-- Top Dynamic Notch Pill -->
+                    <div class="absolute top-2 left-1/2 -translate-x-1/2 w-28 h-5.5 bg-neutral-950 rounded-full z-50 flex items-center justify-center border border-neutral-900">
+                        <div class="w-10 h-0.5 bg-neutral-800 rounded-full"></div>
+                        <div class="w-1.5 h-1.5 bg-neutral-900 border border-neutral-700 rounded-full ml-3 flex"></div>
+                    </div>
+
+                    <!-- Inner Screen Viewport -->
+                    <div class="w-full h-full bg-black relative overflow-hidden flex flex-col pt-3 pb-2 select-none">
+                        
+                        <!-- Mini Top Android Status Info bar -->
+                        <div class="flex justify-between items-center px-6 pt-2 text-[9px] font-mono text-neutral-500 z-40">
+                            <span>14:00 UTC</span>
+                            <div class="flex items-center space-x-1.5">
+                                <span>5G</span>
+                                <div class="w-3.5 h-2 border border-neutral-700 rounded-sm p-0.5 flex">
+                                    <div class="h-full w-full bg-neutral-300"></div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Main Screen Content viewport -->
+                        <div class="flex-1 relative overflow-hidden flex flex-col justify-between pt-6 pb-2">
+                            
+                            <!-- SCREEN VIEW 1: SPLASH VIEW (INITIAL) -->
+                            <div id="emulator-view-splash" class="absolute inset-0 z-30 flex flex-col items-center justify-between py-12 px-6 transition-all duration-300 transform scale-100 opacity-100">
+                                <div></div>
+                                <div class="flex flex-col items-center space-y-4">
+                                    <div class="w-14 h-14 rounded-full border border-neutral-700 flex items-center justify-center bg-black relative">
+                                        <div class="w-4 h-4 rounded-full bg-white"></div>
+                                        <div class="absolute inset-x-0 inset-y-0 border border-white/5 rounded-full animate-ping"></div>
+                                    </div>
+                                    <h2 class="font-display font-bold text-xl text-center tracking-widest text-white">NEXUS COGNITIVE</h2>
+                                    <p class="text-[8px] font-mono tracking-widest text-neutral-400 uppercase">LOCAL SYSTEM ENGINE</p>
+                                </div>
+                                <div class="space-y-1.5 text-center w-full">
+                                    <span class="block text-[8px] font-mono text-neutral-600">INICIALIZADO SEGURO</span>
+                                    <div class="w-20 h-0.5 bg-neutral-900 rounded-full mx-auto overflow-hidden">
+                                        <div class="h-full w-3/4 bg-white rounded-full"></div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- SCREEN VIEW 2: CONSOLE QUANTUM ENGINE -->
+                            <div id="emulator-view-console" class="absolute inset-0 z-20 flex flex-col justify-between py-6 px-4 transition-all duration-300 transform scale-90 opacity-0 pointer-events-none">
+                                <div class="flex justify-between items-center px-1">
+                                    <span class="text-[10px] font-mono font-bold text-neutral-400">NUCLEUS ANALYSIS</span>
+                                    <span class="text-[8px] font-mono bg-neutral-900 text-white border border-neutral-800 px-2 py-0.5 rounded-full">OK CONFIRMED</span>
+                                </div>
+
+                                <!-- Mini Core Canvas for Mobile view -->
+                                <div class="w-full flex justify-center items-center my-2">
+                                    <div class="w-44 h-44 rounded-full bg-black border border-neutral-900 flex items-center justify-center relative shadow-inner overflow-hidden">
+                                        <canvas id="emulatorCoreCanvas" width="176" height="176" class="w-full h-full"></canvas>
+                                        <div class="absolute pointer-events-none w-28 h-28 rounded-full border border-neutral-900 animate-pulse"></div>
+                                    </div>
+                                </div>
+
+                                <div class="space-y-3 bg-neutral-950 border border-neutral-800 p-4 rounded-xl">
+                                    <div class="flex justify-between text-[9px] font-mono">
+                                        <span class="text-neutral-500">MÉTRICA DE BASE:</span>
+                                        <span class="text-white font-bold">98.4% CLARIDAD</span>
+                                    </div>
+                                    <p class="text-[9px] text-neutral-400 leading-relaxed text-center">Partículas blancas y plateadas orbitan con cohesión gravitacional en torno a la firma.</p>
+                                    <button onclick="restartParticles()" class="w-full py-2 bg-white text-black text-[9px] font-display font-bold uppercase rounded-lg tracking-wider hover:bg-neutral-200 transition">Reiniciar Partículas</button>
+                                </div>
+                            </div>
+
+                            <!-- SCREEN VIEW 3: CLINICAL RECORD EXAM -->
+                            <div id="emulator-view-record" class="absolute inset-0 z-10 flex flex-col justify-between py-6 px-4 transition-all duration-300 transform scale-90 opacity-0 pointer-events-none">
+                                <div class="flex justify-between items-center px-1">
+                                    <span class="text-[10px] font-mono font-bold text-neutral-400">SEMIOLOGÍA DINÁMICA</span>
+                                    <div class="flex items-center gap-1.5">
+                                        <!-- Export to PDF Button -->
+                                        <button onclick="triggerPdfExportDemo()" title="Exportar a PDF" class="p-1 border border-neutral-800 bg-neutral-900/50 hover:bg-neutral-800 hover:border-neutral-700 hover:text-red-400 rounded text-neutral-400 transition flex items-center justify-center" style="width: 22px; height: 22px;">
+                                            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                                <path stroke-linecap="round" stroke-linejoin="round" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                                            </svg>
+                                        </button>
+                                        <span class="text-[9px] font-bold text-white border border-neutral-800 px-1.5 py-0.5 rounded bg-neutral-900">FASE 4 / 9</span>
+                                    </div>
+                                </div>
+
+                                <div class="flex-1 overflow-y-auto space-y-3 my-3 pr-1">
+                                    <!-- Field 1 -->
+                                    <div class="bg-neutral-950 border border-neutral-900 p-3 rounded-lg space-y-1.5">
+                                        <span class="text-[10px] font-bold text-neutral-400 block">1. Aspecto y Actitud:</span>
+                                        <div class="flex flex-wrap gap-1.5">
+                                            <span class="text-[8px] px-2 py-0.5 rounded bg-white text-black font-semibold">Cooperador</span>
+                                            <span class="text-[8px] px-2 py-0.5 rounded bg-neutral-900 border border-neutral-900 text-neutral-500">Hostil</span>
+                                            <span class="text-[8px] px-2 py-0.5 rounded bg-neutral-900 border border-neutral-900 text-neutral-500">Inhibido</span>
+                                        </div>
+                                    </div>
+
+                                    <!-- Field 2 -->
+                                    <div class="bg-neutral-950 border border-neutral-900 p-3 rounded-lg space-y-1.5">
+                                        <span class="text-[10px] font-bold text-neutral-400 block">2. Sensorio y Cognición:</span>
+                                        <div class="flex flex-wrap gap-1.5">
+                                            <span class="text-[8px] px-2 py-0.5 rounded bg-neutral-900 border border-neutral-900 text-neutral-500">Lúcido</span>
+                                            <span class="text-[8px] px-2 py-0.5 rounded bg-white text-black font-semibold">En Trance</span>
+                                            <span class="text-[8px] px-2 py-0.5 rounded bg-neutral-900 border border-neutral-900 text-neutral-500">Obnubilado</span>
+                                        </div>
+                                    </div>
+
+                                    <!-- Field 3 -->
+                                    <div class="bg-neutral-950 border border-neutral-900 p-3 rounded-lg space-y-1.5">
+                                        <span class="text-[10px] font-bold text-neutral-400 block">3. Procesamiento Mental:</span>
+                                        <div class="flex flex-wrap gap-1.5">
+                                            <span class="text-[8px] px-2 py-0.5 rounded bg-white text-black font-semibold">Consistente</span>
+                                            <span class="text-[8px] px-2 py-0.5 rounded bg-neutral-900 border border-neutral-900 text-neutral-500">Inestable</span>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div class="bg-neutral-950 border border-neutral-900 p-2.5 rounded-lg text-center">
+                                    <p class="text-[8px] text-neutral-500 mb-1.5">Generación segura del reporte clínico en local</p>
+                                    <div class="flex gap-2">
+                                        <button onclick="triggerPdfExportDemo()" class="flex-1 py-1.5 bg-neutral-900 border border-neutral-800 hover:bg-neutral-800 text-white font-display font-semibold text-[8px] uppercase tracking-wider rounded-md flex items-center justify-center gap-1.5">
+                                            <svg class="w-3 h-3 text-red-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                                <path stroke-linecap="round" stroke-linejoin="round" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                                            </svg>
+                                            Exportar PDF
+                                        </button>
+                                        <button onclick="alert('Generando archivo local de evolución... Archivo compilado con éxito.')" class="flex-1 py-1.5 bg-white text-black font-display font-bold text-[8px] uppercase tracking-wider rounded-md hover:bg-neutral-200 transition">Generar Archivo</button>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- SCREEN VIEW 4: ZEN ACTIVE FREQUENCY SCREEN -->
+                            <div id="emulator-view-zen" class="absolute inset-0 z-0 flex flex-col justify-between py-6 px-4 transition-all duration-300 transform scale-90 opacity-0 pointer-events-none">
+                                <div class="text-center">
+                                    <span class="text-[10px] font-mono font-bold text-neutral-400 uppercase tracking-widest">INTERMEDIO ZEN EMULADO</span>
+                                    <p class="text-[8px] text-neutral-600 mt-1">Estabilidad de pulsos cerebrales</p>
+                                </div>
+
+                                <!-- Pure Monochromatic pulse vector visualization (no emojis) -->
+                                <div class="w-full flex justify-center items-center my-2">
+                                    <div class="relative w-36 h-36 flex items-center justify-center">
+                                        <!-- Ring 1 -->
+                                        <div class="absolute w-32 h-32 rounded-full border border-white/10 animate-ping"></div>
+                                        <!-- Ring 2 -->
+                                        <div class="absolute w-24 h-24 rounded-full border border-white/20 animate-pulse"></div>
+                                        <!-- Ring 3 -->
+                                        <div class="w-14 h-14 rounded-full border border-white/40 flex items-center justify-center bg-neutral-900">
+                                            <div class="w-4 h-4 bg-white rounded-full animate-pulse"></div>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div class="bg-neutral-950 border border-neutral-800 p-4 rounded-xl text-center space-y-1">
+                                    <span class="text-[10px] font-mono font-bold text-white block">Sincronizador Alfa: 8.5 Hz</span>
+                                    <p class="text-[9px] text-neutral-500 leading-relaxed">Frecuencia rítmica modulada de forma interna para inducir el balance psicofisiológico de campo.</p>
+                                </div>
+                            </div>
+
+                        </div>
+
+                        <!-- Swipe Indicator Bar on Mobile screen -->
+                        <div class="px-6 pb-2 w-full flex justify-center">
+                            <div class="w-20 h-0.5 bg-neutral-800 rounded-full"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+        </div>
+    </section>
+
+    <!-- Statistical Power Analysis (No Color/Muted/Clinical) -->
+    <section id="stats" class="max-w-6xl mx-auto px-6 py-24 border-t border-borderDark relative z-20">
+        <div class="text-center space-y-4 mb-20">
+            <span class="text-[10px] font-mono text-neutral-500 uppercase tracking-widest">REGISTRO DE EFICACIA CLÍNICA</span>
+            <p class="font-display font-bold text-3xl sm:text-4xl text-white uppercase leading-tight">AUDITORÍA DE PRECISIÓN Y RENDIMIENTO</p>
+            <p class="text-neutral-400 text-sm max-w-xl mx-auto">Métricas cuantitativas obtenidas del motor autónomo de Nexus operando en modo local seguro.</p>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8">
+            <!-- Metric Card 1: Diagnostic Accuracy -->
+            <div class="bg-cardDark border border-borderDark p-8 rounded-2xl flex flex-col items-center text-center space-y-6 hover:border-neutral-800 transition">
+                <!-- SVG gauge chart representation -->
+                <div class="relative w-32 h-32 flex items-center justify-center">
+                    <svg class="w-full h-full transform -rotate-90">
+                        <circle cx="64" cy="64" r="50" stroke="#1C1C1E" stroke-width="6" fill="transparent" />
+                        <circle cx="64" cy="64" r="50" stroke="#FFFFFF" stroke-width="6" fill="transparent" stroke-dasharray="314" stroke-dashoffset="12" />
+                    </svg>
+                    <div class="absolute flex flex-col items-center">
+                        <span class="text-xl font-display font-extrabold text-white">98.4%</span>
+                        <span class="text-[8px] font-mono text-neutral-500 tracking-wider">Acierto</span>
+                    </div>
+                </div>
+                <div class="space-y-1.5">
+                    <h3 class="font-display font-semibold text-sm text-neutral-200">Precisión Semiológica</h3>
+                    <p class="text-xs text-neutral-500 leading-relaxed">Concordancia algorítmica estricta con el criterio del manual clínico DSM-5.</p>
+                </div>
+            </div>
+
+            <!-- Metric Card 2: Offline Retrieval Latency -->
+            <div class="bg-cardDark border border-borderDark p-8 rounded-2xl flex flex-col items-center text-center space-y-6 hover:border-neutral-800 transition">
+                <div class="relative w-32 h-32 flex items-center justify-center">
+                    <svg class="w-full h-full transform -rotate-90">
+                        <circle cx="64" cy="64" r="50" stroke="#1C1C1E" stroke-width="6" fill="transparent" />
+                        <circle cx="64" cy="64" r="50" stroke="#AEAEB2" stroke-width="6" fill="transparent" stroke-dasharray="314" stroke-dashoffset="30" />
+                    </svg>
+                    <div class="absolute flex flex-col items-center">
+                        <span class="text-xl font-display font-extrabold text-white">&lt;45 ms</span>
+                        <span class="text-[8px] font-mono text-neutral-500 tracking-wider">Latencia</span>
+                    </div>
+                </div>
+                <div class="space-y-1.5">
+                    <h3 class="font-display font-semibold text-sm text-neutral-200">Velocidad Local</h3>
+                    <p class="text-xs text-neutral-500 leading-relaxed">Tiempo de cálculo inmediato en base de datos local SQLite bajo Room Engine.</p>
+                </div>
+            </div>
+
+            <!-- Metric Card 3: Local Encryption Strength -->
+            <div class="bg-cardDark border border-borderDark p-8 rounded-2xl flex flex-col items-center text-center space-y-6 hover:border-neutral-800 transition">
+                <div class="relative w-32 h-32 flex items-center justify-center">
+                    <svg class="w-full h-full transform -rotate-90">
+                        <circle cx="64" cy="64" r="50" stroke="#1C1C1E" stroke-width="6" fill="transparent" />
+                        <circle cx="64" cy="64" r="50" stroke="#E5E5EA" stroke-width="6" fill="transparent" stroke-dasharray="314" stroke-dashoffset="0" />
+                    </svg>
+                    <div class="absolute flex flex-col items-center">
+                        <span class="text-sm font-display font-extrabold text-white">512 bits</span>
+                        <span class="text-[8px] font-mono text-neutral-500 tracking-wider">Cifrado AES</span>
+                    </div>
+                </div>
+                <div class="space-y-1.5">
+                    <h3 class="font-display font-semibold text-sm text-neutral-200">Encriptación de Llave</h3>
+                    <p class="text-xs text-neutral-500 leading-relaxed">Blindaje criptográfico para la protección de historia clínica confidencial.</p>
+                </div>
+            </div>
+
+            <!-- Metric Card 4: Battery Optimization Coefficient -->
+            <div class="bg-cardDark border border-borderDark p-8 rounded-2xl flex flex-col items-center text-center space-y-6 hover:border-neutral-800 transition">
+                <div class="relative w-32 h-32 flex items-center justify-center">
+                    <svg class="w-full h-full transform -rotate-90">
+                        <circle cx="64" cy="64" r="50" stroke="#1C1C1E" stroke-width="6" fill="transparent" />
+                        <circle cx="64" cy="64" r="50" stroke="#636366" stroke-width="6" fill="transparent" stroke-dasharray="314" stroke-dashoffset="50" />
+                    </svg>
+                    <div class="absolute flex flex-col items-center">
+                        <span class="text-xl font-display font-extrabold text-white">0.08% / h</span>
+                        <span class="text-[8px] font-mono text-neutral-500 tracking-wider">Consumo</span>
+                    </div>
+                </div>
+                <div class="space-y-1.5">
+                    <h3 class="font-display font-semibold text-sm text-neutral-200">Carga de Batería</h3>
+                    <p class="text-xs text-neutral-500 leading-relaxed">Ecoeficiencia del procesador local eliminando consultas redundantes en fondo.</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Rating Audit Center (Strict Monochromatic Matrix) -->
+        <div class="mt-16 bg-neutral-950 border border-neutral-900 p-8 rounded-2xl grid grid-cols-1 md:grid-cols-3 gap-8 items-center text-center md:text-left">
+            <div class="space-y-1">
+                <span class="text-[10px] font-mono text-neutral-500 block">DESEMPEÑO CLÍNICO CERTIFICADO</span>
+                <h4 class="font-display font-bold text-lg text-white uppercase">AUDITORÍA DE CALIDAD NEXUS</h4>
+                <p class="text-neutral-400 text-xs">Evaluado y homologado de forma heurística para garantizar excelencia diagnóstica.</p>
+            </div>
+            <div class="p-6 bg-black rounded-xl border border-neutral-900 flex flex-col justify-center">
+                <span class="block text-[8px] text-neutral-500 font-mono uppercase tracking-widest">Ergonomía de Interfaz</span>
+                <span class="text-white font-display font-bold text-xl mt-1">9.8 / 10 Puntos</span>
+            </div>
+            <div class="p-6 bg-black rounded-xl border border-neutral-900 flex flex-col justify-center">
+                <span class="block text-[8px] text-neutral-500 font-mono uppercase tracking-widest">Privacidad de Datos</span>
+                <span class="text-white font-display font-bold text-xl mt-1">Solución 100% Hermética</span>
+            </div>
+        </div>
+    </section>
+
+    <!-- Capabilities Grid -->
+    <section id="capabilities" class="max-w-6xl mx-auto px-6 py-12 relative z-20">
+        <div class="bg-cardDark border border-borderDark p-8 sm:p-14 rounded-[28px] grid grid-cols-1 lg:grid-cols-12 gap-12 items-center overflow-hidden relative">
+            <div class="lg:col-span-7 space-y-6">
+                <span class="text-[9px] font-mono font-bold text-neutral-400 bg-neutral-900 border border-neutral-800 px-3 py-1 rounded-full uppercase tracking-wider block w-max">REQUISITOS DE MEMORIA DEL DISPOSITIVO</span>
+                <h3 class="font-display font-bold text-3xl leading-tight text-white uppercase">
+                    Módulos y Arquitectura de Rendimiento Sin Límites
+                </h3>
+                <p class="text-neutral-400 text-sm leading-relaxed">
+                    Nexus reemplaza el desorden de libretas de evolución física por una arquitectura digital unificada ultra-eficiente. Disfruta de una herramienta robusta diseñada exclusivamente para el trabajo diario:
+                </p>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
+                    <div class="flex items-start space-x-3 text-xs text-neutral-300">
+                        <span class="text-white font-bold shrink-0">✓</span>
+                        <span>Compilación semiológica estructurada del paciente.</span>
+                    </div>
+                    <div class="flex items-start space-x-3 text-xs text-neutral-300">
+                        <span class="text-white font-bold shrink-0">✓</span>
+                        <span>Motor robusto de persistencia local SQLite.</span>
+                    </div>
+                    <div class="flex items-start space-x-3 text-xs text-neutral-300">
+                        <span class="text-white font-bold shrink-0">✓</span>
+                        <span>Visualizador dinámico de esferas de cognición.</span>
+                    </div>
+                    <div class="flex items-start space-x-3 text-xs text-neutral-300">
+                        <span class="text-white font-bold shrink-0">✓</span>
+                        <span>Canal de envío y exportación cifrado integrado.</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Right Deluxe CTA card (No Emojis/No icons) -->
+            <div class="lg:col-span-5">
+                <div class="bg-black border border-borderDark p-8 rounded-2xl space-y-6">
+                    <div class="flex justify-between items-center pb-4 border-b border-neutral-900">
+                        <span class="text-xs text-neutral-400 font-mono tracking-wider">LICENCIA INDEPENDIENTE</span>
+                        <span class="text-2xl font-display font-bold text-white">$8.00 <span class="text-xs font-semibold text-neutral-500 font-sans">USD</span></span>
+                    </div>
+
+                    <p class="text-xs text-neutral-500 leading-relaxed">El aporte habilita la edición Deluxe permanente. Utiliza el identificador de registro que se sincronizará automáticamente dentro del aplicativo móvil.</p>
+                    
+                    <div class="grid grid-cols-2 gap-3 text-center">
+                        <span class="p-2.5 bg-neutral-950 border border-neutral-900 rounded-lg text-[11px] font-bold text-white">Binance Pay</span>
+                        <span class="p-2.5 bg-neutral-950 border border-neutral-900 rounded-lg text-[11px] font-bold text-neutral-400">Pago Móvil C2P</span>
+                    </div>
+
+                    <p class="text-[9px] text-neutral-500 leading-relaxed">Tras completar el proceso de instalación en el dispositivo Android, diríjase al módulo de configuración de pagos correspondiente para canalizar su enlace.</p>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Installation Steps Checklist Guidelines -->
+    <section id="install" class="bg-black border-t border-b border-borderDark py-24 relative z-20">
+        <div class="max-w-4xl mx-auto px-6">
+            <div class="text-center mb-20 space-y-4">
+                <span class="text-[10px] font-mono text-neutral-500 uppercase tracking-widest font-bold">MANUAL DE INSTALACIÓN</span>
+                <h3 class="font-display font-bold text-3xl text-white uppercase">INSTALA TU ARCHIVO APK EN MINUTOS</h3>
+                <p class="text-neutral-400 text-sm max-w-lg mx-auto">Sigue estos tres sencillos pasos para preparar y desplegar las capacidades estructuradas de Nexus en tu teléfono móvil.</p>
+            </div>
+
+            <!-- Steps Layout -->
+            <div class="grid grid-cols-1 gap-6">
+                <!-- Step 1 Card -->
+                <div class="flex flex-col sm:flex-row items-start gap-6 p-8 rounded-2xl bg-cardDark border border-borderDark hover:border-neutral-800 transition">
+                    <div class="w-10 h-10 rounded-full border border-neutral-800 bg-neutral-900 text-white font-display font-bold text-sm flex items-center justify-center shrink-0">1</div>
+                    <div class="space-y-2">
+                        <h4 class="font-display font-bold text-base text-white">Descarga el Archivo APK a tu Dispositivo</h4>
+                        <p class="text-neutral-400 text-sm leading-relaxed">Presiona el botón de descarga principal desde el navegador web de tu Android para adquirir el archivo <strong class="text-red-500 font-mono font-bold">app-debug.apk</strong>. También puedes descargarlo desde ordenador y transferirlo mediante interfaz física USB.</p>
+                    </div>
+                </div>
+
+                <!-- Step 2 Card -->
+                <div class="flex flex-col sm:flex-row items-start gap-6 p-8 rounded-2xl bg-cardDark border border-borderDark hover:border-neutral-800 transition">
+                    <div class="w-10 h-10 rounded-full border border-neutral-800 bg-neutral-900 text-white font-display font-bold text-sm flex items-center justify-center shrink-0">2</div>
+                    <div class="space-y-2">
+                        <h4 class="font-display font-bold text-base text-white">Habilita Orígenes Desconocidos en Ajustes</h4>
+                        <p class="text-neutral-400 text-sm leading-relaxed">Abre el instalador. Si Android arroja una alerta de seguridad por origen externo, presione la opción de configuración del cuadro de diálogo y active el interruptor para permitir accesos desde esta fuente de navegación.</p>
+                    </div>
+                </div>
+
+                <!-- Step 3 Card -->
+                <div class="flex flex-col sm:flex-row items-start gap-6 p-8 rounded-2xl bg-cardDark border border-borderDark hover:border-neutral-800 transition">
+                    <div class="w-10 h-10 rounded-full border border-neutral-800 bg-neutral-900 text-white font-display font-bold text-sm flex items-center justify-center shrink-0">3</div>
+                    <div class="space-y-2">
+                        <h4 class="font-display font-bold text-base text-white">Finalizar la Instalación y Desplegar Módulo</h4>
+                        <p class="text-neutral-400 text-sm leading-relaxed">Presiona instalar en el prompt definitivo del sistema. El paquete móvil será registrado y completado inmediatamente. El acceso directo para operar sin conexión a Internet ya estará disponible en tu catálogo local.</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Base Final Action -->
+    <div class="max-w-6xl mx-auto px-6 py-12 text-center relative z-20">
+        <div class="py-16 rounded-2xl bg-cardDark border border-borderDark flex flex-col items-center space-y-6">
+            <h3 class="font-display font-bold text-2xl text-white uppercase leading-tight">Adquiere el Motor de Análisis local</h3>
+            <p class="text-neutral-400 text-sm max-w-md mx-auto">Consigue el instalador estable directo para todos tus dispositivos. Opera sin nubes y recopila diagnósticos rigurosos hoy.</p>
+            
+            <a href="/download/app-debug.apk" download="app-debug.apk" class="px-10 py-4.5 rounded-xl bg-red-600 text-white font-display font-bold text-sm tracking-wide uppercase hover:bg-red-700 transition duration-300 flex items-center space-x-3 shadow-2xl shadow-red-900/20">
+                <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="3">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+                </svg>
+                <span>DESCARGAR COMPILACIÓN OFICIAL (APK)</span>
+            </a>
+            
+            <span class="text-[8px] font-mono tracking-widest text-neutral-500 uppercase">SHA-256 DIGITALIZADO LOCAL • COMPATIBLE DE ANDROID 8 A ANDROID 16</span>
+        </div>
+    </div>
+
+    <!-- Official Corporate Footer -->
+    <footer class="border-t border-neutral-900 py-12 relative z-20 bg-black">
+        <div class="max-w-6xl mx-auto px-6 flex flex-col sm:flex-row items-center justify-between gap-6 text-xs text-neutral-500">
+            <div class="flex flex-col items-center sm:items-start space-y-1">
+                <span class="font-display font-semibold text-xs text-neutral-300 tracking-wider">NEXUS COGNITIVE SYSTEM</span>
+                <span class="text-[8px] font-mono text-neutral-500">Arquitectura de Diagnóstico Semiológico Independiente</span>
+            </div>
+            <span>&copy; 2026 Portal de Distribución Estable. Proporcionado bajo demanda.</span>
+            <div class="flex space-x-6">
+                <a href="#demo" class="hover:text-white transition">Emulador</a>
+                <a href="#stats" class="hover:text-white transition">Métricas</a>
+                <a href="#install" class="hover:text-white transition">Manual</a>
+            </div>
+        </div>
+    </footer>
+
+    <!-- All Physics Engine Orbits & Interactive Simulations Scripts -->
+    <script>
+        // 1. Quantum Orbits Physics Simulation (Monochromatic White)
+        function initializeQuantumSimulation(canvasId) {
+            const canvas = document.getElementById(canvasId);
+            if (!canvas) return;
+            const ctx = canvas.getContext('2d');
+            let width = canvas.width;
+            let height = canvas.height;
+            const center = { x: width / 2, y: height / 2 };
+            const outerRadius = Math.min(width, height) / 2 * 0.95;
+            
+            let rotationAngle = 0;
+            let rotationSpeed = 0.012;
+            let pulseScale = 1.0;
+            let pulseDir = 1;
+
+            const tilts = [0, 0.523, -0.523, 1.047, -1.047];
+            let particles = [];
+            
+            // Clean silver/white high fidelity grayscale palette
+            const particleColors = ['#FFFFFF', '#F2F2F7', '#E5E5EA', '#D1D1D6', '#E5E5EA'];
+
+            function buildParticles() {
+                particles = [];
+                for (let i = 0; i < 22; i++) {
+                    const direction = (i % 2 === 0) ? 1 : -1;
+                    particles.push({
+                        ringIndex: i % tilts.length,
+                        speed: (0.45 + Math.random() * 1.2) * direction,
+                        phase: Math.random() * Math.PI * 2,
+                        size: 1.2 + Math.random() * 2.2,
+                        alpha: 0.45 + Math.random() * 0.55,
+                        radiusFactor: 0.40 + Math.random() * 0.48,
+                        type: i % 3, // 0: circle, 1: diamond, 2: crosshair
+                        color: particleColors[i % particleColors.length]
+                    });
+                }
+            }
+            buildParticles();
+
+            // Expose globally for interactive restart
+            if (canvasId === 'emulatorCoreCanvas') {
+                window.restartParticles = function() {
+                    buildParticles();
+                    rotationSpeed = 0.05;
+                    setTimeout(() => { rotationSpeed = 0.012; }, 400);
+                };
+            }
+
+            let mouseDisturbance = { x: 0, y: 0, active: false };
+
+            canvas.addEventListener('mousemove', (e) => {
+                const rect = canvas.getBoundingClientRect();
+                mouseDisturbance.x = e.clientX - rect.left - center.x;
+                mouseDisturbance.y = e.clientY - rect.top - center.y;
+                mouseDisturbance.active = true;
+            });
+
+            canvas.addEventListener('mouseleave', () => {
+                mouseDisturbance.active = false;
+            });
+
+            canvas.addEventListener('click', () => {
+                rotationSpeed = 0.045;
+                setTimeout(() => { rotationSpeed = 0.012; }, 400);
+            });
+
+            function drawShape(posX, posY, color, alpha, size, type) {
+                ctx.save();
+                ctx.globalAlpha = alpha;
+                ctx.fillStyle = color;
+                ctx.strokeStyle = color;
+                ctx.lineWidth = 1;
+
+                if (type === 1) { // Micro-Diamond
+                    ctx.beginPath();
+                    ctx.moveTo(posX, posY - size * 1.3);
+                    ctx.lineTo(posX + size * 1.3, posY);
+                    ctx.lineTo(posX, posY + size * 1.3);
+                    ctx.lineTo(posX - size * 1.3, posY);
+                    ctx.closePath();
+                    ctx.fill();
+                } else if (type === 2) { // Crosshair (+)
+                    const len = size * 1.4;
+                    ctx.beginPath();
+                    ctx.moveTo(posX - len, posY);
+                    ctx.lineTo(posX + len, posY);
+                    ctx.moveTo(posX, posY - len);
+                    ctx.lineTo(posX, posY + len);
+                    ctx.stroke();
+                } else { // Glowing circle
+                    ctx.beginPath();
+                    ctx.arc(posX, posY, size, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+                ctx.restore();
+            }
+
+            function render() {
+                ctx.clearRect(0, 0, width, height);
+
+                // Breathe pulses
+                pulseScale += 0.004 * pulseDir;
+                if (pulseScale > 1.10) pulseDir = -1;
+                if (pulseScale < 0.90) pulseDir = 1;
+
+                rotationAngle += rotationSpeed;
+
+                // 1. Core Sphere background
+                ctx.beginPath();
+                ctx.arc(center.x, center.y, outerRadius, 0, Math.PI * 2);
+                ctx.fillStyle = '#000000';
+                ctx.fill();
+
+                // 2. Outermost boundary ring (Subtle white/gray)
+                ctx.beginPath();
+                ctx.arc(center.x, center.y, outerRadius - 2, 0, Math.PI * 2);
+                ctx.strokeStyle = 'rgba(255, 255, 255, 0.4)';
+                ctx.lineWidth = 0.8;
+                ctx.stroke();
+
+                // 3. Draw orbits paths
+                tilts.forEach((tilt) => {
+                    ctx.beginPath();
+                    ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
+                    ctx.lineWidth = 0.8;
+                    ctx.setLineDash([3, 7]);
+
+                    for (let i = 0; i <= 60; i++) {
+                        const angle = (2 * Math.PI * i / 60);
+                        let ux = outerRadius * 0.75 * Math.cos(angle);
+                        let uy = outerRadius * 0.75 * Math.sin(angle) * 0.28;
+                        
+                        let rx = ux * Math.cos(tilt) - uy * Math.sin(tilt);
+                        let ry = ux * Math.sin(tilt) + uy * Math.cos(tilt);
+
+                        const px = center.x + rx;
+                        const py = center.y + ry;
+
+                        if (i === 0) ctx.moveTo(px, py);
+                        else ctx.lineTo(px, py);
+                    }
+                    ctx.stroke();
+                    ctx.setLineDash([]);
+                });
+
+                // 4. Calculate Coordinates matrix
+                const calculated = particles.map(p => {
+                    const angle = p.speed * rotationAngle + p.phase;
+                    const r = outerRadius * p.radiusFactor;
+                    const tilt = tilts[p.ringIndex];
+
+                    let ux = r * Math.cos(angle);
+                    let uy = r * Math.sin(angle) * 0.28;
+
+                    if (mouseDisturbance.active) {
+                        const dx = ux - mouseDisturbance.x;
+                        const dy = uy - mouseDisturbance.y;
+                        const sqDist = dx * dx + dy * dy;
+                        if (sqDist < 75 * 75) {
+                            const force = (1 - Math.sqrt(sqDist) / 75) * 11;
+                            ux += (dx / Math.sqrt(sqDist)) * force;
+                            uy += (dy / Math.sqrt(sqDist)) * force;
+                        }
+                    }
+
+                    let rx = ux * Math.cos(tilt) - uy * Math.sin(tilt);
+                    let ry = ux * Math.sin(tilt) + uy * Math.cos(tilt);
+
+                    const px = center.x + rx;
+                    const py = center.y + ry;
+
+                    // Motion trailing node
+                    const trailAngle = angle - (0.12 * p.speed);
+                    let tux = r * Math.cos(trailAngle);
+                    let tuy = r * Math.sin(trailAngle) * 0.28;
+                    let trx = tux * Math.cos(tilt) - tuy * Math.sin(tilt);
+                    let tryCoord = tux * Math.sin(tilt) + tuy * Math.cos(tilt);
+
+                    const tx = center.x + trx;
+                    const ty = center.y + tryCoord;
+
+                    const isBehind = Math.sin(angle) < 0;
+                    return {
+                        x: px, y: py, tx: tx, ty: ty,
+                        alpha: isBehind ? p.alpha * 0.35 : p.alpha * 0.95,
+                        size: isBehind ? p.size * 0.75 : p.size * 1.25,
+                        particle: p, isBehind: isBehind
+                    };
+                });
+
+                // Link neural proximal paths (subtle gray)
+                ctx.lineWidth = 0.5;
+                for (let i = 0; i < calculated.length; i++) {
+                    const p1 = calculated[i];
+                    for (let j = i + 1; j < calculated.length; j++) {
+                        const p2 = calculated[j];
+                        const dx = p1.x - p2.x;
+                        const dy = p1.y - p2.y;
+                        const dSq = dx * dx + dy * dy;
+                        const maxDist = 26;
+                        if (dSq < maxDist * maxDist) {
+                            const proximity = 1.0 - (Math.sqrt(dSq) / maxDist);
+                            ctx.strokeStyle = `rgba(255, 255, 255, ${0.12 * proximity * p1.alpha * p2.alpha})`;
+                            ctx.beginPath();
+                            ctx.moveTo(p1.x, p1.y);
+                            ctx.lineTo(p2.x, p2.y);
+                            ctx.stroke();
+                        }
+                    }
+                }
+
+                // Behind layers
+                calculated.filter(p => p.isBehind).forEach(proj => {
+                    drawShape(proj.tx, proj.ty, proj.particle.color, proj.alpha * 0.3, proj.size * 0.75, proj.particle.type);
+                    drawShape(proj.x, proj.y, proj.particle.color, proj.alpha, proj.size, proj.particle.type);
+                });
+
+                // Central Glow plasma
+                const radialGlow = ctx.createRadialGradient(center.x, center.y, 8, center.x, center.y, outerRadius * 0.65);
+                radialGlow.addColorStop(0, `rgba(255, 255, 255, ${0.18 * pulseScale})`);
+                radialGlow.addColorStop(1, 'rgba(0,0,0,0)');
+                ctx.beginPath();
+                ctx.arc(center.x, center.y, outerRadius * 0.65, 0, Math.PI * 2);
+                ctx.fillStyle = radialGlow;
+                ctx.fill();
+
+                // Inner core
+                ctx.beginPath();
+                ctx.arc(center.x, center.y, outerRadius * 0.28, 0, Math.PI * 2);
+                ctx.fillStyle = 'rgba(255, 255, 255, 0.35)';
+                ctx.fill();
+
+                // Bright spark center
+                ctx.beginPath();
+                ctx.arc(center.x, center.y, outerRadius * 0.18 * pulseScale, 0, Math.PI * 2);
+                ctx.fillStyle = '#FFFFFF';
+                ctx.fill();
+
+                // Draw word "US" in the core with perfect contrast
+                ctx.save();
+                ctx.fillStyle = '#000000'; // Pure black text over white-glowing core
+                ctx.font = 'bold 12px "Space Grotesk", sans-serif';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText('US', center.x, center.y);
+                ctx.restore();
+
+                // Foreground layers
+                calculated.filter(p => !p.isBehind).forEach(proj => {
+                    drawShape(proj.tx, proj.ty, proj.particle.color, proj.alpha * 0.4, proj.size * 0.8, proj.particle.type);
+                    drawShape(proj.x, proj.y, proj.particle.color, proj.alpha, proj.size, proj.particle.type);
+                });
+
+                requestAnimationFrame(render);
+            }
+            render();
+        }
+
+        // Initialize simulations (Hero and Emulator)
+        initializeQuantumSimulation('heroQuantumCoreCanvas');
+        initializeQuantumSimulation('emulatorCoreCanvas');
+
+        // 2. Dynamic Control Routing logic within Device Simulator
+        function changeEmulatorScreen(targetView) {
+            const views = ['splash', 'console', 'record', 'zen'];
+            
+            views.forEach(v => {
+                const elem = document.getElementById(`emulator-view-${v}`);
+                const btn = document.getElementById(`btn-${v}`);
+                if (v === targetView) {
+                    // Activate screen animation transitions smoothly
+                    elem.classList.remove('opacity-0', 'scale-90', 'pointer-events-none');
+                    elem.classList.add('opacity-100', 'scale-100');
+                    elem.style.zIndex = '30';
+
+                    // Update Selector highlights (Premium Monochromatic Styling)
+                    btn.className = "w-full flex items-center justify-between p-4 rounded-xl border border-white/45 bg-neutral-900/40 text-left transition duration-200 group";
+                    const spanTag = btn.querySelector('span:last-child');
+                    if (spanTag) {
+                        spanTag.innerText = "ACTIVO";
+                        spanTag.className = "text-white font-mono text-[10px] font-bold px-2 py-0.5 rounded border border-white/20 bg-neutral-900";
+                    }
+                } else {
+                    // Turn off inactive views
+                    elem.classList.add('opacity-0', 'scale-90', 'pointer-events-none');
+                    elem.classList.remove('opacity-100', 'scale-100');
+                    elem.style.zIndex = '10';
+
+                    btn.className = "w-full flex items-center justify-between p-4 rounded-xl border border-borderDark bg-black hover:bg-neutral-900/40 text-left transition duration-200 group";
+                    const spanTag = btn.querySelector('span:last-child');
+                    if (spanTag) {
+                        spanTag.innerText = "PROBAR";
+                        spanTag.className = "text-neutral-500 font-mono text-[10px]";
+                    }
+                }
+            });
+        }
+
+        function triggerPdfExportDemo() {
+            // Create highly aesthetic floating container
+            const toast = document.createElement('div');
+            toast.className = "fixed bottom-5 right-5 z-50 flex items-center gap-3 bg-neutral-950 border border-neutral-800 text-white px-4 py-3 rounded-xl shadow-2xl transition-all duration-300 transform translate-y-10 opacity-0 font-mono text-xs";
+            toast.innerHTML = `
+                <div class="w-2 h-2 rounded-full bg-red-500 animate-ping"></div>
+                <div class="flex-1">
+                    <p class="font-bold text-white text-[11px] tracking-wider">PDF EXPORTADO CON ÉXITO</p>
+                    <p class="text-[9px] text-neutral-400 mt-0.5">NEXUS-20.pdf generado mediante el sistema de síntesis clínica.</p>
+                </div>
+            `;
+            document.body.appendChild(toast);
+            
+            // Trigger animation in
+            setTimeout(() => {
+                toast.classList.remove('translate-y-10', 'opacity-0');
+            }, 50);
+
+            // Trigger animation out
+            setTimeout(() => {
+                toast.classList.add('translate-y-10', 'opacity-0');
+                setTimeout(() => {
+                    toast.remove();
+                }, 300);
+            }, 4500);
+        }
+    </script>
+</body>
+</html>

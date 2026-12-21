@@ -1,0 +1,127 @@
+'use strict';
+
+const express = require('express');
+const aiProxyService = require('../services/aiProxyService');
+const env = require('../config/env');
+
+const router = express.Router();
+
+/**
+ * GET /api/ai/quota/:userId
+ * Devuelve el estado actual de la cuota del Plan Gratuito (30 mensajes / 24h)
+ * y si el servidor tiene configurado Gemini API.
+ */
+router.get('/quota/:userId', (req, res) => {
+  const userId = String(req.params.userId || '').trim();
+  if (!userId) {
+    return res.status(400).json({ error: 'userId requerido' });
+  }
+  const isPremium = req.query.premium === 'true';
+  const quota = aiProxyService.getQuotaStatus(userId, isPremium);
+  return res.status(200).json({
+    configured: Boolean((env.geminiApiKey || '').trim()),
+    model: env.geminiModel || 'gemini-3-flash-preview',
+    quota,
+  });
+});
+
+/**
+ * POST /api/ai/chat
+ * Proxy multimodal hacia Gemini 2.5 Flash (tier gratuito) con control de cuota
+ * del Plan Gratuito (30 mensajes cada 24 horas por usuario).
+ */
+router.post('/chat', async (req, res, next) => {
+  try {
+    const {
+      userId,
+      isPremium = false,
+      systemPrompt = '',
+      messages = [],
+      attachment = null,
+    } = req.body || {};
+
+    const cleanUserId = String(userId || 'anonymous').trim();
+    const quotaBefore = aiProxyService.getQuotaStatus(cleanUserId, Boolean(isPremium));
+
+    if (!quotaBefore.allowed) {
+      return res.status(429).json({
+        code: 'FREE_PLAN_QUOTA_EXCEEDED',
+        error: `Has alcanzado el límite de ${quotaBefore.limit} mensajes del Plan Gratuito cada 24 horas.`,
+        quota: quotaBefore,
+      });
+    }
+
+    const result = await aiProxyService.generateMultimodalReply({
+      systemPrompt,
+      messages,
+      attachment,
+    });
+
+    const quotaAfter = aiProxyService.consumeQuota(cleanUserId, Boolean(isPremium));
+
+    return res.status(200).json({
+      reply: result.reply,
+      model: result.model,
+      quota: quotaAfter,
+    });
+  } catch (err) {
+    if (err.statusCode) {
+      return res.status(err.statusCode).json({
+        code: err.code || 'AI_ERROR',
+        error: err.message,
+      });
+    }
+    return next(err);
+  }
+});
+
+/**
+ * POST /api/ai/stream
+ * Streaming SSE palabra por palabra en tiempo real (estilo ChatGPT).
+ */
+router.post('/stream', async (req, res) => {
+  const {
+    userId,
+    isPremium = false,
+    systemPrompt = '',
+    messages = [],
+    attachment = null,
+  } = req.body || {};
+
+  const cleanUserId = String(userId || 'anonymous').trim();
+  const quotaBefore = aiProxyService.getQuotaStatus(cleanUserId, Boolean(isPremium));
+
+  if (!quotaBefore.allowed) {
+    return res.status(429).json({
+      code: 'FREE_PLAN_QUOTA_EXCEEDED',
+      error: `Has alcanzado el límite de ${quotaBefore.limit} mensajes del Plan Gratuito cada 24 horas.`,
+      quota: quotaBefore,
+    });
+  }
+
+  res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-cache');
+  res.setHeader('Connection', 'keep-alive');
+  res.flushHeaders?.();
+
+  try {
+    await aiProxyService.streamMultimodalReply({
+      systemPrompt,
+      messages,
+      attachment,
+      onChunk: (textChunk) => {
+        res.write(`data: ${JSON.stringify({ text: textChunk })}\n\n`);
+      },
+    });
+
+    aiProxyService.consumeQuota(cleanUserId, Boolean(isPremium));
+    res.write('data: [DONE]\n\n');
+    res.end();
+  } catch (err) {
+    res.write(`data: ${JSON.stringify({ error: err.message || 'Error en streaming' })}\n\n`);
+    res.write('data: [DONE]\n\n');
+    res.end();
+  }
+});
+
+module.exports = router;
