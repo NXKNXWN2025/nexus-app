@@ -233,30 +233,62 @@ struct IOSPaymentCheckoutSheet: View {
                     .pickerStyle(.segmented)
 
                     if method == 0 {
-                        VStack(alignment: .leading, spacing: 10) {
-                            Text("Binance Pay · 20.00 USDT").font(.headline).foregroundColor(.white)
-                            copyRow(label: "ID de usuario", value: "1141200812")
-                            copyRow(label: "Usuario", value: "Nxknxwn")
-                            copyRow(label: "Monto exacto", value: "20.00 USDT")
-                        }
-                        .padding(14)
-                        .background(Color(white: 0.1))
-                        .cornerRadius(14)
-                    } else {
-                        VStack(alignment: .leading, spacing: 10) {
-                            Text("Pago Móvil · Bancaribe (0114)").font(.headline).foregroundColor(.white)
-                            copyRow(label: "Banco", value: "Bancaribe (0114)")
-                            copyRow(label: "Teléfono", value: "04147905984")
-                            copyRow(label: "Cédula", value: "32349107")
-                            if bsAmount > 0 {
-                                copyRow(label: "Monto (20 € BCV)", value: String(format: "%.2f Bs", bsAmount))
-                            } else {
-                                Text("Calculando tasa Euro BCV...").font(.caption).foregroundColor(.gray)
+                        VStack(spacing: 14) {
+                            Text("Binance Pay · 20.00 USDT")
+                                .font(.headline)
+                                .foregroundColor(.white)
+
+                            Image("qr_binance_pay")
+                                .resizable()
+                                .interpolation(.none)
+                                .scaledToFit()
+                                .frame(width: 190, height: 190)
+                                .padding(10)
+                                .background(Color.white)
+                                .cornerRadius(14)
+
+                            VStack(spacing: 10) {
+                                copyRow(label: "ID de usuario", value: "1141200812")
+                                copyRow(label: "Usuario", value: "Nxknxwn")
+                                copyRow(label: "Monto exacto", value: "20.00 USDT")
                             }
                         }
-                        .padding(14)
-                        .background(Color(white: 0.1))
-                        .cornerRadius(14)
+                        .padding(16)
+                        .background(Color(white: 0.09))
+                        .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color(white: 0.2), lineWidth: 1))
+                        .cornerRadius(16)
+                    } else {
+                        VStack(spacing: 14) {
+                            Text("Pago Móvil · Bancaribe (0114)")
+                                .font(.headline)
+                                .foregroundColor(.white)
+
+                            Image("qr_bancaribe_pagomovil")
+                                .resizable()
+                                .interpolation(.none)
+                                .scaledToFit()
+                                .frame(width: 190, height: 190)
+                                .padding(10)
+                                .background(Color.white)
+                                .cornerRadius(14)
+
+                            VStack(spacing: 10) {
+                                copyRow(label: "Banco", value: "Bancaribe (0114)")
+                                copyRow(label: "Teléfono", value: "04147905984")
+                                copyRow(label: "Cédula", value: "32349107")
+                                if bsAmount > 0 {
+                                    copyRow(label: "Monto exacto (20 € BCV)", value: String(format: "%.2f Bs", bsAmount))
+                                } else {
+                                    Text("Calculando tasa Euro BCV en vivo...")
+                                        .font(.caption)
+                                        .foregroundColor(.gray)
+                                }
+                            }
+                        }
+                        .padding(16)
+                        .background(Color(white: 0.09))
+                        .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color(white: 0.2), lineWidth: 1))
+                        .cornerRadius(16)
                     }
 
                     TextField(method == 0 ? "Order ID / Referencia de Binance" : "Número de referencia de Pago Móvil", text: $reference)
