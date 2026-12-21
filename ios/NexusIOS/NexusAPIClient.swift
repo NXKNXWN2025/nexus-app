@@ -45,8 +45,14 @@ struct DolarApiItem: Codable {
     let promedio: Double?
 }
 
-func tr(_ lang: String, _ es: String, _ en: String) -> String {
-    lang.lowercased().hasPrefix("en") ? en : es
+func tr(_ lang: String, _ es: String, _ en: String, _ de: String? = nil, _ fr: String? = nil, _ pt: String? = nil, _ it: String? = nil) -> String {
+    let norm = lang.lowercased()
+    if norm.hasPrefix("en") { return en }
+    if norm.hasPrefix("de") { return de ?? en }
+    if norm.hasPrefix("fr") { return fr ?? en }
+    if norm.hasPrefix("pt") { return pt ?? es }
+    if norm.hasPrefix("it") { return it ?? en }
+    return es
 }
 
 final class NexusAPIClient: ObservableObject {

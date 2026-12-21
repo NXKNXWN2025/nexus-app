@@ -312,6 +312,78 @@ struct NexusProWorkspaceView: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 18) {
+                    // Acceso directo a Directorio de Pacientes y las 7 Escalas Oficiales
+                    VStack(spacing: 10) {
+                        NavigationLink(destination: NexusPatientsView()) {
+                            HStack {
+                                Image(systemName: "folder.badge.person.crop").foregroundColor(.white)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("Directorio de Pacientes y PDF").font(.subheadline.bold()).foregroundColor(.white)
+                                    Text("Historias clínicas, citas, evolución longitudinal e informes PDF firmados").font(.caption).foregroundColor(.gray)
+                                }
+                                Spacer()
+                                Image(systemName: "chevron.right").foregroundColor(.gray)
+                            }
+                            .padding(14)
+                            .background(Color(white: 0.1))
+                            .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.white, lineWidth: 1))
+                            .cornerRadius(14)
+                        }
+
+                        NavigationLink(destination: NexusScalesView()) {
+                            HStack {
+                                Image(systemName: "checklist").foregroundColor(.white)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("7 Escalas Psicométricas Oficiales").font(.subheadline.bold()).foregroundColor(.white)
+                                    Text("PHQ-9 · GAD-7 · C-SSRS · PCL-5 · ISI · AUDIT · ASRS-v1.1").font(.caption).foregroundColor(.gray)
+                                }
+                                Spacer()
+                                Image(systemName: "chevron.right").foregroundColor(.gray)
+                            }
+                            .padding(14)
+                            .background(Color(white: 0.1))
+                            .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color(white: 0.25), lineWidth: 1))
+                            .cornerRadius(14)
+                        }
+                    }
+
+                    // Suite Clínica Completa (Módulos DSM-5-TR / CIE-11)
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("SUITE CLÍNICA COMPLETA (DSM-5-TR / CIE-11)")
+                            .font(.caption.bold())
+                            .tracking(1)
+                            .foregroundColor(.gray)
+
+                        let proModules: [(String, String, String)] = [
+                            ("SAFETY", "Plan de Seguridad (Stanley-Brown)", "shield.lefthalf.filled"),
+                            ("EEM", "Examen del Estado Mental (EEM)", "brain.head.profile"),
+                            ("BAREMOS", "Calculadora Psicométrica y Baremos", "function"),
+                            ("DSM", "Verificador DSM-5-TR / CIE-11", "book.closed"),
+                            ("GLOSARIO", "Glosario de Semiología Clínica", "text.book.closed"),
+                            ("PLANIFICADOR", "Planificador Terapéutico", "calendar.badge.checkmark"),
+                            ("DISTORSIONES", "Detector de Distorsiones Cognitivas", "sparkles"),
+                            ("MANIOBRAS", "Maniobras ante Resistencia", "bubble.left.and.exclamationmark.bubble.right"),
+                            ("CASOS", "Simulador de Casos Clínicos", "person.text.rectangle"),
+                            ("FLASHCARDS", "Flashcards de Diagnóstico Diferencial", "rectangle.on.rectangle.angled")
+                        ]
+
+                        ForEach(proModules, id: \.0) { mod in
+                            NavigationLink(destination: NexusProExtraModulesView(moduleId: mod.0)) {
+                                HStack(spacing: 12) {
+                                    Image(systemName: mod.2).foregroundColor(.white).frame(width: 22)
+                                    Text(mod.1).font(.subheadline).foregroundColor(.white)
+                                    Spacer()
+                                    Image(systemName: "chevron.right").font(.caption).foregroundColor(.gray)
+                                }
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 12)
+                                .background(Color(white: 0.08))
+                                .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color(white: 0.18), lineWidth: 1))
+                                .cornerRadius(12)
+                            }
+                        }
+                    }
+
                     // Temporizador de Sesión
                     VStack(spacing: 12) {
                         HStack {

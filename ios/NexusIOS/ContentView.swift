@@ -530,6 +530,10 @@ struct NexusSettingsView: View {
                     Picker(tr(api.appLanguage, "Idioma", "Language"), selection: $api.appLanguage) {
                         Text("Español").tag("es")
                         Text("English").tag("en")
+                        Text("Deutsch").tag("de")
+                        Text("Français").tag("fr")
+                        Text("Português").tag("pt")
+                        Text("Italiano").tag("it")
                     }
                 }
 
