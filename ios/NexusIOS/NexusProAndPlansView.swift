@@ -19,7 +19,7 @@ struct NexusSubscriptionView: View {
                     Text(tr(api.appLanguage, "Actualiza tu plan", "Upgrade your plan", "Tarif upgraden", "Mettre à niveau", "Atualize seu plano", "Aggiorna il piano"))
                         .font(.title.bold())
                         .foregroundColor(.white)
-                    Text(tr(api.appLanguage, "Espacio Personal gratuito. Espacio Profesional exclusivo en Nexus Deluxe.", "Free Personal Space. Full Professional Space in Nexus Deluxe.", "Persönlicher Bereich kostenlos. Professioneller Bereich in Nexus Deluxe.", "Espace Personnel gratuit. Espace Professionnel en Nexus Deluxe.", "Espaço Pessoal gratuito. Espaço Profissional no Nexus Deluxe.", "Spazio Personale gratuito. Spazio Professionale in Nexus Deluxe."))
+                    Text(tr(api.appLanguage, "Espacio Personal gratuito. Espacio Profesional completo con suscripción.", "Free Personal Space. Full Professional Space with subscription.", "Persönlicher Bereich kostenlos. Professioneller Bereich im Abo.", "Espace Personnel gratuit. Espace Professionnel par abonnement.", "Espaço Pessoal gratuito. Espaço Profissional por assinatura.", "Spazio Personale gratuito. Spazio Professionale con abbonamento."))
                         .font(.subheadline)
                         .foregroundColor(.gray)
 
@@ -27,7 +27,7 @@ struct NexusSubscriptionView: View {
                         HStack {
                             Image(systemName: "checkmark.seal.fill").foregroundColor(.white)
                             VStack(alignment: .leading, spacing: 2) {
-                                Text("Nexus Deluxe Activo").font(.subheadline.bold()).foregroundColor(.white)
+                                Text("Plan Profesional activo").font(.subheadline.bold()).foregroundColor(.white)
                                 Text("\(max(1, api.remainingDays)) días restantes · 100 consultas / 24 h")
                                     .font(.caption)
                                     .foregroundColor(.gray)
@@ -53,9 +53,9 @@ struct NexusSubscriptionView: View {
                         ]
                     )
 
-                    // Plan Nexus Deluxe (Profesional — cuota moderada y equilibrada)
+                    // Plan Profesional (cuota moderada y equilibrada)
                     IOSPlanCard(
-                        title: tr(api.appLanguage, "Nexus Deluxe · Profesional", "Nexus Deluxe · Professional", "Nexus Deluxe · Professionell", "Nexus Deluxe · Professionnel", "Nexus Deluxe · Profissional", "Nexus Deluxe · Professionale"),
+                        title: tr(api.appLanguage, "Plan Profesional", "Professional Plan", "Professioneller Tarif", "Forfait Professionnel", "Plano Profissional", "Piano Professionale"),
                         price: tr(api.appLanguage, "$20 / mes", "$20 / month", "20 $ / Monat", "20 $ / mois", "$20 / mês", "20 $ / mese"),
                         isActive: api.isPremium,
                         features: [
@@ -69,7 +69,7 @@ struct NexusSubscriptionView: View {
 
                     if !api.isPremium {
                         Button(action: { showPaymentSheet = true }) {
-                            Text(tr(api.appLanguage, "Obtener Nexus Deluxe ($20 / mes)", "Get Nexus Deluxe ($20 / mo)"))
+                            Text(tr(api.appLanguage, "Activar Plan Profesional ($20 / mes)", "Activate Professional Plan ($20 / mo)"))
                                 .font(.headline)
                                 .frame(maxWidth: .infinity)
                                 .padding(.vertical, 15)
@@ -182,7 +182,7 @@ struct NexusSubscriptionView: View {
             .sheet(isPresented: $showRedeemSheet) {
                 NavigationStack {
                     VStack(spacing: 16) {
-                        Text("Introduce tu cupón promocional para activar Nexus Deluxe.")
+                        Text("Introduce tu cupón promocional para activar el Plan Profesional.")
                             .font(.subheadline)
                             .foregroundColor(.gray)
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -366,7 +366,7 @@ struct IOSPaymentCheckoutSheet: View {
                     }
 
                     Button(action: submitPayment) {
-                        Text(isSubmitting ? "Verificando pago..." : "Verificar y activar Nexus Deluxe")
+                        Text(isSubmitting ? "Verificando pago..." : "Verificar y activar suscripción")
                             .font(.headline)
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 14)
@@ -379,7 +379,7 @@ struct IOSPaymentCheckoutSheet: View {
                 .padding()
             }
             .background(Color.black)
-            .navigationTitle("Activar Deluxe")
+            .navigationTitle("Suscripción Profesional")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cerrar") { dismiss() }

@@ -579,12 +579,12 @@ struct NexusChatView: View {
                 Button(tr(api.appLanguage, "Cancelar", "Cancel", "Abbrechen", "Annuler", "Cancelar", "Annulla"), role: .cancel) {}
             }
             .alert(tr(api.appLanguage, "Límite mensual de archivos alcanzado", "Monthly attachment limit reached", "Monatliches Anhang-Limit erreicht", "Limite mensuelle atteinte", "Limite mensal atingido", "Limite mensile raggiunto"), isPresented: $showAttachmentLimitAlert) {
-                Button(tr(api.appLanguage, "Ver Nexus Deluxe", "View Nexus Deluxe", "Nexus Deluxe ansehen", "Voir Nexus Deluxe", "Ver Nexus Deluxe", "Vedi Nexus Deluxe")) {
+                Button(tr(api.appLanguage, "Ver Plan Profesional", "View Professional Plan", "Professionellen Tarif ansehen", "Voir le Forfait Professionnel", "Ver Plano Profissional", "Vedi Piano Professionale")) {
                     onRequestProfessionalUpgrade()
                 }
                 Button(tr(api.appLanguage, "Cerrar", "Close", "Schließen", "Fermer", "Fechar", "Chiudi"), role: .cancel) {}
             } message: {
-                Text(tr(api.appLanguage, "Has usado \(api.monthlyAttachmentsUsed)/\(api.monthlyAttachmentLimit) archivos adjuntos este mes (fotos, PDFs y notas de voz). Actualiza a Nexus Deluxe para tener hasta 100 al mes.", "You've used \(api.monthlyAttachmentsUsed)/\(api.monthlyAttachmentLimit) attachments this month (photos, PDFs & voice notes). Upgrade to Nexus Deluxe for up to 100/month."))
+                Text(tr(api.appLanguage, "Has usado \(api.monthlyAttachmentsUsed)/\(api.monthlyAttachmentLimit) archivos adjuntos este mes (fotos, PDFs y notas de voz). Activa el Plan Profesional para tener hasta 100 al mes.", "You've used \(api.monthlyAttachmentsUsed)/\(api.monthlyAttachmentLimit) attachments this month (photos, PDFs & voice notes). Activate the Professional Plan for up to 100/month."))
             }
             .onAppear {
                 if messages.isEmpty {
@@ -709,7 +709,7 @@ struct NexusSettingsView: View {
                         HStack {
                             Label(tr(api.appLanguage, "Suscripción y Planes", "Subscription & Plans"), systemImage: "crown")
                             Spacer()
-                            Text(api.isPremium ? "Nexus Deluxe" : "Gratis · Personal")
+                            Text(api.isPremium ? "Plan Profesional" : "Gratis · Personal")
                                 .font(.caption)
                                 .foregroundColor(.gray)
                             Image(systemName: "chevron.right").foregroundColor(.gray)
@@ -770,7 +770,7 @@ struct NexusSettingsView: View {
                 }
 
                 Section {
-                    Text("Nexus · \(tr(api.appLanguage, "Versión", "Version", "Version", "Version", "Versão", "Versione")) 3.2.0")
+                    Text("Nexus · \(tr(api.appLanguage, "Versión", "Version", "Version", "Version", "Versão", "Versione")) 1.0.1")
                         .font(.caption)
                         .foregroundColor(.gray)
                         .onTapGesture {
@@ -843,7 +843,7 @@ struct NexusSettingsView: View {
                             Text("Tu diario personal y red de apoyo se guardan localmente en tu iPhone protegidos con Face ID. Solo tu cuenta y suscripción se sincronizan con nuestro servidor seguro.")
                                 .font(.subheadline).foregroundColor(.gray)
                             Text("3. Planes y límites").font(.headline).foregroundColor(.white)
-                            Text("El Plan Gratuito cubre el Espacio Personal (30 mensajes/24 h). El Plan Nexus Deluxe ($20/mes) habilita el Espacio Profesional completo y 100 consultas/24 h.")
+                            Text("El Plan Gratuito cubre el Espacio Personal (30 mensajes/24 h). El Plan Profesional ($20/mes) habilita el Espacio Profesional completo y 100 consultas/24 h.")
                                 .font(.subheadline).foregroundColor(.gray)
                         }
                         .padding()
@@ -863,7 +863,7 @@ struct NexusSettingsView: View {
     private func exportLocalBackup() {
         let payload: [String: Any] = [
             "app": "Nexus iOS",
-            "version": "3.2.0",
+            "version": "1.0.1",
             "exportedAt": ISO8601DateFormatter().string(from: Date()),
             "profile": [
                 "name": api.currentUserName,

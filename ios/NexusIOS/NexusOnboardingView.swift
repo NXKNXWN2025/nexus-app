@@ -101,7 +101,7 @@ struct NexusOnboardingView: View {
                             .foregroundColor(.white)
 
                         VStack(alignment: .leading, spacing: 10) {
-                            Text(isProRecommended ? "Sugerencia: Plan Nexus Deluxe ($20 / mes)" : "Sugerencia: Plan Gratuito · Personal ($0)")
+                            Text(isProRecommended ? "Sugerencia: Plan Profesional ($20 / mes)" : "Sugerencia: Plan Gratuito · Personal ($0)")
                                 .font(.headline)
                                 .foregroundColor(.white)
                             Text(isProRecommended
@@ -127,7 +127,7 @@ struct NexusOnboardingView: View {
             VStack(spacing: 10) {
                 if step == 3 && isProRecommended {
                     Button(action: { finish(openPlans: true) }) {
-                        Text("Ver Plan Nexus Deluxe")
+                        Text("Ver Plan Profesional")
                             .font(.headline)
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 14)
