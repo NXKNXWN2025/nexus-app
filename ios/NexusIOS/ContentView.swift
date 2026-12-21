@@ -770,7 +770,7 @@ struct NexusSettingsView: View {
                 }
 
                 Section {
-                    Text("Nexus iOS · Versión 3.2.0 (11)")
+                    Text("Nexus · \(tr(api.appLanguage, "Versión", "Version", "Version", "Version", "Versão", "Versione")) 3.2.0")
                         .font(.caption)
                         .foregroundColor(.gray)
                         .onTapGesture {
