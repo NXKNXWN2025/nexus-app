@@ -13,6 +13,12 @@ const PROMO_CATALOG = {
     message: '¡Código activo! Tienes acceso premium total por 3 días, con un límite especial de 100 consultas de chat diarias.',
     enabled: env.promoNexus2042Enabled,
   },
+  nexus2727: {
+    durationDays: 7,
+    type: 'promo',
+    message: '¡Cupón activado! Tienes 7 días de prueba gratis en Nexus Deluxe (Espacio Profesional completo y 100 consultas/24 h).',
+    enabled: true,
+  },
 };
 
 class PromoService {
@@ -56,6 +62,14 @@ class PromoService {
         promo_type: config.type,
       },
     });
+
+    // Sincronizar también la suscripción en Neon para que funcione en todos los dispositivos
+    const expiresAt = new Date(Date.now() + config.durationDays * 24 * 60 * 60 * 1000);
+    await prisma.userSubscription.upsert({
+      where: { user_id: userId },
+      update: { plan: 'DELUXE', is_active: true, expires_at: expiresAt },
+      create: { user_id: userId, plan: 'DELUXE', is_active: true, expires_at: expiresAt },
+    }).catch(() => {});
 
     return {
       ok: true,

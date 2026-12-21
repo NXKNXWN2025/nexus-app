@@ -40,6 +40,13 @@ struct PaymentReportResponse: Codable {
     let error: String?
 }
 
+struct PromoRedeemResponse: Codable {
+    let success: Bool?
+    let durationDays: Int?
+    let message: String?
+    let error: String?
+}
+
 struct DolarApiItem: Codable {
     let moneda: String?
     let promedio: Double?
@@ -211,6 +218,37 @@ final class NexusAPIClient: ObservableObject {
             return (false, decoded.error ?? "No se pudo registrar el pago.")
         } catch {
             return (false, "Error de conexión al reportar el pago.")
+        }
+    }
+
+    func redeemPromoCode(_ code: String) async -> (Bool, String) {
+        guard let url = URL(string: backendURL.trimmingCharacters(in: CharacterSet(charactersIn: "/")) + "/api/payments/promo/redeem") else {
+            return (false, "URL inválida")
+        }
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        let body: [String: String] = [
+            "user_id": effectiveUserId,
+            "code": code.trimmingCharacters(in: .whitespacesAndNewlines)
+        ]
+        request.httpBody = try? JSONSerialization.data(withJSONObject: body)
+
+        do {
+            let (data, _) = try await session.data(for: request)
+            let decoded = try JSONDecoder().decode(PromoRedeemResponse.self, from: data)
+            if decoded.success == true {
+                let days = decoded.durationDays ?? 7
+                await MainActor.run {
+                    self.isPremium = true
+                    self.remainingDays = days
+                    self.dailyLimit = 100
+                }
+                return (true, decoded.message ?? "¡Cupón activado! Tienes \(days) días de Nexus Deluxe.")
+            }
+            return (false, decoded.error ?? "Código inválido o ya utilizado.")
+        } catch {
+            return (false, "No se pudo conectar con el servidor.")
         }
     }
 

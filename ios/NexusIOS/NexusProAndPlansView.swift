@@ -3,6 +3,9 @@ import SwiftUI
 struct NexusSubscriptionView: View {
     @EnvironmentObject var api: NexusAPIClient
     @State private var showPaymentSheet = false
+    @State private var showRedeemSheet = false
+    @State private var promoInput = ""
+    @State private var isRedeeming = false
     @State private var syncStatus = ""
     @State private var isSyncing = false
 
@@ -70,6 +73,14 @@ struct NexusSubscriptionView: View {
                                 .foregroundColor(.black)
                                 .cornerRadius(14)
                         }
+
+                        Button(action: { showRedeemSheet = true }) {
+                            Text(tr(api.appLanguage, "¿Tienes un cupón? Canjear código", "Have a coupon? Redeem code"))
+                                .font(.subheadline)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 8)
+                                .foregroundColor(.gray)
+                        }
                     }
 
                     Button(action: {
@@ -103,6 +114,54 @@ struct NexusSubscriptionView: View {
             .navigationTitle(tr(api.appLanguage, "Planes", "Plans"))
             .sheet(isPresented: $showPaymentSheet) {
                 IOSPaymentCheckoutSheet()
+            }
+            .sheet(isPresented: $showRedeemSheet) {
+                NavigationStack {
+                    VStack(spacing: 16) {
+                        Text("Introduce tu cupón promocional para activar Nexus Deluxe.")
+                            .font(.subheadline)
+                            .foregroundColor(.gray)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        TextField("Código (ej. nexus2727)", text: $promoInput)
+                            .autocapitalization(.none)
+                            .padding(12)
+                            .background(Color(white: 0.14))
+                            .cornerRadius(12)
+                            .foregroundColor(.white)
+                        Button(action: {
+                            isRedeeming = true
+                            Task {
+                                let res = await api.redeemPromoCode(promoInput)
+                                await MainActor.run {
+                                    syncStatus = res.1
+                                    isRedeeming = false
+                                    if res.0 {
+                                        promoInput = ""
+                                        showRedeemSheet = false
+                                    }
+                                }
+                            }
+                        }) {
+                            Text(isRedeeming ? "Verificando cupón..." : "Canjear cupón")
+                                .font(.headline)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 14)
+                                .background(promoInput.isEmpty ? Color(white: 0.25) : Color.white)
+                                .foregroundColor(promoInput.isEmpty ? .gray : .black)
+                                .cornerRadius(12)
+                        }
+                        .disabled(isRedeeming || promoInput.trimmingCharacters(in: .whitespaces).isEmpty)
+                        Spacer()
+                    }
+                    .padding()
+                    .background(Color.black)
+                    .navigationTitle("Canjear cupón")
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button("Cerrar") { showRedeemSheet = false }
+                        }
+                    }
+                }
             }
         }
     }

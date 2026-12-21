@@ -34,6 +34,20 @@ class EmailParserService {
     try {
       console.log(`[EmailParser] Conectando a ${this.config.imap.host}...`);
       this.connection = await imaps.connect(this.config);
+
+      // Evita que un ECONNRESET de Gmail tumbe el servidor 24/7 y reconecta automáticamente
+      this.connection.on('error', (err) => {
+        console.warn('[EmailParser] Socket IMAP reiniciado:', err?.message || err);
+        this.connection = null;
+        setTimeout(() => this.startListening(), 15_000).unref();
+      });
+      this.connection.on('close', () => {
+        if (this.connection) {
+          this.connection = null;
+          setTimeout(() => this.startListening(), 15_000).unref();
+        }
+      });
+
       await this.connection.openBox('INBOX');
       console.log('[EmailParser] Vigilante de correos activo.');
 
@@ -41,7 +55,10 @@ class EmailParserService {
         this.fetchUnseenEmails();
       });
 
-      setInterval(() => this.fetchUnseenEmails(), 2 * 60 * 1000).unref();
+      if (!this.pollTimer) {
+        this.pollTimer = setInterval(() => this.fetchUnseenEmails(), 2 * 60 * 1000);
+        this.pollTimer.unref();
+      }
       this.fetchUnseenEmails();
     } catch (error) {
       console.error('[EmailParser] Error de conexión IMAP:', error.message);
