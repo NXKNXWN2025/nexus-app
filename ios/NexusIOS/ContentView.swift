@@ -13,6 +13,7 @@ struct ContentView: View {
     @EnvironmentObject var api: NexusAPIClient
 
     @State private var showSplash = true
+    @State private var showOnboarding = !UserDefaults.standard.bool(forKey: "nexus_onboarding_done")
     @State private var isProfessionalMode = false
     @State private var selectedTab = 0
     @State private var showAuthSheet = false
@@ -31,6 +32,13 @@ struct ContentView: View {
                 }
             } else if !faceID.isUnlocked {
                 FaceIDLockView()
+            } else if showOnboarding {
+                NexusOnboardingView { openPlans in
+                    showOnboarding = false
+                    if openPlans {
+                        showDeluxePaywall = true
+                    }
+                }
             } else {
                 TabView(selection: $selectedTab) {
                     NexusChatView(
