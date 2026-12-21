@@ -1,0 +1,490 @@
+import SwiftUI
+
+struct NexusSubscriptionView: View {
+    @EnvironmentObject var api: NexusAPIClient
+    @State private var showPaymentSheet = false
+    @State private var syncStatus = ""
+    @State private var isSyncing = false
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    Text(tr(api.appLanguage, "Actualiza tu plan", "Upgrade your plan"))
+                        .font(.title.bold())
+                        .foregroundColor(.white)
+                    Text(tr(api.appLanguage, "Espacio Personal gratuito. Espacio Profesional exclusivo en Nexus Deluxe.", "Free Personal Space. Full Professional Space in Nexus Deluxe."))
+                        .font(.subheadline)
+                        .foregroundColor(.gray)
+
+                    if api.isPremium {
+                        HStack {
+                            Image(systemName: "checkmark.seal.fill").foregroundColor(.white)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Nexus Deluxe Activo").font(.subheadline.bold()).foregroundColor(.white)
+                                Text("\(max(1, api.remainingDays)) días restantes · 300 consultas / 24 h")
+                                    .font(.caption)
+                                    .foregroundColor(.gray)
+                            }
+                            Spacer()
+                        }
+                        .padding(14)
+                        .background(Color(white: 0.12))
+                        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.white, lineWidth: 1))
+                        .cornerRadius(14)
+                    }
+
+                    // Plan Gratuito (Personal)
+                    IOSPlanCard(
+                        title: tr(api.appLanguage, "Gratis · Personal", "Free · Personal"),
+                        price: "$0 / mes",
+                        isActive: !api.isPremium,
+                        features: [
+                            "Espacio Personal completo (Bienestar, Respiración, Diario y Red de apoyo)",
+                            "Hasta 30 mensajes cada 24 horas en el chat",
+                            "Hasta 30 archivos adjuntos al mes (fotos, PDFs y audio)",
+                            "Protección nativa con Face ID en tu iPhone"
+                        ]
+                    )
+
+                    // Plan Nexus Deluxe (Profesional — cuota moderada y sostenible)
+                    IOSPlanCard(
+                        title: tr(api.appLanguage, "Nexus Deluxe · Profesional", "Nexus Deluxe · Professional"),
+                        price: "$20 / mes",
+                        isActive: api.isPremium,
+                        features: [
+                            "Todo el Espacio Profesional desbloqueado (DSM-5-TR / CIE-11)",
+                            "Hasta 300 consultas cada 24 horas en el chat multimodal",
+                            "Hasta 200 archivos adjuntos al mes (fotos, PDFs y audio)",
+                            "Escalas psicométricas oficiales (PHQ-9, GAD-7, C-SSRS, PCL-5)",
+                            "Notas SOAP asistidas por IA, evolución clínica y hasta 50 informes/mes"
+                        ]
+                    )
+
+                    if !api.isPremium {
+                        Button(action: { showPaymentSheet = true }) {
+                            Text(tr(api.appLanguage, "Obtener Nexus Deluxe ($20 / mes)", "Get Nexus Deluxe ($20 / mo)"))
+                                .font(.headline)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 15)
+                                .background(Color.white)
+                                .foregroundColor(.black)
+                                .cornerRadius(14)
+                        }
+                    }
+
+                    Button(action: {
+                        isSyncing = true
+                        Task {
+                            let res = await api.syncSubscription()
+                            await MainActor.run {
+                                syncStatus = res.1
+                                isSyncing = false
+                            }
+                        }
+                    }) {
+                        Text(isSyncing ? "Verificando suscripción..." : "Sincronizar suscripción")
+                            .font(.subheadline)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 10)
+                            .foregroundColor(.white.opacity(0.8))
+                    }
+                    .disabled(isSyncing)
+
+                    if !syncStatus.isEmpty {
+                        Text(syncStatus)
+                            .font(.caption)
+                            .foregroundColor(.gray)
+                            .frame(maxWidth: .infinity, alignment: .center)
+                    }
+                }
+                .padding()
+            }
+            .background(Color.black)
+            .navigationTitle(tr(api.appLanguage, "Planes", "Plans"))
+            .sheet(isPresented: $showPaymentSheet) {
+                IOSPaymentCheckoutSheet()
+            }
+        }
+    }
+}
+
+struct IOSPlanCard: View {
+    let title: String
+    let price: String
+    let isActive: Bool
+    let features: [String]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text(title).font(.headline).foregroundColor(.white)
+                Spacer()
+                if isActive {
+                    Text("PLAN ACTUAL")
+                        .font(.caption2.bold())
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        .background(Color.white.opacity(0.16))
+                        .foregroundColor(.white)
+                        .cornerRadius(6)
+                }
+            }
+            Text(price).font(.title3.bold()).foregroundColor(Color(white: 0.85))
+            Divider().background(Color(white: 0.2))
+            ForEach(features, id: \.self) { f in
+                HStack(alignment: .top, spacing: 8) {
+                    Image(systemName: "checkmark")
+                        .font(.caption.bold())
+                        .foregroundColor(.white)
+                        .padding(.top, 3)
+                    Text(f).font(.subheadline).foregroundColor(Color(white: 0.88))
+                }
+            }
+        }
+        .padding(16)
+        .background(Color(white: isActive ? 0.11 : 0.07))
+        .overlay(RoundedRectangle(cornerRadius: 16).stroke(isActive ? Color.white : Color(white: 0.2), lineWidth: isActive ? 1.5 : 1))
+        .cornerRadius(16)
+    }
+}
+
+struct IOSPaymentCheckoutSheet: View {
+    @EnvironmentObject var api: NexusAPIClient
+    @Environment(\.dismiss) var dismiss
+
+    @State private var method = 0 // 0: Binance Pay, 1: Pago Móvil
+    @State private var reference = ""
+    @State private var euroRate: Double? = nil
+    @State private var statusMsg = ""
+    @State private var isSubmitting = false
+
+    private var bsAmount: Double {
+        let rate = euroRate ?? 0
+        return rate > 0 ? (20.0 * rate) : 0
+    }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    Picker("Método de pago", selection: $method) {
+                        Text("Binance Pay").tag(0)
+                        Text("Pago Móvil").tag(1)
+                    }
+                    .pickerStyle(.segmented)
+
+                    if method == 0 {
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text("Binance Pay · 20.00 USDT").font(.headline).foregroundColor(.white)
+                            copyRow(label: "ID de usuario", value: "1141200812")
+                            copyRow(label: "Usuario", value: "Nxknxwn")
+                            copyRow(label: "Monto exacto", value: "20.00 USDT")
+                        }
+                        .padding(14)
+                        .background(Color(white: 0.1))
+                        .cornerRadius(14)
+                    } else {
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text("Pago Móvil · Bancaribe (0114)").font(.headline).foregroundColor(.white)
+                            copyRow(label: "Banco", value: "Bancaribe (0114)")
+                            copyRow(label: "Teléfono", value: "04147905984")
+                            copyRow(label: "Cédula", value: "32349107")
+                            if bsAmount > 0 {
+                                copyRow(label: "Monto (20 € BCV)", value: String(format: "%.2f Bs", bsAmount))
+                            } else {
+                                Text("Calculando tasa Euro BCV...").font(.caption).foregroundColor(.gray)
+                            }
+                        }
+                        .padding(14)
+                        .background(Color(white: 0.1))
+                        .cornerRadius(14)
+                    }
+
+                    TextField(method == 0 ? "Order ID / Referencia de Binance" : "Número de referencia de Pago Móvil", text: $reference)
+                        .padding(12)
+                        .background(Color(white: 0.14))
+                        .cornerRadius(12)
+                        .foregroundColor(.white)
+
+                    if !statusMsg.isEmpty {
+                        Text(statusMsg).font(.caption).foregroundColor(.white)
+                    }
+
+                    Button(action: submitPayment) {
+                        Text(isSubmitting ? "Verificando pago..." : "Verificar y activar Nexus Deluxe")
+                            .font(.headline)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 14)
+                            .background(reference.isEmpty ? Color(white: 0.25) : Color.white)
+                            .foregroundColor(reference.isEmpty ? .gray : .black)
+                            .cornerRadius(12)
+                    }
+                    .disabled(isSubmitting || reference.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+                .padding()
+            }
+            .background(Color.black)
+            .navigationTitle("Activar Deluxe")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cerrar") { dismiss() }
+                }
+            }
+            .task {
+                euroRate = await api.fetchEuroRate()
+            }
+        }
+    }
+
+    private func copyRow(label: String, value: String) -> some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(label).font(.caption).foregroundColor(.gray)
+                Text(value).font(.subheadline.bold()).foregroundColor(.white)
+            }
+            Spacer()
+            Button("Copiar") {
+                UIPasteboard.general.string = value
+                statusMsg = "Copiado: \(value)"
+            }
+            .font(.caption.bold())
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .background(Color.white)
+            .foregroundColor(.black)
+            .cornerRadius(8)
+        }
+    }
+
+    private func submitPayment() {
+        isSubmitting = true
+        let payMethod = method == 0 ? "BINANCE_PAY" : "PAGO_MOVIL"
+        let amount = method == 0 ? 20.0 : max(1.0, bsAmount)
+        let currency = method == 0 ? "USDT" : "VES"
+        Task {
+            let res = await api.reportManualPayment(method: payMethod, reference: reference, amount: amount, currency: currency)
+            await MainActor.run {
+                statusMsg = res.1
+                isSubmitting = false
+                if api.isPremium { dismiss() }
+            }
+        }
+    }
+}
+
+struct NexusProWorkspaceView: View {
+    @EnvironmentObject var api: NexusAPIClient
+
+    @State private var phqScores: [Int] = Array(repeating: 0, count: 9)
+    @State private var gadScores: [Int] = Array(repeating: 0, count: 7)
+    @State private var activeScale = 0 // 0: PHQ-9, 1: GAD-7
+    @State private var soapBrief = ""
+    @State private var soapResult = ""
+    @State private var isGeneratingSoap = false
+    @State private var timerMinutes = 50
+    @State private var timerSecondsRemaining = 50 * 60
+    @State private var timerRunning = false
+    @State private var timerTask: Task<Void, Never>? = nil
+
+    private let phqItems = [
+        "1. Poco interés o placer en hacer cosas",
+        "2. Sentirse decaído/a, deprimido/a o sin esperanza",
+        "3. Dificultad para conciliar o mantener el sueño",
+        "4. Sentirse cansado/a o con poca energía",
+        "5. Falta de apetito o comer en exceso",
+        "6. Sentirse mal consigo mismo/a",
+        "7. Dificultad para concentrarse",
+        "8. Lentitud o inquietud motora observable",
+        "9. Pensamientos de autolesión o muerte (alerta clínica)"
+    ]
+
+    private let gadItems = [
+        "1. Sentirse nervioso/a, ansioso/a o con los nervios de punta",
+        "2. No poder dejar de preocuparse",
+        "3. Preocuparse demasiado por diferentes cosas",
+        "4. Dificultad para relajarse",
+        "5. Inquietud que dificulta quedarse quieto/a",
+        "6. Irritabilidad o molestia fácil",
+        "7. Miedo como si algo terrible pudiera pasar"
+    ]
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(spacing: 18) {
+                    // Temporizador de Sesión
+                    VStack(spacing: 12) {
+                        HStack {
+                            Text("Temporizador de Sesión").font(.headline).foregroundColor(.white)
+                            Spacer()
+                            Picker("", selection: $timerMinutes) {
+                                Text("45m").tag(45)
+                                Text("50m").tag(50)
+                                Text("60m").tag(60)
+                            }
+                            .pickerStyle(.segmented)
+                            .frame(width: 150)
+                            .onChange(of: timerMinutes) { newVal in
+                                if !timerRunning { timerSecondsRemaining = newVal * 60 }
+                            }
+                        }
+                        Text(String(format: "%02d:%02d", timerSecondsRemaining / 60, timerSecondsRemaining % 60))
+                            .font(.system(size: 38, weight: .bold, design: .monospaced))
+                            .foregroundColor(.white)
+                        Button(action: toggleSessionTimer) {
+                            Text(timerRunning ? "Pausar sesión" : "Iniciar sesión")
+                                .font(.subheadline.bold())
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 11)
+                                .background(timerRunning ? Color(white: 0.2) : Color.white)
+                                .foregroundColor(timerRunning ? .white : .black)
+                                .cornerRadius(12)
+                        }
+                    }
+                    .padding(16)
+                    .background(Color(white: 0.08))
+                    .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color(white: 0.18), lineWidth: 1))
+                    .cornerRadius(16)
+
+                    // Escalas Psicométricas Oficiales (PHQ-9 / GAD-7)
+                    VStack(alignment: .leading, spacing: 12) {
+                        HStack {
+                            Text("Escalas DSM-5-TR / CIE-11").font(.headline).foregroundColor(.white)
+                            Spacer()
+                            Picker("", selection: $activeScale) {
+                                Text("PHQ-9").tag(0)
+                                Text("GAD-7").tag(1)
+                            }
+                            .pickerStyle(.segmented)
+                            .frame(width: 150)
+                        }
+
+                        let items = activeScale == 0 ? phqItems : gadItems
+                        ForEach(0..<items.count, id: \.self) { idx in
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text(items[idx]).font(.caption).foregroundColor(.white)
+                                Picker("", selection: activeScale == 0 ? $phqScores[idx] : $gadScores[idx]) {
+                                    Text("0").tag(0)
+                                    Text("1").tag(1)
+                                    Text("2").tag(2)
+                                    Text("3").tag(3)
+                                }
+                                .pickerStyle(.segmented)
+                            }
+                        }
+
+                        let total = activeScale == 0 ? phqScores.reduce(0, +) : gadScores.reduce(0, +)
+                        let severity: String = {
+                            if activeScale == 0 {
+                                switch total {
+                                case 0...4: return "Mínima (0–4)"
+                                case 5...9: return "Leve (5–9)"
+                                case 10...14: return "Moderada (10–14)"
+                                case 15...19: return "Moderadamente grave (15–19)"
+                                default: return "Grave (20–27)"
+                                }
+                            } else {
+                                switch total {
+                                case 0...4: return "Mínima (0–4)"
+                                case 5...9: return "Leve (5–9)"
+                                case 10...14: return "Moderada (10–14)"
+                                default: return "Grave (15–21)"
+                                }
+                            }
+                        }()
+
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("Puntaje total: \(total) · Severidad: \(severity)")
+                                .font(.subheadline.bold())
+                                .foregroundColor(.white)
+                            if activeScale == 0 && phqScores[8] > 0 {
+                                Text("Alerta ética: Reactivo 9 positivo. Evaluar riesgo inmediato y activar Plan de Seguridad (Stanley-Brown).")
+                                    .font(.caption.bold())
+                                    .foregroundColor(.red)
+                            }
+                            Text("Interpretación sujeta a criterio clínico profesional. No sustituye entrevista diagnóstica.")
+                                .font(.caption2)
+                                .foregroundColor(.gray)
+                        }
+                        .padding(12)
+                        .background(Color(white: 0.13))
+                        .cornerRadius(10)
+                    }
+                    .padding(16)
+                    .background(Color(white: 0.08))
+                    .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color(white: 0.18), lineWidth: 1))
+                    .cornerRadius(16)
+
+                    // Generador SOAP con IA
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("Redactor de Nota SOAP (IA)").font(.headline).foregroundColor(.white)
+                        TextField("Resumen breve de la sesión...", text: $soapBrief, axis: .vertical)
+                            .lineLimit(3...6)
+                            .padding(12)
+                            .background(Color(white: 0.13))
+                            .cornerRadius(10)
+                            .foregroundColor(.white)
+                        Button(action: generateSoap) {
+                            Text(isGeneratingSoap ? "Redactando nota SOAP..." : "Generar borrador SOAP ético")
+                                .font(.subheadline.bold())
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 12)
+                                .background(soapBrief.isEmpty ? Color(white: 0.2) : Color.white)
+                                .foregroundColor(soapBrief.isEmpty ? .gray : .black)
+                                .cornerRadius(12)
+                        }
+                        .disabled(isGeneratingSoap || soapBrief.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+
+                        if !soapResult.isEmpty {
+                            Text(soapResult)
+                                .font(.caption)
+                                .foregroundColor(Color(white: 0.9))
+                                .padding(12)
+                                .background(Color(white: 0.12))
+                                .cornerRadius(10)
+                        }
+                    }
+                    .padding(16)
+                    .background(Color(white: 0.08))
+                    .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color(white: 0.18), lineWidth: 1))
+                    .cornerRadius(16)
+                }
+                .padding()
+            }
+            .background(Color.black)
+            .navigationTitle("Suite Profesional")
+            .onDisappear { timerTask?.cancel() }
+        }
+    }
+
+    private func toggleSessionTimer() {
+        if timerRunning {
+            timerTask?.cancel()
+            timerRunning = false
+            return
+        }
+        timerRunning = true
+        timerTask = Task {
+            while !Task.isCancelled && timerSecondsRemaining > 0 {
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+                await MainActor.run {
+                    if timerSecondsRemaining > 0 { timerSecondsRemaining -= 1 }
+                }
+            }
+            await MainActor.run { timerRunning = false }
+        }
+    }
+
+    private func generateSoap() {
+        isGeneratingSoap = true
+        let prompt = "Redacta una nota clínica SOAP profesional y ética (S, O, A, P con terminología DSM-5-TR / CIE-11) a partir de este resumen: \(soapBrief)"
+        Task {
+            let reply = await api.sendChatMessage(prompt, isProfessional: true)
+            await MainActor.run {
+                soapResult = reply
+                isGeneratingSoap = false
+            }
+        }
+    }
+}

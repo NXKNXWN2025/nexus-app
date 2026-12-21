@@ -17,13 +17,15 @@
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
-    <string>3.1.0</string>
+    <string>3.2.0</string>
     <key>CFBundleVersion</key>
-    <string>10</string>
+    <string>11</string>
     <key>LSRequiresIPhoneOS</key>
     <true/>
     <key>NSFaceIDUsageDescription</key>
     <string>Nexus utiliza Face ID para proteger tu privacidad y desbloquear tu espacio personal y clínico de forma segura.</string>
+    <key>NSPhotoLibraryUsageDescription</key>
+    <string>Nexus accede a tus fotos solo cuando adjuntas una imagen en el chat.</string>
     <key>NSAppTransportSecurity</key>
     <dict>
         <key>NSAllowsArbitraryLoads</key>

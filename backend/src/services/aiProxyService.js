@@ -7,29 +7,22 @@ const WINDOW_MS = 24 * 60 * 60 * 1000; // 24 horas
 const usageStore = new Map(); // userId -> { count: number, windowStart: number }
 
 function getQuotaStatus(userId, isPremium = false) {
-  const limit = env.freePlanDailyLimit || 30;
-  if (isPremium) {
-    return {
-      allowed: true,
-      isPremium: true,
-      used: 0,
-      limit: -1,
-      remaining: -1,
-      resetAt: null,
-    };
-  }
+  const limit = isPremium
+    ? (env.deluxePlanDailyLimit || 300)
+    : (env.freePlanDailyLimit || 30);
+  const storeKey = `${userId}:${isPremium ? 'deluxe' : 'free'}`;
 
   const now = Date.now();
-  let entry = usageStore.get(userId);
+  let entry = usageStore.get(storeKey);
   if (!entry || now - entry.windowStart >= WINDOW_MS) {
     entry = { count: 0, windowStart: now };
-    usageStore.set(userId, entry);
+    usageStore.set(storeKey, entry);
   }
 
   const remaining = Math.max(0, limit - entry.count);
   return {
     allowed: entry.count < limit,
-    isPremium: false,
+    isPremium: Boolean(isPremium),
     used: entry.count,
     limit,
     remaining,
@@ -39,15 +32,15 @@ function getQuotaStatus(userId, isPremium = false) {
 
 function consumeQuota(userId, isPremium = false) {
   const status = getQuotaStatus(userId, isPremium);
-  if (isPremium) return status;
   if (!status.allowed) return status;
 
-  const entry = usageStore.get(userId);
+  const storeKey = `${userId}:${isPremium ? 'deluxe' : 'free'}`;
+  const entry = usageStore.get(storeKey);
   entry.count += 1;
   const remaining = Math.max(0, status.limit - entry.count);
   return {
     allowed: true,
-    isPremium: false,
+    isPremium: Boolean(isPremium),
     used: entry.count,
     limit: status.limit,
     remaining,

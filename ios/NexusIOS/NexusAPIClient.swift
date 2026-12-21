@@ -21,9 +21,32 @@ struct AuthResponse: Codable {
     let error: String?
 }
 
+struct QuotaInfo: Codable {
+    let used: Int?
+    let limit: Int?
+    let remaining: Int?
+}
+
 struct ChatResponse: Codable {
     let reply: String?
     let error: String?
+    let quota: QuotaInfo?
+}
+
+struct PaymentReportResponse: Codable {
+    let success: Bool?
+    let autoApproved: Bool?
+    let message: String?
+    let error: String?
+}
+
+struct DolarApiItem: Codable {
+    let moneda: String?
+    let promedio: Double?
+}
+
+func tr(_ lang: String, _ es: String, _ en: String) -> String {
+    lang.lowercased().hasPrefix("en") ? en : es
 }
 
 final class NexusAPIClient: ObservableObject {
@@ -42,6 +65,14 @@ final class NexusAPIClient: ObservableObject {
     @Published var isPremium: Bool {
         didSet { UserDefaults.standard.set(isPremium, forKey: "nexus_is_premium") }
     }
+    @Published var remainingDays: Int {
+        didSet { UserDefaults.standard.set(remainingDays, forKey: "nexus_remaining_days") }
+    }
+    @Published var appLanguage: String {
+        didSet { UserDefaults.standard.set(appLanguage, forKey: "nexus_app_lang") }
+    }
+    @Published var dailyUsed: Int = 0
+    @Published var dailyLimit: Int = 30
 
     init() {
         let saved = UserDefaults.standard.string(forKey: "nexus_backend_url") ?? ""
@@ -54,6 +85,24 @@ final class NexusAPIClient: ObservableObject {
         self.currentUserEmail = UserDefaults.standard.string(forKey: "nexus_user_email") ?? ""
         self.currentUserName = UserDefaults.standard.string(forKey: "nexus_user_name") ?? "Usuario"
         self.isPremium = UserDefaults.standard.bool(forKey: "nexus_is_premium")
+        self.remainingDays = UserDefaults.standard.integer(forKey: "nexus_remaining_days")
+        self.appLanguage = UserDefaults.standard.string(forKey: "nexus_app_lang") ?? "es"
+        self.dailyLimit = self.isPremium ? 300 : 30
+    }
+
+    var effectiveUserId: String {
+        let clean = currentUserEmail.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !clean.isEmpty { return clean }
+        let cleanName = currentUserName.trimmingCharacters(in: .whitespacesAndNewlines)
+        return cleanName.isEmpty ? "ios_user" : cleanName
+    }
+
+    func logout() {
+        authToken = nil
+        currentUserEmail = ""
+        isPremium = false
+        remainingDays = 0
+        dailyLimit = 30
     }
 
     func login(email: String, password: String) async -> (Bool, String) {
@@ -82,6 +131,8 @@ final class NexusAPIClient: ObservableObject {
                     self.currentUserEmail = user.email
                     self.currentUserName = user.name
                     self.isPremium = decoded.subscription?.isPremium ?? false
+                    self.remainingDays = decoded.subscription?.remainingDays ?? 0
+                    self.dailyLimit = self.isPremium ? 300 : 30
                 }
                 return (true, "Bienvenido, \(user.name)")
             }
@@ -91,7 +142,79 @@ final class NexusAPIClient: ObservableObject {
         }
     }
 
-    func sendChatMessage(_ text: String, isProfessional: Bool) async -> String {
+    func syncSubscription() async -> (Bool, String) {
+        let encoded = effectiveUserId.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? "ios_user"
+        guard let url = URL(string: backendURL.trimmingCharacters(in: CharacterSet(charactersIn: "/")) + "/api/payments/subscription/\(encoded)") else {
+            return (false, "URL inválida")
+        }
+        do {
+            let (data, _) = try await URLSession.shared.data(from: url)
+            let decoded = try JSONDecoder().decode(SubscriptionInfo.self, from: data)
+            await MainActor.run {
+                self.isPremium = decoded.isPremium
+                self.remainingDays = decoded.remainingDays
+                self.dailyLimit = decoded.isPremium ? 300 : 30
+            }
+            if decoded.isPremium {
+                return (true, "Plan Nexus Deluxe activo (\(decoded.remainingDays) días restantes).")
+            }
+            return (false, "Cuenta en Plan Gratuito (Espacio Personal).")
+        } catch {
+            return (false, "No se pudo verificar la suscripción.")
+        }
+    }
+
+    func reportManualPayment(method: String, reference: String, amount: Double, currency: String) async -> (Bool, String) {
+        guard let url = URL(string: backendURL.trimmingCharacters(in: CharacterSet(charactersIn: "/")) + "/api/payments/manual/report") else {
+            return (false, "URL inválida")
+        }
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        let body: [String: Any] = [
+            "user_id": effectiveUserId,
+            "payment_method": method,
+            "reference": reference.trimmingCharacters(in: .whitespacesAndNewlines),
+            "amount": amount,
+            "currency": currency
+        ]
+        request.httpBody = try? JSONSerialization.data(withJSONObject: body)
+
+        do {
+            let (data, _) = try await URLSession.shared.data(for: request)
+            let decoded = try JSONDecoder().decode(PaymentReportResponse.self, from: data)
+            if decoded.success == true {
+                if decoded.autoApproved == true {
+                    await MainActor.run {
+                        self.isPremium = true
+                        self.remainingDays = 30
+                        self.dailyLimit = 300
+                    }
+                    return (true, "¡Pago verificado automáticamente! Tu Plan Nexus Deluxe está activo.")
+                }
+                return (true, decoded.message ?? "Pago reportado. Verificando automáticamente...")
+            }
+            return (false, decoded.error ?? "No se pudo registrar el pago.")
+        } catch {
+            return (false, "Error de conexión al reportar el pago.")
+        }
+    }
+
+    func fetchEuroRate() async -> Double? {
+        guard let url = URL(string: "https://ve.dolarapi.com/v1/dolares") else { return nil }
+        do {
+            let (data, _) = try await URLSession.shared.data(from: url)
+            let list = try JSONDecoder().decode([DolarApiItem].self, from: data)
+            if let eur = list.first(where: { ($0.moneda ?? "").uppercased() == "EUR" })?.promedio, eur > 0 {
+                return eur
+            }
+            return list.first?.promedio
+        } catch {
+            return nil
+        }
+    }
+
+    func sendChatMessage(_ text: String, isProfessional: Bool, imageBase64: String? = nil) async -> String {
         guard let url = URL(string: backendURL.trimmingCharacters(in: CharacterSet(charactersIn: "/")) + "/api/ai/chat") else {
             return "Configura la URL del servidor en Ajustes."
         }
@@ -103,17 +226,29 @@ final class NexusAPIClient: ObservableObject {
             ? "Eres Nexus Profesional, copiloto clínico basado en DSM-5-TR y CIE-11. Responde de forma ética, estructurada y basada en evidencia."
             : "Eres Nexus, un acompañante empático y claro para bienestar personal. Habla de forma cercana y sin tecnicismos."
 
-        let payload: [String: Any] = [
-            "userId": currentUserEmail.isEmpty ? "ios_user" : currentUserEmail,
+        var payload: [String: Any] = [
+            "userId": effectiveUserId,
             "isPremium": isPremium,
             "systemPrompt": systemPrompt,
             "messages": [["role": "user", "content": text]]
         ]
+        if let b64 = imageBase64, !b64.isEmpty {
+            payload["attachment"] = [
+                "mimeType": "image/jpeg",
+                "data": b64
+            ]
+        }
         request.httpBody = try? JSONSerialization.data(withJSONObject: payload)
 
         do {
             let (data, _) = try await URLSession.shared.data(for: request)
             let decoded = try JSONDecoder().decode(ChatResponse.self, from: data)
+            if let q = decoded.quota {
+                await MainActor.run {
+                    if let u = q.used { self.dailyUsed = u }
+                    if let l = q.limit, l > 0 { self.dailyLimit = l }
+                }
+            }
             return decoded.reply ?? decoded.error ?? "Sin respuesta del servidor."
         } catch {
             return "No se pudo conectar con el servidor de Nexus."
