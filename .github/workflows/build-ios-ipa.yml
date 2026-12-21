@@ -1,0 +1,51 @@
+name: Build Nexus iOS IPA
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'ios/**'
+      - '.github/workflows/build-ios-ipa.yml'
+
+jobs:
+  build-ipa:
+    runs-on: macos-15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        working-directory: ios
+        run: xcodegen generate
+
+      - name: Build Nexus iOS App (iphoneos)
+        working-directory: ios
+        run: |
+          xcodebuild \
+            -project NexusIOS.xcodeproj \
+            -scheme NexusIOS \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: Package Nexus-iOS.ipa
+        working-directory: ios
+        run: |
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/Nexus.app Payload/
+          zip -r Nexus-iOS.ipa Payload
+          ls -lh Nexus-iOS.ipa
+
+      - name: Upload Nexus-iOS.ipa artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Nexus-iOS-IPA
+          path: ios/Nexus-iOS.ipa
+          retention-days: 30
