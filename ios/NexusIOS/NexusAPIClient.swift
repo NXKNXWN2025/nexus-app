@@ -44,7 +44,12 @@ final class NexusAPIClient: ObservableObject {
     }
 
     init() {
-        self.backendURL = UserDefaults.standard.string(forKey: "nexus_backend_url") ?? "https://tu-servidor-nexus.onrender.com"
+        let saved = UserDefaults.standard.string(forKey: "nexus_backend_url") ?? ""
+        if saved.isEmpty || saved.contains("tu-servidor-nexus.onrender.com") {
+            self.backendURL = "https://nexus-backend-b0vm.onrender.com"
+        } else {
+            self.backendURL = saved
+        }
         self.authToken = UserDefaults.standard.string(forKey: "nexus_auth_token")
         self.currentUserEmail = UserDefaults.standard.string(forKey: "nexus_user_email") ?? ""
         self.currentUserName = UserDefaults.standard.string(forKey: "nexus_user_name") ?? "Usuario"
