@@ -42,5 +42,5 @@
 
 ## Características Técnicas y Seguridad
 - **6 idiomas en tiempo real:** Español, English, Deutsch, Français, Português e Italiano.
-- **Nube 24/7 independiente:** backend seguro en Node.js + **Neon PostgreSQL** + **Gemini 3 Flash** + verificación automática de pagos (**Binance Pay** y **Pago Móvil Bancaribe** a tasa Euro BCV).
+- **Infraestructura en la nube 24/7:** motor de IA multimodal propio en la nube, sincronización segura de cuentas y verificación automática de pagos (**Binance Pay** y **Pago Móvil**).
 - **Privacidad y ética clínica:** los diarios, expedientes y contactos se almacenan cifrados en el dispositivo. Nexus es una herramienta de apoyo orientativo y documentación clínica; no sustituye diagnóstico médico, psicoterapia presencial ni atención de emergencias.
