@@ -7,10 +7,31 @@
 
 ---
 
-## Descargas (v3.2.0)
+## Descargas e Instalación (v3.2.0)
 
-- **Android (`.apk`):** disponible en la sección **Releases** (`nexus.3.2.0.apk`).
-- **iPhone / iOS (`.ipa`):** disponible en la sección **Releases** (`Nexus-iOS.ipa`) y compilado automáticamente mediante Xcode en **GitHub Actions**.
+Descarga la última versión desde la sección **[Releases (`v3.2.0`)](https://github.com/NXKNXWN2025/nexus-app/releases/tag/v3.2.0)**:
+
+### Android (`nexus.3.2.0.apk`)
+1. Descarga **[nexus.3.2.0.apk](https://github.com/NXKNXWN2025/nexus-app/releases/download/v3.2.0/nexus.3.2.0.apk)** directamente en tu teléfono Android.
+2. Toca el archivo descargado para iniciar la instalación. Si Android solicita permiso, activa **"Instalar aplicaciones desconocidas"** para tu navegador o gestor de archivos.
+3. Abre **Nexus**, configura tu **Huella dactilar o PIN** y responde el cuestionario inicial para personalizar tu espacio.
+
+### Apple / iPhone — iOS (`Nexus-iOS.ipa`)
+Requiere **iOS 16.0 o superior**. Como el archivo `.ipa` se distribuye fuera de la App Store, puedes instalarlo en tu iPhone con cualquiera de estos métodos:
+
+#### Opción 1: Con Sideloadly (Windows o Mac — gratis, recomendado)
+1. Descarga **[Nexus-iOS.ipa](https://github.com/NXKNXWN2025/nexus-app/releases/download/v3.2.0/Nexus-iOS.ipa)** en tu computadora.
+2. Instala **Sideloadly** desde [sideloadly.io](https://sideloadly.io) y conecta tu iPhone por cable USB.
+3. Arrastra `Nexus-iOS.ipa` dentro de Sideloadly, escribe tu **Apple ID** y pulsa **Start**.
+4. En tu iPhone ve a **Ajustes → General → VPN y gestión de dispositivos** → selecciona tu Apple ID y toca **Confiar**.
+5. Abre **Nexus** desde tu pantalla de inicio (te pedirá **Face ID** nativo al iniciar).
+
+#### Opción 2: Con AltStore (iPhone)
+1. Con **AltStore** instalado en tu iPhone (vía [altstore.io](https://altstore.io)), descarga `Nexus-iOS.ipa` en el iPhone.
+2. Abre **AltStore → My Apps → `+`** y selecciona `Nexus-iOS.ipa` para firmarlo e instalarlo automáticamente.
+
+#### Opción 3: Distribución oficial (Apple Developer / TestFlight)
+- Si cuentas con cuenta de **Apple Developer**, puedes firmar `Nexus-iOS.ipa` con tu certificado de distribución para desplegarlo en **TestFlight** o **App Store**.
 
 ---
 
