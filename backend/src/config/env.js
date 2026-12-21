@@ -47,7 +47,7 @@ module.exports = {
   geminiApiKey: optional('GEMINI_API_KEY'),
   geminiModel: optional('GEMINI_MODEL', 'gemini-3-flash-preview'),
   freePlanDailyLimit: parseInt(optional('FREE_PLAN_DAILY_LIMIT', '30'), 10),
-  deluxePlanDailyLimit: parseInt(optional('DELUXE_PLAN_DAILY_LIMIT', '300'), 10),
+  deluxePlanDailyLimit: parseInt(optional('DELUXE_PLAN_DAILY_LIMIT', '100'), 10),
 
   requireInProduction,
 };

@@ -50,6 +50,14 @@ func tr(_ lang: String, _ es: String, _ en: String) -> String {
 }
 
 final class NexusAPIClient: ObservableObject {
+    private let session: URLSession = {
+        let cfg = URLSessionConfiguration.default
+        cfg.timeoutIntervalForRequest = 25
+        cfg.timeoutIntervalForResource = 60
+        cfg.waitsForConnectivity = true
+        return URLSession(configuration: cfg)
+    }()
+
     @Published var backendURL: String {
         didSet { UserDefaults.standard.set(backendURL, forKey: "nexus_backend_url") }
     }
@@ -87,7 +95,7 @@ final class NexusAPIClient: ObservableObject {
         self.isPremium = UserDefaults.standard.bool(forKey: "nexus_is_premium")
         self.remainingDays = UserDefaults.standard.integer(forKey: "nexus_remaining_days")
         self.appLanguage = UserDefaults.standard.string(forKey: "nexus_app_lang") ?? "es"
-        self.dailyLimit = self.isPremium ? 300 : 30
+        self.dailyLimit = self.isPremium ? 100 : 30
     }
 
     var effectiveUserId: String {
@@ -132,7 +140,7 @@ final class NexusAPIClient: ObservableObject {
                     self.currentUserName = user.name
                     self.isPremium = decoded.subscription?.isPremium ?? false
                     self.remainingDays = decoded.subscription?.remainingDays ?? 0
-                    self.dailyLimit = self.isPremium ? 300 : 30
+                    self.dailyLimit = self.isPremium ? 100 : 30
                 }
                 return (true, "Bienvenido, \(user.name)")
             }
@@ -153,7 +161,7 @@ final class NexusAPIClient: ObservableObject {
             await MainActor.run {
                 self.isPremium = decoded.isPremium
                 self.remainingDays = decoded.remainingDays
-                self.dailyLimit = decoded.isPremium ? 300 : 30
+                self.dailyLimit = decoded.isPremium ? 100 : 30
             }
             if decoded.isPremium {
                 return (true, "Plan Nexus Deluxe activo (\(decoded.remainingDays) días restantes).")
@@ -188,7 +196,7 @@ final class NexusAPIClient: ObservableObject {
                     await MainActor.run {
                         self.isPremium = true
                         self.remainingDays = 30
-                        self.dailyLimit = 300
+                        self.dailyLimit = 100
                     }
                     return (true, "¡Pago verificado automáticamente! Tu Plan Nexus Deluxe está activo.")
                 }

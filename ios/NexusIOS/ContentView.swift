@@ -12,6 +12,7 @@ struct ContentView: View {
     @EnvironmentObject var faceID: FaceIDManager
     @EnvironmentObject var api: NexusAPIClient
 
+    @State private var showSplash = true
     @State private var isProfessionalMode = false
     @State private var selectedTab = 0
     @State private var showAuthSheet = false
@@ -22,7 +23,13 @@ struct ContentView: View {
         ZStack {
             Color.black.ignoresSafeArea()
 
-            if !faceID.isUnlocked {
+            if showSplash {
+                NexusSplashView {
+                    withAnimation(.easeOut(duration: 0.35)) {
+                        showSplash = false
+                    }
+                }
+            } else if !faceID.isUnlocked {
                 FaceIDLockView()
             } else {
                 TabView(selection: $selectedTab) {
@@ -81,6 +88,90 @@ struct ContentView: View {
                         isProfessionalMode = false
                     }
                 }
+            }
+        }
+    }
+}
+
+struct NexusSplashView: View {
+    var onFinished: () -> Void
+    @State private var rotateOuter = false
+    @State private var rotateInner = false
+    @State private var revealBrand = false
+
+    var body: some View {
+        ZStack {
+            Color.black.ignoresSafeArea()
+
+            RadialGradient(
+                gradient: Gradient(colors: [Color.white.opacity(0.11), Color.clear]),
+                center: .center,
+                startRadius: 10,
+                endRadius: 210
+            )
+            .ignoresSafeArea()
+
+            VStack(spacing: 28) {
+                ZStack {
+                    Circle()
+                        .stroke(Color.white.opacity(0.14), lineWidth: 1)
+                        .frame(width: 92, height: 92)
+
+                    Circle()
+                        .trim(from: 0.08, to: 0.86)
+                        .stroke(
+                            AngularGradient(colors: [.clear, .white.opacity(0.35), .white], center: .center),
+                            style: StrokeStyle(lineWidth: 2, lineCap: .round)
+                        )
+                        .frame(width: 92, height: 92)
+                        .rotationEffect(.degrees(rotateOuter ? 360 : 0))
+                        .animation(.linear(duration: 3.6).repeatForever(autoreverses: false), value: rotateOuter)
+
+                    Circle()
+                        .trim(from: 0.15, to: 0.78)
+                        .stroke(
+                            AngularGradient(colors: [.clear, .white.opacity(0.8)], center: .center),
+                            style: StrokeStyle(lineWidth: 1.4, lineCap: .round)
+                        )
+                        .frame(width: 64, height: 64)
+                        .rotationEffect(.degrees(rotateInner ? -360 : 0))
+                        .animation(.linear(duration: 2.6).repeatForever(autoreverses: false), value: rotateInner)
+
+                    Circle()
+                        .fill(Color.white)
+                        .frame(width: 7, height: 7)
+                        .shadow(color: .white.opacity(0.8), radius: 8)
+                }
+
+                VStack(spacing: 14) {
+                    Text("NEXUS")
+                        .font(.system(size: 28, weight: .semibold))
+                        .tracking(11)
+                        .foregroundColor(.white)
+
+                    ZStack(alignment: .leading) {
+                        Capsule()
+                            .fill(Color.white.opacity(0.14))
+                            .frame(width: 96, height: 1.5)
+                        Capsule()
+                            .fill(Color.white)
+                            .frame(width: revealBrand ? 96 : 16, height: 1.5)
+                            .animation(.easeInOut(duration: 1.1), value: revealBrand)
+                    }
+                }
+                .opacity(revealBrand ? 1 : 0)
+                .scaleEffect(revealBrand ? 1 : 0.92)
+                .animation(.easeOut(duration: 0.55), value: revealBrand)
+            }
+        }
+        .onAppear {
+            rotateOuter = true
+            rotateInner = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+                revealBrand = true
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+                onFinished()
             }
         }
     }
@@ -464,7 +555,7 @@ struct NexusSettingsView: View {
                             Text("Tu diario personal y red de apoyo se guardan localmente en tu iPhone protegidos con Face ID. Solo tu cuenta y suscripción se sincronizan con nuestro servidor seguro.")
                                 .font(.subheadline).foregroundColor(.gray)
                             Text("3. Planes y límites").font(.headline).foregroundColor(.white)
-                            Text("El Plan Gratuito cubre el Espacio Personal (30 mensajes/24 h). El Plan Nexus Deluxe ($20/mes) habilita el Espacio Profesional completo y hasta 300 consultas/24 h.")
+                            Text("El Plan Gratuito cubre el Espacio Personal (30 mensajes/24 h). El Plan Nexus Deluxe ($20/mes) habilita el Espacio Profesional completo y 100 consultas/24 h.")
                                 .font(.subheadline).foregroundColor(.gray)
                         }
                         .padding()

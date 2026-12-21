@@ -8,7 +8,7 @@ const usageStore = new Map(); // userId -> { count: number, windowStart: number 
 
 function getQuotaStatus(userId, isPremium = false) {
   const limit = isPremium
-    ? (env.deluxePlanDailyLimit || 300)
+    ? (env.deluxePlanDailyLimit || 100)
     : (env.freePlanDailyLimit || 30);
   const storeKey = `${userId}:${isPremium ? 'deluxe' : 'free'}`;
 

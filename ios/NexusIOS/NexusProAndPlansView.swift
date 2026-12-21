@@ -22,7 +22,7 @@ struct NexusSubscriptionView: View {
                             Image(systemName: "checkmark.seal.fill").foregroundColor(.white)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("Nexus Deluxe Activo").font(.subheadline.bold()).foregroundColor(.white)
-                                Text("\(max(1, api.remainingDays)) días restantes · 300 consultas / 24 h")
+                                Text("\(max(1, api.remainingDays)) días restantes · 100 consultas / 24 h")
                                     .font(.caption)
                                     .foregroundColor(.gray)
                             }
@@ -41,23 +41,22 @@ struct NexusSubscriptionView: View {
                         isActive: !api.isPremium,
                         features: [
                             "Espacio Personal completo (Bienestar, Respiración, Diario y Red de apoyo)",
-                            "Hasta 30 mensajes cada 24 horas en el chat",
-                            "Hasta 30 archivos adjuntos al mes (fotos, PDFs y audio)",
-                            "Protección nativa con Face ID en tu iPhone"
+                            "30 mensajes cada 24 horas en el chat",
+                            "Hasta 30 archivos adjuntos al mes (fotos, PDFs y audio)"
                         ]
                     )
 
-                    // Plan Nexus Deluxe (Profesional — cuota moderada y sostenible)
+                    // Plan Nexus Deluxe (Profesional — cuota moderada y equilibrada)
                     IOSPlanCard(
                         title: tr(api.appLanguage, "Nexus Deluxe · Profesional", "Nexus Deluxe · Professional"),
                         price: "$20 / mes",
                         isActive: api.isPremium,
                         features: [
                             "Todo el Espacio Profesional desbloqueado (DSM-5-TR / CIE-11)",
-                            "Hasta 300 consultas cada 24 horas en el chat multimodal",
-                            "Hasta 200 archivos adjuntos al mes (fotos, PDFs y audio)",
+                            "100 consultas cada 24 horas en el chat multimodal",
+                            "Hasta 100 archivos adjuntos al mes (fotos, PDFs y audio)",
                             "Escalas psicométricas oficiales (PHQ-9, GAD-7, C-SSRS, PCL-5)",
-                            "Notas SOAP asistidas por IA, evolución clínica y hasta 50 informes/mes"
+                            "Notas SOAP asistidas por IA, evolución clínica y hasta 30 informes/mes"
                         ]
                     )
 
