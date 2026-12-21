@@ -2,11 +2,43 @@ import SwiftUI
 import PhotosUI
 import UniformTypeIdentifiers
 
-struct ChatBubbleItem: Identifiable {
-    let id = UUID()
+struct ChatBubbleItem: Identifiable, Codable {
+    let id: UUID
     let isUser: Bool
     let text: String
     let hasImage: Bool
+    let attachmentTag: String?
+    let timestamp: Date
+
+    init(id: UUID = UUID(), isUser: Bool, text: String, hasImage: Bool, attachmentTag: String? = nil, timestamp: Date = Date()) {
+        self.id = id
+        self.isUser = isUser
+        self.text = text
+        self.hasImage = hasImage
+        self.attachmentTag = attachmentTag
+        self.timestamp = timestamp
+    }
+}
+
+enum ChatHistoryStore {
+    static let key = "nexus_ios_chat_history_v1"
+
+    static func load() -> [ChatBubbleItem] {
+        guard let data = UserDefaults.standard.data(forKey: key),
+              let list = try? JSONDecoder().decode([ChatBubbleItem].self, from: data) else { return [] }
+        return list
+    }
+
+    static func save(_ items: [ChatBubbleItem]) {
+        let trimmed = Array(items.suffix(120))
+        if let data = try? JSONEncoder().encode(trimmed) {
+            UserDefaults.standard.set(data, forKey: key)
+        }
+    }
+
+    static func clear() {
+        UserDefaults.standard.removeObject(forKey: key)
+    }
 }
 
 struct ContentView: View {
@@ -69,11 +101,14 @@ struct ContentView: View {
                         .tag(1)
                     }
 
-                    NexusProgressView()
-                        .tabItem {
-                            Label(tr(api.appLanguage, "Progreso", "Progress"), systemImage: "chart.line.uptrend.xyaxis")
-                        }
-                        .tag(2)
+                    NexusProgressView(onSendToChat: { prompt in
+                        pendingChatPrompt = prompt
+                        selectedTab = 0
+                    })
+                    .tabItem {
+                        Label(tr(api.appLanguage, "Progreso", "Progress", "Fortschritt", "Progrès", "Progresso", "Progressi"), systemImage: "chart.line.uptrend.xyaxis")
+                    }
+                    .tag(2)
 
                     NexusSettingsView(
                         isProfessional: $isProfessionalMode,
@@ -96,6 +131,10 @@ struct ContentView: View {
                     if !premium && isProfessionalMode {
                         isProfessionalMode = false
                     }
+                }
+                .task {
+                    // Auto-sincronización silenciosa con Neon al abrir la app
+                    _ = await api.syncSubscription()
                 }
             }
         }
@@ -241,12 +280,14 @@ struct NexusChatView: View {
     @Binding var pendingPrompt: String?
     var onRequestProfessionalUpgrade: () -> Void
 
-    @State private var messages: [ChatBubbleItem] = []
+    @State private var messages: [ChatBubbleItem] = ChatHistoryStore.load()
     @State private var inputText: String = ""
     @State private var isSending: Bool = false
     @State private var selectedPhotoItem: PhotosPickerItem? = nil
     @State private var showPhotoPicker = false
     @State private var showFileImporter = false
+    @State private var showClearConfirm = false
+    @State private var showAttachmentLimitAlert = false
     @State private var attachedBase64: String? = nil
     @State private var attachedMime: String = "image/jpeg"
     @State private var attachedLabel: String = ""
@@ -354,7 +395,7 @@ struct NexusChatView: View {
                                 if msg.isUser { Spacer(minLength: 40) }
                                 VStack(alignment: .leading, spacing: 4) {
                                     if msg.hasImage {
-                                        Label("Imagen adjunta", systemImage: "photo")
+                                        Label(msg.attachmentTag ?? tr(api.appLanguage, "Archivo adjunto", "Attachment", "Anhang", "Pièce jointe", "Anexo", "Allegato"), systemImage: "paperclip")
                                             .font(.caption2.bold())
                                             .foregroundColor(msg.isUser ? .black.opacity(0.7) : .gray)
                                     }
@@ -367,6 +408,28 @@ struct NexusChatView: View {
                                 .padding(.vertical, 10)
                                 .background(msg.isUser ? Color.white : Color(white: 0.12))
                                 .cornerRadius(16)
+                                .contextMenu {
+                                    Button(action: {
+                                        UIPasteboard.general.string = msg.text
+                                        NexusHaptics.light()
+                                    }) {
+                                        Label(tr(api.appLanguage, "Copiar mensaje", "Copy message", "Kopieren", "Copier", "Copiar", "Copia"), systemImage: "doc.on.doc")
+                                    }
+                                    Button(action: {
+                                        var saved: [JournalEntryItem] = []
+                                        if let data = UserDefaults.standard.data(forKey: "nexus_journal_entries"),
+                                           let decoded = try? JSONDecoder().decode([JournalEntryItem].self, from: data) {
+                                            saved = decoded
+                                        }
+                                        saved.insert(JournalEntryItem(mood: "Pensativo", text: msg.text), at: 0)
+                                        if let encoded = try? JSONEncoder().encode(saved) {
+                                            UserDefaults.standard.set(encoded, forKey: "nexus_journal_entries")
+                                        }
+                                        NexusHaptics.success()
+                                    }) {
+                                        Label(tr(api.appLanguage, "Guardar en mi diario", "Save to journal", "Im Tagebuch speichern", "Enregistrer dans le journal", "Salvar no diário", "Salva nel diario"), systemImage: "bookmark")
+                                    }
+                                }
                                 if !msg.isUser { Spacer(minLength: 30) }
                             }
                         }
@@ -405,11 +468,15 @@ struct NexusChatView: View {
 
                 HStack(spacing: 8) {
                     Menu {
-                        Button(action: { showPhotoPicker = true }) {
-                            Label("Fotos y galería", systemImage: "photo")
+                        Button(action: {
+                            if api.canSendAttachment { showPhotoPicker = true } else { showAttachmentLimitAlert = true }
+                        }) {
+                            Label(tr(api.appLanguage, "Fotos y galería", "Photos & gallery", "Fotos & Galerie", "Photos & galerie", "Fotos e galeria", "Foto e galleria"), systemImage: "photo")
                         }
-                        Button(action: { showFileImporter = true }) {
-                            Label("Documentos PDF y archivos", systemImage: "doc.fill")
+                        Button(action: {
+                            if api.canSendAttachment { showFileImporter = true } else { showAttachmentLimitAlert = true }
+                        }) {
+                            Label(tr(api.appLanguage, "Documentos PDF y archivos", "PDF documents & files", "PDF-Dokumente & Dateien", "Documents PDF et fichiers", "Documentos PDF e arquivos", "Documenti PDF e file"), systemImage: "doc.fill")
                         }
                     } label: {
                         Image(systemName: "plus")
@@ -421,7 +488,7 @@ struct NexusChatView: View {
                     }
 
                     TextField(
-                        voiceRecorder.isRecording ? "Grabando nota de voz..." : tr(api.appLanguage, "Escribe un mensaje a Nexus...", "Message Nexus..."),
+                        voiceRecorder.isRecording ? tr(api.appLanguage, "Grabando nota de voz...", "Recording voice note...", "Sprachnotiz läuft...", "Enregistrement vocal...", "Gravando nota de voz...", "Registrazione vocale...") : tr(api.appLanguage, "Escribe un mensaje a Nexus...", "Message Nexus...", "Nachricht an Nexus...", "Écrivez à Nexus...", "Escreva para o Nexus...", "Scrivi a Nexus..."),
                         text: $inputText
                     )
                     .padding(11)
@@ -435,11 +502,15 @@ struct NexusChatView: View {
                                 if let b64 = voiceRecorder.stopAndGetBase64() {
                                     attachedBase64 = b64
                                     attachedMime = "audio/mp4"
-                                    attachedLabel = "Nota de voz"
+                                    attachedLabel = tr(api.appLanguage, "Nota de voz", "Voice note", "Sprachnotiz", "Note vocale", "Nota de voz", "Nota vocale")
                                     send()
                                 }
                             } else {
-                                voiceRecorder.startRecording()
+                                if api.canSendAttachment {
+                                    voiceRecorder.startRecording()
+                                } else {
+                                    showAttachmentLimitAlert = true
+                                }
                             }
                         }) {
                             Image(systemName: voiceRecorder.isRecording ? "stop.fill" : "waveform")
@@ -494,10 +565,30 @@ struct NexusChatView: View {
             .toolbar {
                 if !messages.isEmpty {
                     ToolbarItem(placement: .topBarTrailing) {
-                        Button(action: { messages.removeAll() }) {
+                        Button(action: { showClearConfirm = true }) {
                             Image(systemName: "square.and.pencil").foregroundColor(.white)
                         }
                     }
+                }
+            }
+            .alert(tr(api.appLanguage, "¿Nueva conversación?", "Start new chat?", "Neuer Chat?", "Nouvelle discussion ?", "Nova conversa?", "Nuova chat?"), isPresented: $showClearConfirm) {
+                Button(tr(api.appLanguage, "Borrar chat actual", "Clear current chat", "Chat löschen", "Effacer le chat", "Limpar chat", "Cancella chat"), role: .destructive) {
+                    messages.removeAll()
+                    ChatHistoryStore.clear()
+                }
+                Button(tr(api.appLanguage, "Cancelar", "Cancel", "Abbrechen", "Annuler", "Cancelar", "Annulla"), role: .cancel) {}
+            }
+            .alert(tr(api.appLanguage, "Límite mensual de archivos alcanzado", "Monthly attachment limit reached", "Monatliches Anhang-Limit erreicht", "Limite mensuelle atteinte", "Limite mensal atingido", "Limite mensile raggiunto"), isPresented: $showAttachmentLimitAlert) {
+                Button(tr(api.appLanguage, "Ver Nexus Deluxe", "View Nexus Deluxe", "Nexus Deluxe ansehen", "Voir Nexus Deluxe", "Ver Nexus Deluxe", "Vedi Nexus Deluxe")) {
+                    onRequestProfessionalUpgrade()
+                }
+                Button(tr(api.appLanguage, "Cerrar", "Close", "Schließen", "Fermer", "Fechar", "Chiudi"), role: .cancel) {}
+            } message: {
+                Text(tr(api.appLanguage, "Has usado \(api.monthlyAttachmentsUsed)/\(api.monthlyAttachmentLimit) archivos adjuntos este mes (fotos, PDFs y notas de voz). Actualiza a Nexus Deluxe para tener hasta 100 al mes.", "You've used \(api.monthlyAttachmentsUsed)/\(api.monthlyAttachmentLimit) attachments this month (photos, PDFs & voice notes). Upgrade to Nexus Deluxe for up to 100/month."))
+            }
+            .onAppear {
+                if messages.isEmpty {
+                    messages = ChatHistoryStore.load()
                 }
             }
             .onChange(of: pendingPrompt) { prompt in
@@ -516,9 +607,17 @@ struct NexusChatView: View {
         let mime = attachedMime
         let lbl = attachedLabel
         guard !trimmed.isEmpty || b64 != nil else { return }
+        if b64 != nil {
+            if !api.canSendAttachment {
+                showAttachmentLimitAlert = true
+                return
+            }
+            api.recordAttachmentSent()
+        }
         let fallbackText = mime.hasPrefix("audio") ? "Escucha esta nota de voz y respóndeme con claridad." : (mime == "application/pdf" ? "Analiza este documento PDF: \(lbl)" : "Analiza esta imagen.")
         let userText = trimmed.isEmpty ? fallbackText : trimmed
-        messages.append(ChatBubbleItem(isUser: true, text: userText, hasImage: b64 != nil))
+        messages.append(ChatBubbleItem(isUser: true, text: userText, hasImage: b64 != nil, attachmentTag: lbl.isEmpty ? nil : lbl))
+        ChatHistoryStore.save(messages)
         inputText = ""
         attachedBase64 = nil
         attachedLabel = ""
@@ -528,6 +627,7 @@ struct NexusChatView: View {
             let reply = await api.sendChatMessage(userText, isProfessional: isProfessional, imageBase64: b64, attachmentMimeType: mime)
             await MainActor.run {
                 messages.append(ChatBubbleItem(isUser: false, text: reply, hasImage: false))
+                ChatHistoryStore.save(messages)
                 isSending = false
             }
         }
@@ -542,6 +642,12 @@ struct NexusSettingsView: View {
     @Binding var showPlansSheet: Bool
 
     @State private var showLegalSheet = false
+    @State private var showProfileSheet = false
+    @State private var editName = ""
+    @State private var editLicense = ""
+    @State private var backupFileURL: URL? = nil
+    @State private var dailyReminderEnabled = UserDefaults.standard.bool(forKey: "nexus_daily_reminder")
+    @State private var showClearAllChatsAlert = false
     @State private var adminTapCount = 0
     @State private var showAdminPrompt = false
     @State private var adminKeyInput = ""
@@ -550,7 +656,35 @@ struct NexusSettingsView: View {
     var body: some View {
         NavigationStack {
             List {
-                Section(tr(api.appLanguage, "Cuenta y Suscripción", "Account & Subscription")) {
+                // Perfil profesional / personal editable (se usa en la firma de los PDFs)
+                Section {
+                    Button(action: {
+                        editName = api.currentUserName
+                        editLicense = api.currentUserLicense
+                        showProfileSheet = true
+                    }) {
+                        HStack(spacing: 12) {
+                            Image(systemName: "person.crop.circle.fill")
+                                .font(.system(size: 36))
+                                .foregroundColor(.white)
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(api.currentUserName.isEmpty ? tr(api.appLanguage, "Usuario", "User", "Benutzer", "Utilisateur", "Usuário", "Utente") : api.currentUserName)
+                                    .font(.headline)
+                                    .foregroundColor(.white)
+                                Text(api.currentUserLicense.isEmpty
+                                     ? tr(api.appLanguage, "Editar nombre y cédula / registro profesional", "Edit name & professional license ID", "Name & Berufsausweis bearbeiten", "Modifier nom et licence", "Editar nome e registro profissional", "Modifica nome e albo professionale")
+                                     : "ID: \(api.currentUserLicense)")
+                                    .font(.caption)
+                                    .foregroundColor(.gray)
+                            }
+                            Spacer()
+                            Image(systemName: "chevron.right").foregroundColor(.gray)
+                        }
+                        .padding(.vertical, 4)
+                    }
+                }
+
+                Section(tr(api.appLanguage, "Cuenta y Suscripción", "Account & Subscription", "Konto & Tarif", "Compte & Abonnement", "Conta e Assinatura", "Account e Abbonamento")) {
                     Button(action: {
                         if api.currentUserEmail.isEmpty {
                             showAuthSheet = true
@@ -596,12 +730,39 @@ struct NexusSettingsView: View {
                         Text("Português").tag("pt")
                         Text("Italiano").tag("it")
                     }
+                    Toggle(isOn: Binding(
+                        get: { dailyReminderEnabled },
+                        set: { newVal in
+                            NexusNotificationManager.setDailyReminder(enabled: newVal) { finalState in
+                                dailyReminderEnabled = finalState
+                                if finalState { NexusHaptics.success() }
+                            }
+                        }
+                    )) {
+                        Label(tr(api.appLanguage, "Recordatorio diario (8:00 PM)", "Daily wellness reminder (8:00 PM)", "Tägliche Erinnerung (20:00)", "Rappel quotidien (20h00)", "Lembrete diário (20:00)", "Promemoria giornaliero (20:00)"), systemImage: "bell")
+                    }
+                    .tint(.white)
                 }
 
-                Section(tr(api.appLanguage, "Privacidad y Legal", "Privacy & Legal")) {
+                Section(tr(api.appLanguage, "Privacidad y Legal", "Privacy & Legal", "Datenschutz & Rechtliches", "Confidentialité & Légal", "Privacidade e Legal", "Privacy e Legale")) {
+                    if let url = backupFileURL {
+                        ShareLink(item: url) {
+                            Label(tr(api.appLanguage, "Compartir respaldo JSON generado", "Share generated JSON backup", "JSON-Backup teilen", "Partager la sauvegarde JSON", "Compartilhar backup JSON", "Condividi backup JSON"), systemImage: "square.and.arrow.up")
+                                .foregroundColor(.white)
+                        }
+                    } else {
+                        Button(action: exportLocalBackup) {
+                            Label(tr(api.appLanguage, "Exportar respaldo de datos (JSON)", "Export data backup (JSON)", "Daten-Backup exportieren (JSON)", "Exporter la sauvegarde (JSON)", "Exportar backup de dados (JSON)", "Esporta backup dati (JSON)"), systemImage: "arrow.down.doc")
+                                .foregroundColor(.white)
+                        }
+                    }
+                    Button(action: { showClearAllChatsAlert = true }) {
+                        Label(tr(api.appLanguage, "Borrar historial de chats", "Clear chat history", "Chatverlauf löschen", "Effacer l'historique", "Limpar histórico de chats", "Cancella cronologia chat"), systemImage: "trash")
+                            .foregroundColor(.white)
+                    }
                     Button(action: { showLegalSheet = true }) {
                         HStack {
-                            Label(tr(api.appLanguage, "Términos, privacidad y aviso clínico", "Terms, privacy & clinical notice"), systemImage: "doc.text.magnifyingglass")
+                            Label(tr(api.appLanguage, "Términos, privacidad y aviso clínico", "Terms, privacy & clinical notice", "Bedingungen, Datenschutz & Hinweis", "Conditions, confidentialité et avis", "Termos, privacidade e aviso clínico", "Termini, privacy e avviso clinico"), systemImage: "doc.text.magnifyingglass")
                             Spacer()
                             Image(systemName: "chevron.right").foregroundColor(.gray)
                         }
@@ -636,6 +797,41 @@ struct NexusSettingsView: View {
             .sheet(isPresented: $showAdminPanel) {
                 NexusAdminPaymentsView(adminKey: adminKeyInput.trimmingCharacters(in: .whitespaces))
             }
+            .sheet(isPresented: $showProfileSheet) {
+                NavigationStack {
+                    Form {
+                        Section(tr(api.appLanguage, "Datos personales y profesionales", "Personal & professional info", "Persönliche & berufliche Daten", "Données personnelles et pro", "Dados pessoais e profissionais", "Dati personali e professionali")) {
+                            TextField(tr(api.appLanguage, "Nombre completo", "Full name", "Vollständiger Name", "Nom complet", "Nome completo", "Nome completo"), text: $editName)
+                            TextField(tr(api.appLanguage, "Cédula / Registro profesional (para firma PDF)", "License / Professional ID (for PDF signature)", "Berufsausweis / ID (für PDF)", "Licence / ID pro (pour PDF)", "Registro profissional / ID (para PDF)", "Albo / ID professionale (per PDF)"), text: $editLicense)
+                        }
+                        Section {
+                            Text(tr(api.appLanguage, "Estos datos aparecen automáticamente en el bloque de firma de tus informes clínicos PDF.", "This info appears automatically on the signature block of your clinical PDF reports."))
+                                .font(.caption)
+                                .foregroundColor(.gray)
+                        }
+                    }
+                    .navigationTitle(tr(api.appLanguage, "Perfil", "Profile", "Profil", "Profil", "Perfil", "Profilo"))
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button(tr(api.appLanguage, "Cancelar", "Cancel", "Abbrechen", "Annuler", "Cancelar", "Annulla")) { showProfileSheet = false }
+                        }
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button(tr(api.appLanguage, "Guardar", "Save", "Speichern", "Enregistrer", "Salvar", "Salva")) {
+                                api.currentUserName = editName.trimmingCharacters(in: .whitespacesAndNewlines)
+                                api.currentUserLicense = editLicense.trimmingCharacters(in: .whitespacesAndNewlines)
+                                showProfileSheet = false
+                            }
+                            .fontWeight(.bold)
+                        }
+                    }
+                }
+            }
+            .alert(tr(api.appLanguage, "¿Borrar historial de chats?", "Clear chat history?", "Chatverlauf löschen?", "Effacer l'historique ?", "Limpar histórico?", "Cancellare la cronologia?"), isPresented: $showClearAllChatsAlert) {
+                Button(tr(api.appLanguage, "Borrar", "Delete", "Löschen", "Supprimer", "Excluir", "Elimina"), role: .destructive) {
+                    ChatHistoryStore.clear()
+                }
+                Button(tr(api.appLanguage, "Cancelar", "Cancel", "Abbrechen", "Annuler", "Cancelar", "Annulla"), role: .cancel) {}
+            }
             .sheet(isPresented: $showLegalSheet) {
                 NavigationStack {
                     ScrollView {
@@ -661,6 +857,28 @@ struct NexusSettingsView: View {
                     }
                 }
             }
+        }
+    }
+
+    private func exportLocalBackup() {
+        let payload: [String: Any] = [
+            "app": "Nexus iOS",
+            "version": "3.2.0",
+            "exportedAt": ISO8601DateFormatter().string(from: Date()),
+            "profile": [
+                "name": api.currentUserName,
+                "email": api.currentUserEmail,
+                "license": api.currentUserLicense
+            ],
+            "chatMessagesCount": ChatHistoryStore.load().count,
+            "patientsCount": NexusClinicalStore.loadPatients().count,
+            "scaleResultsCount": NexusClinicalStore.loadScaleResults().count
+        ]
+        if let data = try? JSONSerialization.data(withJSONObject: payload, options: [.prettyPrinted]) {
+            let url = FileManager.default.temporaryDirectory.appendingPathComponent("Nexus_Backup_iOS.json")
+            try? data.write(to: url)
+            backupFileURL = url
+            NexusHaptics.success()
         }
     }
 }

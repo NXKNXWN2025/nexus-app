@@ -47,6 +47,21 @@ struct PromoRedeemResponse: Codable {
     let error: String?
 }
 
+struct PaymentHistoryItem: Identifiable, Codable {
+    let id: String
+    let amount: String?
+    let currency: String?
+    let payment_method: String?
+    let status: String?
+    let reference_id: String?
+    let created_at: String?
+}
+
+struct PaymentHistoryResponse: Codable {
+    let success: Bool?
+    let history: [PaymentHistoryItem]?
+}
+
 struct DolarApiItem: Codable {
     let moneda: String?
     let promedio: Double?
@@ -83,6 +98,9 @@ final class NexusAPIClient: ObservableObject {
     @Published var currentUserName: String {
         didSet { UserDefaults.standard.set(currentUserName, forKey: "nexus_user_name") }
     }
+    @Published var currentUserLicense: String {
+        didSet { UserDefaults.standard.set(currentUserLicense, forKey: "nexus_user_license") }
+    }
     @Published var isPremium: Bool {
         didSet { UserDefaults.standard.set(isPremium, forKey: "nexus_is_premium") }
     }
@@ -94,6 +112,34 @@ final class NexusAPIClient: ObservableObject {
     }
     @Published var dailyUsed: Int = 0
     @Published var dailyLimit: Int = 30
+    @Published var monthlyAttachmentsUsed: Int = 0
+
+    var monthlyAttachmentLimit: Int {
+        isPremium ? 100 : 30
+    }
+
+    var canSendAttachment: Bool {
+        refreshAttachmentMonthIfNeeded()
+        return monthlyAttachmentsUsed < monthlyAttachmentLimit
+    }
+
+    func recordAttachmentSent() {
+        refreshAttachmentMonthIfNeeded()
+        monthlyAttachmentsUsed += 1
+        UserDefaults.standard.set(monthlyAttachmentsUsed, forKey: "nexus_monthly_attachments")
+    }
+
+    private func refreshAttachmentMonthIfNeeded() {
+        let fmt = DateFormatter()
+        fmt.dateFormat = "yyyy-MM"
+        let currentMonth = fmt.string(from: Date())
+        let savedMonth = UserDefaults.standard.string(forKey: "nexus_attachment_month") ?? ""
+        if savedMonth != currentMonth {
+            UserDefaults.standard.set(currentMonth, forKey: "nexus_attachment_month")
+            UserDefaults.standard.set(0, forKey: "nexus_monthly_attachments")
+            monthlyAttachmentsUsed = 0
+        }
+    }
 
     init() {
         let saved = UserDefaults.standard.string(forKey: "nexus_backend_url") ?? ""
@@ -105,10 +151,13 @@ final class NexusAPIClient: ObservableObject {
         self.authToken = UserDefaults.standard.string(forKey: "nexus_auth_token")
         self.currentUserEmail = UserDefaults.standard.string(forKey: "nexus_user_email") ?? ""
         self.currentUserName = UserDefaults.standard.string(forKey: "nexus_user_name") ?? "Usuario"
+        self.currentUserLicense = UserDefaults.standard.string(forKey: "nexus_user_license") ?? ""
         self.isPremium = UserDefaults.standard.bool(forKey: "nexus_is_premium")
         self.remainingDays = UserDefaults.standard.integer(forKey: "nexus_remaining_days")
         self.appLanguage = UserDefaults.standard.string(forKey: "nexus_app_lang") ?? "es"
         self.dailyLimit = self.isPremium ? 100 : 30
+        self.monthlyAttachmentsUsed = UserDefaults.standard.integer(forKey: "nexus_monthly_attachments")
+        self.refreshAttachmentMonthIfNeeded()
     }
 
     var effectiveUserId: String {
@@ -249,6 +298,20 @@ final class NexusAPIClient: ObservableObject {
             return (false, decoded.error ?? "Código inválido o ya utilizado.")
         } catch {
             return (false, "No se pudo conectar con el servidor.")
+        }
+    }
+
+    func fetchPaymentHistory() async -> [PaymentHistoryItem] {
+        let encoded = effectiveUserId.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? "ios_user"
+        guard let url = URL(string: backendURL.trimmingCharacters(in: CharacterSet(charactersIn: "/")) + "/api/payments/history/\(encoded)") else {
+            return []
+        }
+        do {
+            let (data, _) = try await session.data(from: url)
+            let decoded = try JSONDecoder().decode(PaymentHistoryResponse.self, from: data)
+            return decoded.history ?? []
+        } catch {
+            return []
         }
     }
 

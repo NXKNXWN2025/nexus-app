@@ -28,12 +28,29 @@ struct PatientAppointmentItem: Identifiable, Codable {
     let dateText: String
     let phone: String
     let notes: String
+    var attendance: String
+    var paid: Bool
+    var fee: String
 
-    init(id: UUID = UUID(), dateText: String, phone: String, notes: String) {
+    init(id: UUID = UUID(), dateText: String, phone: String, notes: String, attendance: String = "Programada", paid: Bool = false, fee: String = "") {
         self.id = id
         self.dateText = dateText
         self.phone = phone
         self.notes = notes
+        self.attendance = attendance
+        self.paid = paid
+        self.fee = fee
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        dateText = try c.decodeIfPresent(String.self, forKey: .dateText) ?? ""
+        phone = try c.decodeIfPresent(String.self, forKey: .phone) ?? ""
+        notes = try c.decodeIfPresent(String.self, forKey: .notes) ?? ""
+        attendance = try c.decodeIfPresent(String.self, forKey: .attendance) ?? "Programada"
+        paid = try c.decodeIfPresent(Bool.self, forKey: .paid) ?? false
+        fee = try c.decodeIfPresent(String.self, forKey: .fee) ?? ""
     }
 }
 
@@ -46,10 +63,13 @@ struct PatientRecordItem: Identifiable, Codable {
     var reason: String
     var hypothesis: String
     var history: String
+    var familyNetwork: String
+    var protectiveFactors: String
+    var triggers: String
     var notes: [PatientNoteItem]
     var appointments: [PatientAppointmentItem]
 
-    init(id: UUID = UUID(), fullName: String, documentId: String = "", age: String = "", sex: String = "", reason: String = "", hypothesis: String = "", history: String = "", notes: [PatientNoteItem] = [], appointments: [PatientAppointmentItem] = []) {
+    init(id: UUID = UUID(), fullName: String, documentId: String = "", age: String = "", sex: String = "", reason: String = "", hypothesis: String = "", history: String = "", familyNetwork: String = "", protectiveFactors: String = "", triggers: String = "", notes: [PatientNoteItem] = [], appointments: [PatientAppointmentItem] = []) {
         self.id = id
         self.fullName = fullName
         self.documentId = documentId
@@ -58,8 +78,28 @@ struct PatientRecordItem: Identifiable, Codable {
         self.reason = reason
         self.hypothesis = hypothesis
         self.history = history
+        self.familyNetwork = familyNetwork
+        self.protectiveFactors = protectiveFactors
+        self.triggers = triggers
         self.notes = notes
         self.appointments = appointments
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        fullName = try c.decodeIfPresent(String.self, forKey: .fullName) ?? ""
+        documentId = try c.decodeIfPresent(String.self, forKey: .documentId) ?? ""
+        age = try c.decodeIfPresent(String.self, forKey: .age) ?? ""
+        sex = try c.decodeIfPresent(String.self, forKey: .sex) ?? ""
+        reason = try c.decodeIfPresent(String.self, forKey: .reason) ?? ""
+        hypothesis = try c.decodeIfPresent(String.self, forKey: .hypothesis) ?? ""
+        history = try c.decodeIfPresent(String.self, forKey: .history) ?? ""
+        familyNetwork = try c.decodeIfPresent(String.self, forKey: .familyNetwork) ?? ""
+        protectiveFactors = try c.decodeIfPresent(String.self, forKey: .protectiveFactors) ?? ""
+        triggers = try c.decodeIfPresent(String.self, forKey: .triggers) ?? ""
+        notes = try c.decodeIfPresent([PatientNoteItem].self, forKey: .notes) ?? []
+        appointments = try c.decodeIfPresent([PatientAppointmentItem].self, forKey: .appointments) ?? []
     }
 }
 
@@ -222,6 +262,11 @@ struct PatientDetailView: View {
     @State private var apptDate = ""
     @State private var apptPhone = ""
     @State private var apptNote = ""
+    @State private var apptFee = ""
+    @State private var showContextSheet = false
+    @State private var editFamily = ""
+    @State private var editProtective = ""
+    @State private var editTriggers = ""
 
     @State private var aiSynthesis = ""
     @State private var isGeneratingSynthesis = false
@@ -236,12 +281,30 @@ struct PatientDetailView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                // Ficha clínica
+                // Ficha clínica + Factores protectores y red familiar
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(patient.fullName).font(.title3.bold()).foregroundColor(.white)
+                    HStack {
+                        Text(patient.fullName).font(.title3.bold()).foregroundColor(.white)
+                        Spacer()
+                        Button("Red y factores") {
+                            editFamily = patient.familyNetwork
+                            editProtective = patient.protectiveFactors
+                            editTriggers = patient.triggers
+                            showContextSheet = true
+                        }
+                        .font(.caption2.bold())
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(Color(white: 0.16))
+                        .foregroundColor(.white)
+                        .cornerRadius(8)
+                    }
                     if !patient.documentId.isEmpty { Text("ID: \(patient.documentId)").font(.caption).foregroundColor(.gray) }
                     if !patient.reason.isEmpty { Text("Motivo: \(patient.reason)").font(.subheadline).foregroundColor(Color(white: 0.85)) }
                     if !patient.hypothesis.isEmpty { Text("Impresión (DSM-5-TR / CIE-11): \(patient.hypothesis)").font(.caption).foregroundColor(.white) }
+                    if !patient.familyNetwork.isEmpty { Text("Red familiar / apoyo: \(patient.familyNetwork)").font(.caption).foregroundColor(.gray) }
+                    if !patient.protectiveFactors.isEmpty { Text("Factores protectores: \(patient.protectiveFactors)").font(.caption).foregroundColor(.gray) }
+                    if !patient.triggers.isEmpty { Text("Detonantes / estresores: \(patient.triggers)").font(.caption).foregroundColor(.gray) }
                 }
                 .padding(14)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -277,6 +340,24 @@ struct PatientDetailView: View {
                     Text("ANÁLISIS CLÍNICO DE EVOLUCIÓN").font(.caption.bold()).tracking(1).foregroundColor(.white)
                     if let first = linkedTests.first, let last = linkedTests.last {
                         let delta = last.percent - first.percent
+                        if delta >= 15 || last.hasRiskFlag {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text("ALERTA CLÍNICA AUTOMÁTICA")
+                                    .font(.caption2.bold())
+                                    .foregroundColor(.red)
+                                Text(delta >= 15
+                                     ? "Aumento significativo de sintomatología (+\(delta)% respecto a la línea base). Considera revisar el Plan de Seguridad."
+                                     : "Se detectó indicador de riesgo en la última evaluación (\(last.scaleName)). Revisar Plan de Seguridad.")
+                                    .font(.caption)
+                                    .foregroundColor(.white)
+                            }
+                            .padding(10)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(Color.red.opacity(0.14))
+                            .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.red.opacity(0.55), lineWidth: 1))
+                            .cornerRadius(10)
+                        }
+
                         HStack {
                             VStack(alignment: .leading) {
                                 Text("Línea base").font(.caption2).foregroundColor(.gray)
@@ -294,6 +375,62 @@ struct PatientDetailView: View {
                                     .font(.headline)
                                     .foregroundColor(delta >= 15 ? .red : .white)
                             }
+                        }
+
+                        // Gráfica longitudinal visual de evolución (mínimo 2 mediciones)
+                        if linkedTests.count >= 2 {
+                            let chartItems = Array(linkedTests.suffix(8))
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text("Curva evolutiva (%)").font(.caption2).foregroundColor(.gray)
+                                GeometryReader { geo in
+                                    let w = geo.size.width - 24
+                                    let h = geo.size.height - 20
+                                    let stepX = chartItems.count > 1 ? w / CGFloat(chartItems.count - 1) : 0
+                                    ZStack {
+                                        // Guías horizontales 0%, 50%, 100%
+                                        ForEach([0.0, 0.5, 1.0], id: \.self) { r in
+                                            Path { path in
+                                                let gy = 10 + h * CGFloat(r)
+                                                path.move(to: CGPoint(x: 12, y: gy))
+                                                path.addLine(to: CGPoint(x: 12 + w, y: gy))
+                                            }
+                                            .stroke(Color(white: 0.2), lineWidth: 0.8)
+                                        }
+
+                                        // Línea de evolución
+                                        Path { path in
+                                            for (idx, item) in chartItems.enumerated() {
+                                                let x = 12 + stepX * CGFloat(idx)
+                                                let y = 10 + h * (1.0 - CGFloat(min(100, max(0, item.percent))) / 100.0)
+                                                if idx == 0 { path.move(to: CGPoint(x: x, y: y)) }
+                                                else { path.addLine(to: CGPoint(x: x, y: y)) }
+                                            }
+                                        }
+                                        .stroke(Color.white, style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
+
+                                        // Puntos de medición
+                                        ForEach(Array(chartItems.enumerated()), id: \.offset) { idx, item in
+                                            let x = 12 + stepX * CGFloat(idx)
+                                            let y = 10 + h * (1.0 - CGFloat(min(100, max(0, item.percent))) / 100.0)
+                                            Circle()
+                                                .fill(Color.white)
+                                                .frame(width: 7, height: 7)
+                                                .position(x: x, y: y)
+                                        }
+                                    }
+                                }
+                                .frame(height: 110)
+
+                                HStack {
+                                    ForEach(Array(chartItems.enumerated()), id: \.offset) { _, item in
+                                        Text("\(item.scaleName.prefix(5)) \(item.percent)%")
+                                            .font(.system(size: 9))
+                                            .foregroundColor(.gray)
+                                            .frame(maxWidth: .infinity)
+                                    }
+                                }
+                            }
+                            .padding(.top, 4)
                         }
                     } else {
                         Text("Aplica escalas psicométricas con el nombre del paciente para graficar evolución.").font(.caption).foregroundColor(.gray)
@@ -351,9 +488,18 @@ struct PatientDetailView: View {
                     .cornerRadius(12)
                 }
 
-                // Citas
+                // Citas, asistencia y honorarios
                 HStack {
-                    Text("Citas (\(patient.appointments.count))").font(.headline).foregroundColor(.white)
+                    let attendedCount = patient.appointments.filter { $0.attendance == "Asistió" }.count
+                    let paidCount = patient.appointments.filter { $0.paid }.count
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Citas y Honorarios (\(patient.appointments.count))").font(.headline).foregroundColor(.white)
+                        if !patient.appointments.isEmpty {
+                            Text("Asistió: \(attendedCount) · Pagadas: \(paidCount)/\(patient.appointments.count)")
+                                .font(.caption2)
+                                .foregroundColor(.gray)
+                        }
+                    }
                     Spacer()
                     Button("+ Cita") { showAddAppt = true }
                         .font(.caption.bold())
@@ -364,21 +510,51 @@ struct PatientDetailView: View {
                         .cornerRadius(8)
                 }
 
-                ForEach(patient.appointments) { ap in
-                    HStack {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(ap.dateText).font(.subheadline.bold()).foregroundColor(.white)
-                            if !ap.notes.isEmpty { Text(ap.notes).font(.caption).foregroundColor(.gray) }
+                ForEach(Array(patient.appointments.enumerated()), id: \.element.id) { idx, ap in
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(ap.dateText).font(.subheadline.bold()).foregroundColor(.white)
+                                if !ap.notes.isEmpty { Text(ap.notes).font(.caption).foregroundColor(.gray) }
+                                if !ap.fee.isEmpty { Text("Honorario: \(ap.fee)").font(.caption2).foregroundColor(.gray) }
+                            }
+                            Spacer()
+                            if !ap.phone.isEmpty, let url = URL(string: "sms://\(ap.phone.filter { $0.isNumber || $0 == "+" })") {
+                                Link("SMS", destination: url)
+                                    .font(.caption2.bold())
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 6)
+                                    .background(Color.white)
+                                    .foregroundColor(.black)
+                                    .cornerRadius(8)
+                            }
                         }
-                        Spacer()
-                        if !ap.phone.isEmpty, let url = URL(string: "sms://\(ap.phone.filter { $0.isNumber || $0 == "+" })") {
-                            Link("Recordatorio SMS", destination: url)
-                                .font(.caption2.bold())
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 6)
-                                .background(Color.white)
-                                .foregroundColor(.black)
-                                .cornerRadius(8)
+
+                        HStack(spacing: 8) {
+                            Button(ap.attendance) {
+                                let next = ap.attendance == "Programada" ? "Asistió" : (ap.attendance == "Asistió" ? "Cancelada" : "Programada")
+                                patient.appointments[idx].attendance = next
+                                onUpdate(patient)
+                                NexusHaptics.light()
+                            }
+                            .font(.caption2.bold())
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
+                            .background(ap.attendance == "Asistió" ? Color.white : Color(white: 0.16))
+                            .foregroundColor(ap.attendance == "Asistió" ? .black : .white)
+                            .cornerRadius(6)
+
+                            Button(ap.paid ? "Pagada" : "Pendiente pago") {
+                                patient.appointments[idx].paid.toggle()
+                                onUpdate(patient)
+                                NexusHaptics.light()
+                            }
+                            .font(.caption2.bold())
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
+                            .background(ap.paid ? Color.white : Color(white: 0.16))
+                            .foregroundColor(ap.paid ? .black : .gray)
+                            .cornerRadius(6)
                         }
                     }
                     .padding(12)
@@ -422,6 +598,7 @@ struct PatientDetailView: View {
                 Form {
                     TextField("Fecha y hora (ej. 24/12 · 4:00 PM)", text: $apptDate)
                     TextField("Teléfono del paciente", text: $apptPhone).keyboardType(.phonePad)
+                    TextField("Honorario (ej. $30 USD)", text: $apptFee)
                     TextField("Nota de sesión", text: $apptNote)
                 }
                 .navigationTitle("Agendar cita")
@@ -430,10 +607,36 @@ struct PatientDetailView: View {
                     ToolbarItem(placement: .confirmationAction) {
                         Button("Guardar") {
                             guard !apptDate.isEmpty else { return }
-                            patient.appointments.insert(PatientAppointmentItem(dateText: apptDate, phone: apptPhone, notes: apptNote), at: 0)
+                            patient.appointments.insert(PatientAppointmentItem(dateText: apptDate, phone: apptPhone, notes: apptNote, fee: apptFee), at: 0)
                             onUpdate(patient)
-                            apptDate = ""; apptPhone = ""; apptNote = ""
+                            NexusHaptics.success()
+                            apptDate = ""; apptPhone = ""; apptNote = ""; apptFee = ""
                             showAddAppt = false
+                        }
+                    }
+                }
+            }
+        }
+        .sheet(isPresented: $showContextSheet) {
+            NavigationStack {
+                Form {
+                    Section("Formulación contextual del paciente") {
+                        TextField("Red familiar y vínculos de apoyo", text: $editFamily, axis: .vertical).lineLimit(2...4)
+                        TextField("Factores protectores y recursos", text: $editProtective, axis: .vertical).lineLimit(2...4)
+                        TextField("Detonantes y estresores actuales", text: $editTriggers, axis: .vertical).lineLimit(2...4)
+                    }
+                }
+                .navigationTitle("Red y Factores")
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) { Button("Cancelar") { showContextSheet = false } }
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Guardar") {
+                            patient.familyNetwork = editFamily.trimmingCharacters(in: .whitespacesAndNewlines)
+                            patient.protectiveFactors = editProtective.trimmingCharacters(in: .whitespacesAndNewlines)
+                            patient.triggers = editTriggers.trimmingCharacters(in: .whitespacesAndNewlines)
+                            onUpdate(patient)
+                            NexusHaptics.success()
+                            showContextSheet = false
                         }
                     }
                 }
@@ -474,10 +677,15 @@ struct PatientDetailView: View {
             y += 15
             "Motivo: \(patient.reason.isEmpty ? "No registrado" : patient.reason)".draw(at: CGPoint(x: 40, y: y), withAttributes: bodyAttr)
             y += 22
-            "II. IMPRESIÓN PROVISIONAL (DSM-5-TR / CIE-11)".draw(at: CGPoint(x: 40, y: y), withAttributes: secAttr)
+            "II. IMPRESIÓN PROVISIONAL (DSM-5-TR / CIE-11) Y CONTEXTO".draw(at: CGPoint(x: 40, y: y), withAttributes: secAttr)
             y += 16
             "\(patient.hypothesis.isEmpty ? "En proceso de evaluación clínica." : patient.hypothesis)".draw(at: CGPoint(x: 40, y: y), withAttributes: bodyAttr)
-            y += 24
+            y += 16
+            if !patient.familyNetwork.isEmpty || !patient.protectiveFactors.isEmpty {
+                "Red de apoyo: \(patient.familyNetwork.isEmpty ? "N/D" : patient.familyNetwork) · Factores protectores: \(patient.protectiveFactors.isEmpty ? "N/D" : patient.protectiveFactors)".draw(at: CGPoint(x: 40, y: y), withAttributes: bodyAttr)
+                y += 16
+            }
+            y += 8
             "III. NOTAS Y EVALUACIONES (\(patient.notes.count) notas · \(linkedTests.count) escalas)".draw(at: CGPoint(x: 40, y: y), withAttributes: secAttr)
             y += 16
             for n in patient.notes.prefix(6) {
@@ -491,10 +699,11 @@ struct PatientDetailView: View {
                 aiSynthesis.draw(in: CGRect(x: 40, y: y, width: 515, height: 140), withAttributes: bodyAttr)
                 y += 145
             }
-            y = min(y + 24, 740)
+            y = min(y + 24, 730)
             "CONSIDERACIONES ÉTICAS: Informe confidencial sujeto a criterio profesional (DSM-5-TR / CIE-11).".draw(at: CGPoint(x: 40, y: y), withAttributes: bodyAttr)
-            y += 32
-            "_____________________________\nProfesional: \(api.currentUserName)".draw(at: CGPoint(x: 40, y: y), withAttributes: secAttr)
+            y += 28
+            let licLine = api.currentUserLicense.trimmingCharacters(in: .whitespaces).isEmpty ? "" : "\nCédula / Registro Profesional: \(api.currentUserLicense)"
+            "_____________________________\nProfesional: \(api.currentUserName)\(licLine)".draw(at: CGPoint(x: 40, y: y), withAttributes: secAttr)
         }
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("Informe_Clinico_\(folio).pdf")
         try? data.write(to: url)

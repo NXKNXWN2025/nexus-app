@@ -30,9 +30,11 @@ final class FaceIDManager: ObservableObject {
             context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason) { success, authError in
                 DispatchQueue.main.async {
                     if success {
+                        NexusHaptics.success()
                         self.isUnlocked = true
                         self.errorMessage = nil
                     } else {
+                        NexusHaptics.warning()
                         self.errorMessage = authError?.localizedDescription ?? "No se pudo verificar tu identidad."
                     }
                 }

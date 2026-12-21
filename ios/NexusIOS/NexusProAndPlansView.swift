@@ -3,6 +3,9 @@ import SwiftUI
 struct NexusSubscriptionView: View {
     @EnvironmentObject var api: NexusAPIClient
     @State private var showPaymentSheet = false
+    @State private var showHistorySheet = false
+    @State private var paymentHistory: [PaymentHistoryItem] = []
+    @State private var isLoadingHistory = false
     @State private var showRedeemSheet = false
     @State private var promoInput = ""
     @State private var isRedeeming = false
@@ -13,10 +16,10 @@ struct NexusSubscriptionView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    Text(tr(api.appLanguage, "Actualiza tu plan", "Upgrade your plan"))
+                    Text(tr(api.appLanguage, "Actualiza tu plan", "Upgrade your plan", "Tarif upgraden", "Mettre à niveau", "Atualize seu plano", "Aggiorna il piano"))
                         .font(.title.bold())
                         .foregroundColor(.white)
-                    Text(tr(api.appLanguage, "Espacio Personal gratuito. Espacio Profesional exclusivo en Nexus Deluxe.", "Free Personal Space. Full Professional Space in Nexus Deluxe."))
+                    Text(tr(api.appLanguage, "Espacio Personal gratuito. Espacio Profesional exclusivo en Nexus Deluxe.", "Free Personal Space. Full Professional Space in Nexus Deluxe.", "Persönlicher Bereich kostenlos. Professioneller Bereich in Nexus Deluxe.", "Espace Personnel gratuit. Espace Professionnel en Nexus Deluxe.", "Espaço Pessoal gratuito. Espaço Profissional no Nexus Deluxe.", "Spazio Personale gratuito. Spazio Professionale in Nexus Deluxe."))
                         .font(.subheadline)
                         .foregroundColor(.gray)
 
@@ -39,27 +42,27 @@ struct NexusSubscriptionView: View {
 
                     // Plan Gratuito (Personal)
                     IOSPlanCard(
-                        title: tr(api.appLanguage, "Gratis · Personal", "Free · Personal"),
-                        price: "$0 / mes",
+                        title: tr(api.appLanguage, "Gratis · Personal", "Free · Personal", "Kostenlos · Persönlich", "Gratuit · Personnel", "Gratuito · Pessoal", "Gratuito · Personale"),
+                        price: tr(api.appLanguage, "$0 / mes", "$0 / month", "0 $ / Monat", "0 $ / mois", "$0 / mês", "0 $ / mese"),
                         isActive: !api.isPremium,
                         features: [
-                            "Espacio Personal completo (Bienestar, Respiración, Diario y Red de apoyo)",
-                            "30 mensajes cada 24 horas en el chat",
-                            "Hasta 30 archivos adjuntos al mes (fotos, PDFs y audio)"
+                            tr(api.appLanguage, "Espacio Personal completo (Bienestar, Respiración, Diario y Red de apoyo)", "Full Personal Space (Wellness, Breathing, Journal & Support Network)", "Voller persönlicher Bereich (Wohlbefinden, Atmung, Tagebuch & Netzwerk)", "Espace Personnel complet (Bien-être, Respiration, Journal & Soutien)", "Espaço Pessoal completo (Bem-estar, Respiração, Diário e Rede)", "Spazio Personale completo (Benessere, Respirazione, Diario e Rete)"),
+                            tr(api.appLanguage, "30 mensajes cada 24 horas en el chat", "30 messages every 24 hours in chat", "30 Nachrichten alle 24 Stunden", "30 messages toutes les 24 heures", "30 mensagens a cada 24 horas", "30 messaggi ogni 24 ore"),
+                            tr(api.appLanguage, "Hasta 30 archivos adjuntos al mes (fotos, PDFs y notas de voz)", "Up to 30 attachments/month (photos, PDFs & voice notes)", "Bis zu 30 Anhänge/Monat (Fotos, PDFs & Sprachnotizen)", "Jusqu'à 30 pièces jointes/mois (photos, PDF & audio)", "Até 30 anexos/mês (fotos, PDFs e notas de voz)", "Fino a 30 allegati/mese (foto, PDF e note vocali)")
                         ]
                     )
 
                     // Plan Nexus Deluxe (Profesional — cuota moderada y equilibrada)
                     IOSPlanCard(
-                        title: tr(api.appLanguage, "Nexus Deluxe · Profesional", "Nexus Deluxe · Professional"),
-                        price: "$20 / mes",
+                        title: tr(api.appLanguage, "Nexus Deluxe · Profesional", "Nexus Deluxe · Professional", "Nexus Deluxe · Professionell", "Nexus Deluxe · Professionnel", "Nexus Deluxe · Profissional", "Nexus Deluxe · Professionale"),
+                        price: tr(api.appLanguage, "$20 / mes", "$20 / month", "20 $ / Monat", "20 $ / mois", "$20 / mês", "20 $ / mese"),
                         isActive: api.isPremium,
                         features: [
-                            "Todo el Espacio Profesional desbloqueado (DSM-5-TR / CIE-11)",
-                            "100 consultas cada 24 horas en el chat multimodal",
-                            "Hasta 100 archivos adjuntos al mes (fotos, PDFs y audio)",
-                            "Escalas psicométricas oficiales (PHQ-9, GAD-7, C-SSRS, PCL-5)",
-                            "Notas SOAP asistidas por IA, evolución clínica y hasta 30 informes/mes"
+                            tr(api.appLanguage, "Todo el Espacio Profesional desbloqueado (DSM-5-TR / CIE-11)", "Full Professional Space unlocked (DSM-5-TR / ICD-11)", "Voller professioneller Bereich (DSM-5-TR / ICD-11)", "Tout l'Espace Professionnel débloqué (DSM-5-TR / CIM-11)", "Todo o Espaço Profissional desbloqueado (DSM-5-TR / CID-11)", "Tutto lo Spazio Professionale sbloccato (DSM-5-TR / ICD-11)"),
+                            tr(api.appLanguage, "100 consultas cada 24 horas en el chat multimodal", "100 queries every 24 hours in multimodal chat", "100 Anfragen alle 24 Stunden", "100 requêtes toutes les 24 heures", "100 consultas a cada 24 horas", "100 richieste ogni 24 ore"),
+                            tr(api.appLanguage, "Hasta 100 archivos adjuntos al mes (fotos, PDFs y notas de voz)", "Up to 100 attachments/month (photos, PDFs & voice notes)", "Bis zu 100 Anhänge/Monat (Fotos, PDFs & Sprachnotizen)", "Jusqu'à 100 pièces jointes/mois (photos, PDF & audio)", "Até 100 anexos/mês (fotos, PDFs e notas de voz)", "Fino a 100 allegati/mese (foto, PDF e note vocali)"),
+                            tr(api.appLanguage, "7 escalas psicométricas oficiales (PHQ-9, GAD-7, C-SSRS, PCL-5, ISI, AUDIT, ASRS)", "7 official psychometric scales (PHQ-9, GAD-7, C-SSRS, PCL-5, ISI, AUDIT, ASRS)", "7 offizielle psychometrische Skalen (PHQ-9, GAD-7, C-SSRS, PCL-5, ISI, AUDIT, ASRS)", "7 échelles psychométriques officielles (PHQ-9, GAD-7, C-SSRS, PCL-5, ISI, AUDIT, ASRS)", "7 escalas psicométricas oficiais (PHQ-9, GAD-7, C-SSRS, PCL-5, ISI, AUDIT, ASRS)", "7 scale psicometriche ufficiali (PHQ-9, GAD-7, C-SSRS, PCL-5, ISI, AUDIT, ASRS)"),
+                            tr(api.appLanguage, "Expedientes, notas SOAP con IA, evolución clínica y hasta 30 informes PDF/mes", "Patient records, AI SOAP notes, evolution analysis & up to 30 PDFs/month", "Patientenakten, KI-SOAP-Notizen, Verlauf & bis zu 30 PDFs/Monat", "Dossiers, notes SOAP IA, suivi clinique et jusqu'à 30 PDF/mois", "Prontuários, notas SOAP com IA, evolução e até 30 PDFs/mês", "Cartelle, note SOAP IA, evoluzione clinica e fino a 30 PDF/mese")
                         ]
                     )
 
@@ -81,6 +84,24 @@ struct NexusSubscriptionView: View {
                                 .padding(.vertical, 8)
                                 .foregroundColor(.gray)
                         }
+                    }
+
+                    Button(action: {
+                        showHistorySheet = true
+                        isLoadingHistory = true
+                        Task {
+                            let list = await api.fetchPaymentHistory()
+                            await MainActor.run {
+                                paymentHistory = list
+                                isLoadingHistory = false
+                            }
+                        }
+                    }) {
+                        Text(tr(api.appLanguage, "Ver historial de pagos", "View payment history", "Zahlungsverlauf ansehen", "Voir l'historique des paiements", "Ver histórico de pagamentos", "Vedi cronologia pagamenti"))
+                            .font(.subheadline)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 6)
+                            .foregroundColor(.gray)
                     }
 
                     Button(action: {
@@ -111,9 +132,51 @@ struct NexusSubscriptionView: View {
                 .padding()
             }
             .background(Color.black)
-            .navigationTitle(tr(api.appLanguage, "Planes", "Plans"))
+            .navigationTitle(tr(api.appLanguage, "Planes", "Plans", "Tarife", "Forfaits", "Planos", "Piani"))
             .sheet(isPresented: $showPaymentSheet) {
                 IOSPaymentCheckoutSheet()
+            }
+            .sheet(isPresented: $showHistorySheet) {
+                NavigationStack {
+                    Group {
+                        if isLoadingHistory {
+                            ProgressView().tint(.white)
+                        } else if paymentHistory.isEmpty {
+                            Text(tr(api.appLanguage, "Aún no tienes pagos registrados.", "No payments recorded yet."))
+                                .font(.subheadline)
+                                .foregroundColor(.gray)
+                        } else {
+                            List(paymentHistory) { item in
+                                VStack(alignment: .leading, spacing: 4) {
+                                    HStack {
+                                        Text(item.payment_method ?? "PAGO").font(.caption.bold()).foregroundColor(.white)
+                                        Spacer()
+                                        Text(item.status ?? "PENDING")
+                                            .font(.caption2.bold())
+                                            .padding(.horizontal, 8)
+                                            .padding(.vertical, 3)
+                                            .background(Color(white: 0.18))
+                                            .foregroundColor(.white)
+                                            .cornerRadius(6)
+                                    }
+                                    Text("\(item.amount ?? "0") \(item.currency ?? "") · Ref: \(item.reference_id ?? "-")")
+                                        .font(.caption)
+                                        .foregroundColor(.gray)
+                                }
+                                .listRowBackground(Color(white: 0.08))
+                            }
+                            .scrollContentBackground(.hidden)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(Color.black)
+                    .navigationTitle(tr(api.appLanguage, "Historial de pagos", "Payment history"))
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button(tr(api.appLanguage, "Cerrar", "Close")) { showHistorySheet = false }
+                        }
+                    }
+                }
             }
             .sheet(isPresented: $showRedeemSheet) {
                 NavigationStack {
@@ -336,6 +399,7 @@ struct IOSPaymentCheckoutSheet: View {
             Spacer()
             Button("Copiar") {
                 UIPasteboard.general.string = value
+                NexusHaptics.light()
                 statusMsg = "Copiado: \(value)"
             }
             .font(.caption.bold())
@@ -434,6 +498,54 @@ struct NexusProWorkspaceView: View {
                             .padding(14)
                             .background(Color(white: 0.1))
                             .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color(white: 0.25), lineWidth: 1))
+                            .cornerRadius(14)
+                        }
+
+                        NavigationLink(destination: InformedConsentPDFView()) {
+                            HStack {
+                                Image(systemName: "signature").foregroundColor(.white)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("Consentimiento Informado en PDF").font(.subheadline.bold()).foregroundColor(.white)
+                                    Text("Documento ético listo para firmar o enviar por WhatsApp").font(.caption).foregroundColor(.gray)
+                                }
+                                Spacer()
+                                Image(systemName: "chevron.right").foregroundColor(.gray)
+                            }
+                            .padding(14)
+                            .background(Color(white: 0.08))
+                            .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color(white: 0.2), lineWidth: 1))
+                            .cornerRadius(14)
+                        }
+
+                        NavigationLink(destination: TherapeuticHomeworkView()) {
+                            HStack {
+                                Image(systemName: "paperplane").foregroundColor(.white)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("Tareas Terapéuticas entre Sesiones").font(.subheadline.bold()).foregroundColor(.white)
+                                    Text("Plantillas ABC, activación conductual, sueño y exposición").font(.caption).foregroundColor(.gray)
+                                }
+                                Spacer()
+                                Image(systemName: "chevron.right").foregroundColor(.gray)
+                            }
+                            .padding(14)
+                            .background(Color(white: 0.08))
+                            .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color(white: 0.2), lineWidth: 1))
+                            .cornerRadius(14)
+                        }
+
+                        NavigationLink(destination: CrisisProtocolView()) {
+                            HStack {
+                                Image(systemName: "exclamationmark.shield").foregroundColor(.white)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("Protocolo Rápido de Crisis").font(.subheadline.bold()).foregroundColor(.white)
+                                    Text("Checklist clínico de 5 pasos ante riesgo agudo").font(.caption).foregroundColor(.gray)
+                                }
+                                Spacer()
+                                Image(systemName: "chevron.right").foregroundColor(.gray)
+                            }
+                            .padding(14)
+                            .background(Color(white: 0.08))
+                            .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color(white: 0.2), lineWidth: 1))
                             .cornerRadius(14)
                         }
                     }
@@ -615,7 +727,7 @@ struct NexusProWorkspaceView: View {
                 .padding()
             }
             .background(Color.black)
-            .navigationTitle("Suite Profesional")
+            .navigationTitle(tr(api.appLanguage, "Suite Profesional", "Professional Suite", "Profi-Suite", "Suite Pro", "Suite Profissional", "Suite Professionale"))
             .onDisappear { timerTask?.cancel() }
         }
     }

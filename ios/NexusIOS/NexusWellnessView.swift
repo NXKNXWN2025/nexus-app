@@ -64,7 +64,7 @@ struct NexusWellnessView: View {
                     // 1. Respiración guiada
                     VStack(spacing: 14) {
                         HStack {
-                            Text(tr(api.appLanguage, "Respiración guiada", "Guided breathing"))
+                            Text(tr(api.appLanguage, "Respiración guiada", "Guided breathing", "Geführte Atmung", "Respiration guidée", "Respiração guiada", "Respirazione guidata"))
                                 .font(.headline)
                                 .foregroundColor(.white)
                             Spacer()
@@ -100,7 +100,9 @@ struct NexusWellnessView: View {
                         .padding(.vertical, 6)
 
                         Button(action: toggleBreathing) {
-                            Text(isBreathing ? tr(api.appLanguage, "Detener ejercicio", "Stop exercise") : tr(api.appLanguage, "Iniciar respiración", "Start breathing"))
+                            Text(isBreathing
+                                 ? tr(api.appLanguage, "Detener ejercicio", "Stop exercise", "Übung stoppen", "Arrêter l'exercice", "Parar exercício", "Ferma esercizio")
+                                 : tr(api.appLanguage, "Iniciar respiración", "Start breathing", "Atmung starten", "Commencer", "Iniciar respiração", "Inizia respirazione"))
                                 .font(.subheadline.bold())
                                 .frame(maxWidth: .infinity)
                                 .padding(.vertical, 12)
@@ -116,10 +118,10 @@ struct NexusWellnessView: View {
 
                     // 2. Anclaje 5-4-3-2-1
                     VStack(alignment: .leading, spacing: 10) {
-                        Text(tr(api.appLanguage, "Anclaje al presente (5-4-3-2-1)", "5-4-3-2-1 Grounding"))
+                        Text(tr(api.appLanguage, "Anclaje al presente (5-4-3-2-1)", "5-4-3-2-1 Grounding", "5-4-3-2-1 Erdung", "Ancrage 5-4-3-2-1", "Ancoragem 5-4-3-2-1", "Grounding 5-4-3-2-1"))
                             .font(.headline)
                             .foregroundColor(.white)
-                        Text(tr(api.appLanguage, "Útil cuando sientes ansiedad o la mente acelerada.", "Helpful for anxiety or racing thoughts."))
+                        Text(tr(api.appLanguage, "Útil cuando sientes ansiedad o la mente acelerada.", "Helpful for anxiety or racing thoughts.", "Hilfreich bei Angst oder Gedankenrasen.", "Utile en cas d'anxiété.", "Útil em momentos de ansiedade.", "Utile in caso di ansia."))
                             .font(.caption)
                             .foregroundColor(.gray)
 
@@ -146,7 +148,7 @@ struct NexusWellnessView: View {
 
                     // 3. Ordenar un pensamiento
                     VStack(alignment: .leading, spacing: 10) {
-                        Text(tr(api.appLanguage, "Ordenar un pensamiento", "Reframe a thought"))
+                        Text(tr(api.appLanguage, "Ordenar un pensamiento", "Reframe a thought", "Gedanken ordnen", "Recadrer une pensée", "Organizar um pensamento", "Riorganizza un pensiero"))
                             .font(.headline)
                             .foregroundColor(.white)
                         TextField(tr(api.appLanguage, "¿Qué pensamiento te está dando vueltas?", "What thought is on your mind?"), text: $worryText)
@@ -185,10 +187,10 @@ struct NexusWellnessView: View {
                     VStack(alignment: .leading, spacing: 12) {
                         HStack {
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(tr(api.appLanguage, "Red de apoyo", "Support network"))
+                                Text(tr(api.appLanguage, "Red de apoyo", "Support network", "Unterstützungsnetzwerk", "Réseau de soutien", "Rede de apoio", "Rete di supporto"))
                                     .font(.headline)
                                     .foregroundColor(.white)
-                                Text(tr(api.appLanguage, "Personas cercanas (psicólogo, pareja, familia).", "Close contacts (therapist, partner, family)."))
+                                Text(tr(api.appLanguage, "Personas cercanas (psicólogo, pareja, familia).", "Close contacts (therapist, partner, family).", "Vertrauenspersonen (Therapeut, Partner, Familie).", "Proches de confiance (psy, partenaire, famille).", "Contatos próximos (psicólogo, parceiro, família).", "Persone vicine (psicologo, partner, famiglia)."))
                                     .font(.caption)
                                     .foregroundColor(.gray)
                             }
@@ -249,7 +251,7 @@ struct NexusWellnessView: View {
                 .padding()
             }
             .background(Color.black)
-            .navigationTitle(tr(api.appLanguage, "Bienestar", "Wellness"))
+            .navigationTitle(tr(api.appLanguage, "Bienestar", "Wellness", "Wohlbefinden", "Bien-être", "Bem-estar", "Benessere"))
             .onAppear(perform: loadContacts)
             .onDisappear { breathTask?.cancel() }
             .sheet(isPresented: $showAddContact) {
@@ -306,6 +308,7 @@ struct NexusWellnessView: View {
                     await MainActor.run {
                         phaseLabel = label
                         breathScale = scale
+                        NexusHaptics.light()
                     }
                     for s in stride(from: secs, through: 1, by: -1) {
                         if Task.isCancelled { return }
@@ -333,11 +336,26 @@ struct NexusWellnessView: View {
 
 struct NexusProgressView: View {
     @EnvironmentObject var api: NexusAPIClient
+    var onSendToChat: (String) -> Void = { _ in }
     @State private var selectedMood = "En calma"
     @State private var noteText = ""
     @State private var entries: [JournalEntryItem] = []
 
     private let moods = ["En calma", "Bien", "Pensativo", "Cansado", "Ansioso", "Abrumado"]
+
+    private var weeklyEntries: [JournalEntryItem] {
+        let cutoff = Calendar.current.date(byAdding: .day, value: -7, to: Date()) ?? Date()
+        return entries.filter { $0.date >= cutoff }
+    }
+
+    private var stressedDaysCount: Int {
+        weeklyEntries.filter { $0.mood == "Ansioso" || $0.mood == "Abrumado" || $0.mood == "Cansado" }.count
+    }
+
+    private var predominantMood: String {
+        let grouped = Dictionary(grouping: weeklyEntries, by: { $0.mood })
+        return grouped.max(by: { $0.value.count < $1.value.count })?.key ?? "Sin registros"
+    }
 
     var body: some View {
         NavigationStack {
@@ -389,6 +407,48 @@ struct NexusProgressView: View {
                         .font(.headline)
                         .foregroundColor(.white)
 
+                    // Resumen emocional semanal automático (últimos 7 días)
+                    if !weeklyEntries.isEmpty {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text(tr(api.appLanguage, "RESUMEN SEMANAL (7 DÍAS)", "WEEKLY SUMMARY (7 DAYS)", "WOCHENÜBERSICHT (7 TAGE)", "RÉSUMÉ HEBDOMADAIRE", "RESUMO SEMANAL (7 DIAS)", "RIEPILOGO SETTIMANALE"))
+                                .font(.caption2.bold())
+                                .tracking(1)
+                                .foregroundColor(.gray)
+                            HStack {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("Registros").font(.caption2).foregroundColor(.gray)
+                                    Text("\(weeklyEntries.count)").font(.headline).foregroundColor(.white)
+                                }
+                                Spacer()
+                                VStack(alignment: .trailing, spacing: 2) {
+                                    Text("Estado predominante").font(.caption2).foregroundColor(.gray)
+                                    Text(predominantMood).font(.headline).foregroundColor(.white)
+                                }
+                            }
+                            if stressedDaysCount >= 3 {
+                                Divider().background(Color(white: 0.2))
+                                Text("Has registrado varios momentos de tensión o cansancio esta semana. Hablarlo o hacer una pausa de respiración puede ayudarte.")
+                                    .font(.caption)
+                                    .foregroundColor(Color(white: 0.85))
+                                Button(action: {
+                                    onSendToChat("Esta semana me he sentido con bastante cansancio o ansiedad (\(stressedDaysCount) registros). ¿Podemos hablarlo con calma?")
+                                }) {
+                                    Text("Hablarlo con Nexus")
+                                        .font(.caption.bold())
+                                        .frame(maxWidth: .infinity)
+                                        .padding(.vertical, 9)
+                                        .background(Color.white)
+                                        .foregroundColor(.black)
+                                        .cornerRadius(10)
+                                }
+                            }
+                        }
+                        .padding(14)
+                        .background(Color(white: 0.09))
+                        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color(white: 0.22), lineWidth: 1))
+                        .cornerRadius(14)
+                    }
+
                     if entries.isEmpty {
                         Text(tr(api.appLanguage, "Tus notas y estados de ánimo aparecerán aquí de forma privada.", "Your private notes and mood check-ins will appear here."))
                             .font(.caption)
@@ -423,7 +483,7 @@ struct NexusProgressView: View {
                 .padding()
             }
             .background(Color.black)
-            .navigationTitle(tr(api.appLanguage, "Progreso", "Progress"))
+            .navigationTitle(tr(api.appLanguage, "Progreso", "Progress", "Fortschritt", "Progrès", "Progresso", "Progressi"))
             .onAppear(perform: loadEntries)
         }
     }
@@ -432,6 +492,7 @@ struct NexusProgressView: View {
         let trimmed = noteText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
         entries.insert(JournalEntryItem(mood: selectedMood, text: trimmed), at: 0)
+        NexusHaptics.success()
         noteText = ""
         if let data = try? JSONEncoder().encode(entries) {
             UserDefaults.standard.set(data, forKey: "nexus_journal_entries")

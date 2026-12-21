@@ -1,5 +1,66 @@
 import Foundation
 import AVFoundation
+import UIKit
+import UserNotifications
+
+enum NexusNotificationManager {
+    static let dailyId = "nexus_daily_wellness_checkin"
+
+    static func setDailyReminder(enabled: Bool, completion: @escaping (Bool) -> Void) {
+        let center = UNUserNotificationCenter.current()
+        if !enabled {
+            center.removePendingNotificationRequests(withIdentifiers: [dailyId])
+            UserDefaults.standard.set(false, forKey: "nexus_daily_reminder")
+            DispatchQueue.main.async { completion(false) }
+            return
+        }
+
+        center.requestAuthorization(options: [.alert, .sound, .badge]) { granted, _ in
+            guard granted else {
+                UserDefaults.standard.set(false, forKey: "nexus_daily_reminder")
+                DispatchQueue.main.async { completion(false) }
+                return
+            }
+            let content = UNMutableNotificationContent()
+            content.title = "Nexus · Bienestar"
+            content.body = "¿Cómo te sientes hoy? Tómate un minuto para respirar o escribir en tu diario."
+            content.sound = .default
+
+            var dateComponents = DateComponents()
+            dateComponents.hour = 20
+            dateComponents.minute = 0
+
+            let trigger = UNCalendarNotificationTrigger(dateMatching: dateComponents, repeats: true)
+            let request = UNNotificationRequest(identifier: dailyId, content: content, trigger: trigger)
+            center.removePendingNotificationRequests(withIdentifiers: [dailyId])
+            center.add(request)
+            UserDefaults.standard.set(true, forKey: "nexus_daily_reminder")
+            DispatchQueue.main.async { completion(true) }
+        }
+    }
+}
+
+enum NexusHaptics {
+    static func light() {
+        let gen = UIImpactFeedbackGenerator(style: .light)
+        gen.impactOccurred()
+    }
+
+    static func medium() {
+        let gen = UIImpactFeedbackGenerator(style: .medium)
+        gen.impactOccurred()
+    }
+
+    static func success() {
+        let gen = UINotificationFeedbackGenerator()
+        gen.notificationOccurred(.success)
+    }
+
+    static func warning() {
+        let gen = UINotificationFeedbackGenerator()
+        gen.notificationOccurred(.warning)
+    }
+}
 
 final class VoiceNoteRecorder: ObservableObject {
     @Published var isRecording = false
