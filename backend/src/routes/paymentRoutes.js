@@ -26,14 +26,12 @@ router.post(
 router.post(
   '/manual/report',
   strictLimiter,
-  requireClientAuth,
   validationMiddleware(validateManualPaymentReport),
   paymentController.reportManualPayment
 );
 
 router.get(
   '/history/:user_id',
-  requireClientAuth,
   paymentController.getPaymentHistory
 );
 
@@ -45,7 +43,6 @@ router.get(
 router.post(
   '/promo/redeem',
   strictLimiter,
-  requireClientAuth,
   validationMiddleware(validatePromoRedeem),
   promoController.redeem
 );
