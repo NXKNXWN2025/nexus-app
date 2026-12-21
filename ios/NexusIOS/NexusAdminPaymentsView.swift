@@ -1,0 +1,128 @@
+import SwiftUI
+
+struct AdminPendingPayment: Identifiable, Codable {
+    let id: String
+    let user_id: String?
+    let amount: String?
+    let currency: String?
+    let payment_method: String?
+    let reference_id: String?
+    let status: String?
+}
+
+struct AdminPendingResponse: Codable {
+    let success: Bool?
+    let payments: [AdminPendingPayment]?
+    let error: String?
+}
+
+struct NexusAdminPaymentsView: View {
+    @EnvironmentObject var api: NexusAPIClient
+    @Environment(\.dismiss) var dismiss
+    let adminKey: String
+
+    @State private var payments: [AdminPendingPayment] = []
+    @State private var isLoading = true
+    @State private var statusMsg = ""
+
+    var body: some View {
+        NavigationStack {
+            VStack {
+                if isLoading {
+                    ProgressView("Cargando pagos pendientes...").tint(.white).padding(.top, 60)
+                } else if payments.isEmpty {
+                    VStack(spacing: 10) {
+                        Image(systemName: "checkmark.circle").font(.largeTitle).foregroundColor(.gray)
+                        Text("No hay pagos pendientes").font(.headline).foregroundColor(.white)
+                        Text("Todos los pagos de Pago Móvil y Binance Pay han sido procesados.").font(.caption).foregroundColor(.gray)
+                    }
+                    .padding(.top, 60)
+                } else {
+                    List(payments) { p in
+                        VStack(alignment: .leading, spacing: 8) {
+                            HStack {
+                                Text(p.payment_method ?? "PAGO").font(.caption.bold()).foregroundColor(.white)
+                                Spacer()
+                                Text("\(p.amount ?? "0") \(p.currency ?? "")").font(.subheadline.bold()).foregroundColor(.white)
+                            }
+                            Text("Usuario: \(p.user_id ?? "-")").font(.caption).foregroundColor(.gray)
+                            Text("Referencia: \(p.reference_id ?? "-")").font(.caption).foregroundColor(.gray)
+
+                            HStack(spacing: 10) {
+                                Button("Aprobar") { actionPayment(id: p.id, approve: true) }
+                                    .font(.caption.bold())
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 8)
+                                    .background(Color.white)
+                                    .foregroundColor(.black)
+                                    .cornerRadius(8)
+
+                                Button("Rechazar") { actionPayment(id: p.id, approve: false) }
+                                    .font(.caption.bold())
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 8)
+                                    .background(Color(white: 0.18))
+                                    .foregroundColor(.red)
+                                    .cornerRadius(8)
+                            }
+                        }
+                        .padding(.vertical, 6)
+                        .listRowBackground(Color(white: 0.08))
+                    }
+                    .scrollContentBackground(.hidden)
+                }
+
+                if !statusMsg.isEmpty {
+                    Text(statusMsg).font(.caption).foregroundColor(.gray).padding(.bottom, 8)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Color.black)
+            .navigationTitle("Panel Admin")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cerrar") { dismiss() } }
+                ToolbarItem(placement: .topBarTrailing) { Button("Actualizar") { loadPending() } }
+            }
+            .onAppear(perform: loadPending)
+        }
+    }
+
+    private func loadPending() {
+        isLoading = true
+        Task {
+            guard let url = URL(string: api.backendURL.trimmingCharacters(in: CharacterSet(charactersIn: "/")) + "/api/admin/payments/pending") else { return }
+            var req = URLRequest(url: url)
+            req.setValue(adminKey, forHTTPHeaderField: "x-api-key")
+            do {
+                let (data, _) = try await URLSession.shared.data(for: req)
+                let decoded = try JSONDecoder().decode(AdminPendingResponse.self, from: data)
+                await MainActor.run {
+                    payments = decoded.payments ?? []
+                    if decoded.success != true { statusMsg = decoded.error ?? "Clave de administrador inválida" }
+                    isLoading = false
+                }
+            } catch {
+                await MainActor.run {
+                    statusMsg = "Error conectando con el servidor."
+                    isLoading = false
+                }
+            }
+        }
+    }
+
+    private func actionPayment(id: String, approve: Bool) {
+        Task {
+            let suffix = approve ? "approve" : "reject"
+            guard let url = URL(string: api.backendURL.trimmingCharacters(in: CharacterSet(charactersIn: "/")) + "/api/admin/payments/\(id)/\(suffix)") else { return }
+            var req = URLRequest(url: url)
+            req.httpMethod = "POST"
+            req.setValue(adminKey, forHTTPHeaderField: "x-api-key")
+            req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            _ = try? await URLSession.shared.data(for: req)
+            await MainActor.run {
+                statusMsg = approve ? "Pago aprobado y Deluxe activado." : "Pago rechazado."
+                loadPending()
+            }
+        }
+    }
+}

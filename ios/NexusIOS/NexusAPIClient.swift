@@ -266,7 +266,7 @@ final class NexusAPIClient: ObservableObject {
         }
     }
 
-    func sendChatMessage(_ text: String, isProfessional: Bool, imageBase64: String? = nil) async -> String {
+    func sendChatMessage(_ text: String, isProfessional: Bool, imageBase64: String? = nil, attachmentMimeType: String = "image/jpeg") async -> String {
         guard let url = URL(string: backendURL.trimmingCharacters(in: CharacterSet(charactersIn: "/")) + "/api/ai/chat") else {
             return "Configura la URL del servidor en Ajustes."
         }
@@ -286,7 +286,7 @@ final class NexusAPIClient: ObservableObject {
         ]
         if let b64 = imageBase64, !b64.isEmpty {
             payload["attachment"] = [
-                "mimeType": "image/jpeg",
+                "mimeType": attachmentMimeType,
                 "data": b64
             ]
         }

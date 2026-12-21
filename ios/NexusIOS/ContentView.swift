@@ -1,5 +1,6 @@
 import SwiftUI
 import PhotosUI
+import UniformTypeIdentifiers
 
 struct ChatBubbleItem: Identifiable {
     let id = UUID()
@@ -244,7 +245,12 @@ struct NexusChatView: View {
     @State private var inputText: String = ""
     @State private var isSending: Bool = false
     @State private var selectedPhotoItem: PhotosPickerItem? = nil
-    @State private var attachedImageBase64: String? = nil
+    @State private var showPhotoPicker = false
+    @State private var showFileImporter = false
+    @State private var attachedBase64: String? = nil
+    @State private var attachedMime: String = "image/jpeg"
+    @State private var attachedLabel: String = ""
+    @StateObject private var voiceRecorder = VoiceNoteRecorder()
 
     private var quickPrompts: [String] {
         isProfessional
@@ -378,14 +384,15 @@ struct NexusChatView: View {
                     .padding()
                 }
 
-                if attachedImageBase64 != nil {
+                if attachedBase64 != nil {
                     HStack {
-                        Label("Foto lista para analizar", systemImage: "photo.fill")
+                        Label(attachedLabel.isEmpty ? "Archivo listo para analizar" : attachedLabel, systemImage: "paperclip")
                             .font(.caption)
                             .foregroundColor(.white)
                         Spacer()
                         Button("Quitar") {
-                            attachedImageBase64 = nil
+                            attachedBase64 = nil
+                            attachedLabel = ""
                             selectedPhotoItem = nil
                         }
                         .font(.caption.bold())
@@ -396,8 +403,15 @@ struct NexusChatView: View {
                     .background(Color(white: 0.12))
                 }
 
-                HStack(spacing: 10) {
-                    PhotosPicker(selection: $selectedPhotoItem, matching: .images) {
+                HStack(spacing: 8) {
+                    Menu {
+                        Button(action: { showPhotoPicker = true }) {
+                            Label("Fotos y galería", systemImage: "photo")
+                        }
+                        Button(action: { showFileImporter = true }) {
+                            Label("Documentos PDF y archivos", systemImage: "doc.fill")
+                        }
+                    } label: {
                         Image(systemName: "plus")
                             .font(.system(size: 16, weight: .bold))
                             .frame(width: 38, height: 38)
@@ -405,35 +419,74 @@ struct NexusChatView: View {
                             .foregroundColor(.white)
                             .clipShape(Circle())
                     }
-                    .onChange(of: selectedPhotoItem) { newItem in
-                        Task {
-                            if let data = try? await newItem?.loadTransferable(type: Data.self) {
-                                await MainActor.run {
-                                    attachedImageBase64 = data.base64EncodedString()
+
+                    TextField(
+                        voiceRecorder.isRecording ? "Grabando nota de voz..." : tr(api.appLanguage, "Escribe un mensaje a Nexus...", "Message Nexus..."),
+                        text: $inputText
+                    )
+                    .padding(11)
+                    .background(Color(white: 0.12))
+                    .foregroundColor(.white)
+                    .cornerRadius(22)
+
+                    if inputText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && attachedBase64 == nil {
+                        Button(action: {
+                            if voiceRecorder.isRecording {
+                                if let b64 = voiceRecorder.stopAndGetBase64() {
+                                    attachedBase64 = b64
+                                    attachedMime = "audio/mp4"
+                                    attachedLabel = "Nota de voz"
+                                    send()
                                 }
+                            } else {
+                                voiceRecorder.startRecording()
                             }
+                        }) {
+                            Image(systemName: voiceRecorder.isRecording ? "stop.fill" : "waveform")
+                                .font(.system(size: 15, weight: .bold))
+                                .frame(width: 38, height: 38)
+                                .background(voiceRecorder.isRecording ? Color.red : Color.white)
+                                .foregroundColor(voiceRecorder.isRecording ? .white : .black)
+                                .clipShape(Circle())
                         }
+                    } else {
+                        Button(action: send) {
+                            Image(systemName: "arrow.up")
+                                .font(.system(size: 16, weight: .bold))
+                                .frame(width: 38, height: 38)
+                                .background(Color.white)
+                                .foregroundColor(.black)
+                                .clipShape(Circle())
+                        }
+                        .disabled(isSending)
                     }
-
-                    TextField(tr(api.appLanguage, "Escribe un mensaje a Nexus...", "Message Nexus..."), text: $inputText)
-                        .padding(11)
-                        .background(Color(white: 0.12))
-                        .foregroundColor(.white)
-                        .cornerRadius(22)
-
-                    Button(action: send) {
-                        Image(systemName: "arrow.up")
-                            .font(.system(size: 16, weight: .bold))
-                            .frame(width: 38, height: 38)
-                            .background(Color.white)
-                            .foregroundColor(.black)
-                            .clipShape(Circle())
-                    }
-                    .disabled(isSending || (inputText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && attachedImageBase64 == nil))
                 }
                 .padding(.horizontal)
                 .padding(.vertical, 10)
                 .background(Color.black)
+                .photosPicker(isPresented: $showPhotoPicker, selection: $selectedPhotoItem, matching: .images)
+                .onChange(of: selectedPhotoItem) { newItem in
+                    Task {
+                        if let data = try? await newItem?.loadTransferable(type: Data.self) {
+                            await MainActor.run {
+                                attachedBase64 = data.base64EncodedString()
+                                attachedMime = "image/jpeg"
+                                attachedLabel = "Foto lista para analizar"
+                            }
+                        }
+                    }
+                }
+                .fileImporter(isPresented: $showFileImporter, allowedContentTypes: [.pdf, .plainText, .image]) { result in
+                    if case .success(let url) = result {
+                        let granted = url.startAccessingSecurityScopedResource()
+                        defer { if granted { url.stopAccessingSecurityScopedResource() } }
+                        if let data = try? Data(contentsOf: url) {
+                            attachedBase64 = data.base64EncodedString()
+                            attachedMime = url.pathExtension.lowercased() == "pdf" ? "application/pdf" : "text/plain"
+                            attachedLabel = url.lastPathComponent
+                        }
+                    }
+                }
             }
             .background(Color.black)
             .navigationTitle(isProfessional ? "Nexus Profesional" : "Nexus")
@@ -459,16 +512,20 @@ struct NexusChatView: View {
 
     private func send() {
         let trimmed = inputText.trimmingCharacters(in: .whitespacesAndNewlines)
-        let img = attachedImageBase64
-        guard !trimmed.isEmpty || img != nil else { return }
-        let userText = trimmed.isEmpty ? "Analiza esta imagen." : trimmed
-        messages.append(ChatBubbleItem(isUser: true, text: userText, hasImage: img != nil))
+        let b64 = attachedBase64
+        let mime = attachedMime
+        let lbl = attachedLabel
+        guard !trimmed.isEmpty || b64 != nil else { return }
+        let fallbackText = mime.hasPrefix("audio") ? "Escucha esta nota de voz y respóndeme con claridad." : (mime == "application/pdf" ? "Analiza este documento PDF: \(lbl)" : "Analiza esta imagen.")
+        let userText = trimmed.isEmpty ? fallbackText : trimmed
+        messages.append(ChatBubbleItem(isUser: true, text: userText, hasImage: b64 != nil))
         inputText = ""
-        attachedImageBase64 = nil
+        attachedBase64 = nil
+        attachedLabel = ""
         selectedPhotoItem = nil
         isSending = true
         Task {
-            let reply = await api.sendChatMessage(userText, isProfessional: isProfessional, imageBase64: img)
+            let reply = await api.sendChatMessage(userText, isProfessional: isProfessional, imageBase64: b64, attachmentMimeType: mime)
             await MainActor.run {
                 messages.append(ChatBubbleItem(isUser: false, text: reply, hasImage: false))
                 isSending = false
@@ -485,6 +542,10 @@ struct NexusSettingsView: View {
     @Binding var showPlansSheet: Bool
 
     @State private var showLegalSheet = false
+    @State private var adminTapCount = 0
+    @State private var showAdminPrompt = false
+    @State private var adminKeyInput = ""
+    @State private var showAdminPanel = false
 
     var body: some View {
         NavigationStack {
@@ -551,11 +612,30 @@ struct NexusSettingsView: View {
                     Text("Nexus iOS · Versión 3.2.0 (11)")
                         .font(.caption)
                         .foregroundColor(.gray)
+                        .onTapGesture {
+                            adminTapCount += 1
+                            if adminTapCount >= 5 {
+                                adminTapCount = 0
+                                showAdminPrompt = true
+                            }
+                        }
                 }
             }
             .scrollContentBackground(.hidden)
             .background(Color.black)
             .navigationTitle(tr(api.appLanguage, "Ajustes", "Settings"))
+            .alert("Acceso Administrador", isPresented: $showAdminPrompt) {
+                SecureField("Clave de administrador", text: $adminKeyInput)
+                Button("Entrar") {
+                    if !adminKeyInput.trimmingCharacters(in: .whitespaces).isEmpty {
+                        showAdminPanel = true
+                    }
+                }
+                Button("Cancelar", role: .cancel) {}
+            }
+            .sheet(isPresented: $showAdminPanel) {
+                NexusAdminPaymentsView(adminKey: adminKeyInput.trimmingCharacters(in: .whitespaces))
+            }
             .sheet(isPresented: $showLegalSheet) {
                 NavigationStack {
                     ScrollView {

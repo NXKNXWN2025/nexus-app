@@ -26,6 +26,8 @@
     <string>Nexus utiliza Face ID para proteger tu privacidad y desbloquear tu espacio personal y clínico de forma segura.</string>
     <key>NSPhotoLibraryUsageDescription</key>
     <string>Nexus accede a tus fotos solo cuando adjuntas una imagen en el chat.</string>
+    <key>NSMicrophoneUsageDescription</key>
+    <string>Nexus utiliza el micrófono solo cuando grabas una nota de voz en el chat.</string>
     <key>NSAppTransportSecurity</key>
     <dict>
         <key>NSAllowsArbitraryLoads</key>
