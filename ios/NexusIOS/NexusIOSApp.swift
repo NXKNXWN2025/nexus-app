@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 @main
 struct NexusIOSApp: App {
@@ -12,5 +13,17 @@ struct NexusIOSApp: App {
                 .environmentObject(api)
                 .preferredColorScheme(.dark)
         }
+    }
+}
+
+/// Habilita el gesto nativo de iPhone para retroceder deslizando dentro de cualquier pantalla.
+extension UINavigationController: UIGestureRecognizerDelegate {
+    override open func viewDidLoad() {
+        super.viewDidLoad()
+        interactivePopGestureRecognizer?.delegate = self
+    }
+
+    public func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+        return viewControllers.count > 1
     }
 }

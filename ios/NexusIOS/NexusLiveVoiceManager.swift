@@ -67,33 +67,33 @@ final class NexusLiveVoiceManager: NSObject, ObservableObject {
     private var pcmPlaybackFormat: AVAudioFormat?
     private var pendingMicPCM = Data()
 
-    private var _isStopped = true
-    private var _isMuted = false
-    private var _isSetupComplete = false
-    private var _isAiSpeaking = false
+    private var _stoppedState = true
+    private var _mutedState = false
+    private var _setupCompleteState = false
+    private var _aiSpeakingState = false
     private var _shouldResetAiTranscript = false
 
     private var aiSpeakingResetWorkItem: DispatchWorkItem?
     private let pcmSendChunkBytes = 3200 // 100 ms de PCM 16 kHz, 16-bit LE, mono
 
     private var isStopped: Bool {
-        get { stateLock.lock(); defer { stateLock.unlock() }; return _isStopped }
-        set { stateLock.lock(); _isStopped = newValue; stateLock.unlock() }
+        get { stateLock.lock(); defer { stateLock.unlock() }; return _stoppedState }
+        set { stateLock.lock(); _stoppedState = newValue; stateLock.unlock() }
     }
 
     private var mutedFlag: Bool {
-        get { stateLock.lock(); defer { stateLock.unlock() }; return _isMuted }
-        set { stateLock.lock(); _isMuted = newValue; stateLock.unlock() }
+        get { stateLock.lock(); defer { stateLock.unlock() }; return _mutedState }
+        set { stateLock.lock(); _mutedState = newValue; stateLock.unlock() }
     }
 
     private var setupCompleteFlag: Bool {
-        get { stateLock.lock(); defer { stateLock.unlock() }; return _isSetupComplete }
-        set { stateLock.lock(); _isSetupComplete = newValue; stateLock.unlock() }
+        get { stateLock.lock(); defer { stateLock.unlock() }; return _setupCompleteState }
+        set { stateLock.lock(); _setupCompleteState = newValue; stateLock.unlock() }
     }
 
     private var aiSpeakingFlag: Bool {
-        get { stateLock.lock(); defer { stateLock.unlock() }; return _isAiSpeaking }
-        set { stateLock.lock(); _isAiSpeaking = newValue; stateLock.unlock() }
+        get { stateLock.lock(); defer { stateLock.unlock() }; return _aiSpeakingState }
+        set { stateLock.lock(); _aiSpeakingState = newValue; stateLock.unlock() }
     }
 
     deinit {
@@ -739,6 +739,7 @@ struct AureaLiveVoiceView: View {
     @EnvironmentObject var api: NexusAPIClient
     @Environment(\.dismiss) private var dismiss
     @StateObject private var manager = NexusLiveVoiceManager()
+    @State private var dragOffset: CGSize = .zero
 
     var body: some View {
         ZStack {
@@ -885,7 +886,28 @@ struct AureaLiveVoiceView: View {
                 }
                 .padding(.bottom, 42)
             }
+            .offset(x: dragOffset.width * 0.65, y: max(0, dragOffset.height * 0.65))
+            .opacity(Double(max(0.45, 1.0 - max(abs(dragOffset.width), max(0, dragOffset.height)) / 420.0)))
         }
+        .gesture(
+            DragGesture(minimumDistance: 24)
+                .onChanged { value in
+                    dragOffset = value.translation
+                }
+                .onEnded { value in
+                    let dx = value.translation.width
+                    let dy = value.translation.height
+                    if abs(dx) > 85 || dy > 95 {
+                        NexusHaptics.light()
+                        manager.stopSession()
+                        dismiss()
+                    } else {
+                        withAnimation(.spring(response: 0.28, dampingFraction: 0.85)) {
+                            dragOffset = .zero
+                        }
+                    }
+                }
+        )
         .onAppear {
             manager.startSession(api: api)
         }

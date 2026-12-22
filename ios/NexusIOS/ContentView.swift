@@ -191,15 +191,28 @@ struct ContentView: View {
                 }
                 .tint(.white)
                 .simultaneousGesture(
-                    DragGesture(minimumDistance: 24, coordinateSpace: .local)
+                    DragGesture(minimumDistance: 28, coordinateSpace: .local)
                         .onEnded { value in
-                            if selectedTab > 0 &&
-                                value.startLocation.x < 44 &&
-                                value.translation.width > 70 &&
-                                abs(value.translation.height) < 55 {
-                                NexusHaptics.light()
-                                withAnimation(.interactiveSpring()) {
-                                    selectedTab = 0
+                            let dx = value.translation.width
+                            let dy = value.translation.height
+                            let predX = value.predictedEndTranslation.width
+                            // Solo cambia de pestaña cuando el deslizamiento es claramente horizontal
+                            guard abs(dx) > abs(dy) * 1.65 else { return }
+                            if dx < -65 || predX < -130 {
+                                // Deslizar hacia la izquierda → siguiente apartado (Nexus → Bienestar → Progreso → Ajustes)
+                                if selectedTab < 3 {
+                                    NexusHaptics.light()
+                                    withAnimation(.spring(response: 0.30, dampingFraction: 0.86)) {
+                                        selectedTab += 1
+                                    }
+                                }
+                            } else if dx > 65 || predX > 130 {
+                                // Deslizar hacia la derecha → apartado anterior (Ajustes → Progreso → Bienestar → Nexus)
+                                if selectedTab > 0 {
+                                    NexusHaptics.light()
+                                    withAnimation(.spring(response: 0.30, dampingFraction: 0.86)) {
+                                        selectedTab -= 1
+                                    }
                                 }
                             }
                         }
