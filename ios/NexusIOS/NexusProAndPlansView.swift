@@ -603,7 +603,11 @@ struct NexusProWorkspaceView: View {
                     // Temporizador de Sesión
                     VStack(spacing: 12) {
                         HStack {
-                            Text("Temporizador de Sesión").font(.headline).foregroundColor(.white)
+                            Text("Temporizador de Sesión")
+                                .font(.headline)
+                                .foregroundColor(.white)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.85)
                             Spacer()
                             Picker("", selection: $timerMinutes) {
                                 Text("45m").tag(45)
@@ -637,7 +641,11 @@ struct NexusProWorkspaceView: View {
                     // Escalas Psicométricas Oficiales (PHQ-9 / GAD-7)
                     VStack(alignment: .leading, spacing: 12) {
                         HStack {
-                            Text("Escalas DSM-5-TR / CIE-11").font(.headline).foregroundColor(.white)
+                            Text("Escalas DSM-5-TR / CIE-11")
+                                .font(.headline)
+                                .foregroundColor(.white)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.85)
                             Spacer()
                             Picker("", selection: $activeScale) {
                                 Text("PHQ-9").tag(0)

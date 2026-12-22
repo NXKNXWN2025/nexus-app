@@ -273,8 +273,12 @@ struct FaceIDLockView: View {
 
             Spacer()
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color.black.ignoresSafeArea())
         .onAppear {
-            faceID.authenticate()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                faceID.authenticate()
+            }
         }
     }
 }
@@ -1026,15 +1030,39 @@ struct NexusAuthView: View {
 
     private func authenticateFaceIDForReset() {
         let context = LAContext()
+        context.localizedFallbackTitle = "Usar código"
+        var err: NSError?
+        let reason = "Confirma con Face ID para cambiar tu contraseña de Nexus."
+        if context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: &err) {
+            context.evaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, localizedReason: reason) { success, authError in
+                DispatchQueue.main.async {
+                    if success {
+                        resetVerified = true
+                        resetStatus = ""
+                    } else if let laErr = authError as? LAError,
+                              laErr.code == .userFallback || laErr.code == .biometryLockout {
+                        self.authenticatePasscodeForReset()
+                    } else {
+                        resetStatus = "No se pudo verificar con Face ID. Intenta nuevamente."
+                    }
+                }
+            }
+        } else {
+            authenticatePasscodeForReset()
+        }
+    }
+
+    private func authenticatePasscodeForReset() {
+        let context = LAContext()
         var err: NSError?
         if context.canEvaluatePolicy(.deviceOwnerAuthentication, error: &err) {
-            context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: "Confirma con Face ID o tu código del iPhone para cambiar tu contraseña de Nexus.") { success, _ in
+            context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: "Confirma con tu código del iPhone para cambiar tu contraseña de Nexus.") { success, _ in
                 DispatchQueue.main.async {
                     if success {
                         resetVerified = true
                         resetStatus = ""
                     } else {
-                        resetStatus = "No se pudo verificar con Face ID. Intenta nuevamente."
+                        resetStatus = "No se pudo verificar tu identidad. Intenta nuevamente."
                     }
                 }
             }

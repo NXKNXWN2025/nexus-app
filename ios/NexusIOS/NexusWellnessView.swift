@@ -137,6 +137,8 @@ struct NexusWellnessView: View {
                             Text(tr(api.appLanguage, "Respiración guiada", "Guided breathing", "Geführte Atmung", "Respiration guidée", "Respiração guiada", "Respirazione guidata"))
                                 .font(.headline)
                                 .foregroundColor(.white)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.85)
                             Spacer()
                             Picker("", selection: $selectedPattern) {
                                 Text("4-7-8").tag(0)
@@ -144,7 +146,7 @@ struct NexusWellnessView: View {
                                 Text("5-5").tag(2)
                             }
                             .pickerStyle(.segmented)
-                            .frame(width: 170)
+                            .frame(maxWidth: 165)
                         }
 
                         ZStack {
