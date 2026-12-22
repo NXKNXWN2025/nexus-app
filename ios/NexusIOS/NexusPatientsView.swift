@@ -675,22 +675,22 @@ struct PatientDetailView: View {
             y += 16
             "Paciente: \(patient.fullName) · ID: \(patient.documentId) · Edad: \(patient.age)".draw(at: CGPoint(x: 40, y: y), withAttributes: bodyAttr)
             y += 15
-            "Motivo: \(patient.reason.isEmpty ? "No registrado" : patient.reason)".draw(at: CGPoint(x: 40, y: y), withAttributes: bodyAttr)
-            y += 22
+            "Motivo: \(patient.reason.isEmpty ? "No registrado" : patient.reason)".draw(in: CGRect(x: 40, y: y, width: 515, height: 34), withAttributes: bodyAttr)
+            y += 36
             "II. IMPRESIÓN PROVISIONAL (DSM-5-TR / CIE-11) Y CONTEXTO".draw(at: CGPoint(x: 40, y: y), withAttributes: secAttr)
             y += 16
-            "\(patient.hypothesis.isEmpty ? "En proceso de evaluación clínica." : patient.hypothesis)".draw(at: CGPoint(x: 40, y: y), withAttributes: bodyAttr)
-            y += 16
+            "\(patient.hypothesis.isEmpty ? "En proceso de evaluación clínica." : patient.hypothesis)".draw(in: CGRect(x: 40, y: y, width: 515, height: 34), withAttributes: bodyAttr)
+            y += 36
             if !patient.familyNetwork.isEmpty || !patient.protectiveFactors.isEmpty {
-                "Red de apoyo: \(patient.familyNetwork.isEmpty ? "N/D" : patient.familyNetwork) · Factores protectores: \(patient.protectiveFactors.isEmpty ? "N/D" : patient.protectiveFactors)".draw(at: CGPoint(x: 40, y: y), withAttributes: bodyAttr)
-                y += 16
+                "Red de apoyo: \(patient.familyNetwork.isEmpty ? "N/D" : patient.familyNetwork) · Factores protectores: \(patient.protectiveFactors.isEmpty ? "N/D" : patient.protectiveFactors)".draw(in: CGRect(x: 40, y: y, width: 515, height: 32), withAttributes: bodyAttr)
+                y += 34
             }
-            y += 8
+            y += 6
             "III. NOTAS Y EVALUACIONES (\(patient.notes.count) notas · \(linkedTests.count) escalas)".draw(at: CGPoint(x: 40, y: y), withAttributes: secAttr)
             y += 16
-            for n in patient.notes.prefix(6) {
-                "• [\(n.type)] S: \(n.s.prefix(70)) | A: \(n.a.prefix(70))".draw(at: CGPoint(x: 40, y: y), withAttributes: bodyAttr)
-                y += 15
+            for n in patient.notes.prefix(5) {
+                "• [\(n.type)] S: \(n.s.prefix(70)) | A: \(n.a.prefix(70))".draw(in: CGRect(x: 40, y: y, width: 515, height: 26), withAttributes: bodyAttr)
+                y += 28
             }
             if !aiSynthesis.isEmpty {
                 y += 14

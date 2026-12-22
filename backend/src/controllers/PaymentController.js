@@ -109,8 +109,9 @@ class PaymentController {
             return res.status(200).json({
               success: true,
               status: 'SUCCESS',
+              autoApproved: Boolean(approved.premiumActivated),
               premiumActivated: approved.premiumActivated,
-              message: 'Pago validado automáticamente. Plan Deluxe activado.',
+              message: 'Pago validado automáticamente. Plan Profesional activado.',
               paymentId: payment.id,
             });
           }

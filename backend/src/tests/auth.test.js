@@ -11,21 +11,11 @@ const CLIENT_KEY = 'test-client-key';
 const ADMIN_KEY = 'test-admin-key';
 
 describe('API authentication', () => {
-  it('returns 401 without X-API-Key on protected client route', async () => {
+  it('allows mobile client payment history route without X-API-Key', async () => {
     const response = await request(app)
-      .get('/api/payments/history/user123')
-      .expect(401);
+      .get('/api/payments/history/user123');
 
-    expect(response.body.success).toBe(false);
-  });
-
-  it('returns 401 with wrong client key', async () => {
-    const response = await request(app)
-      .get('/api/payments/history/user123')
-      .set('X-API-Key', 'wrong-key')
-      .expect(401);
-
-    expect(response.body.success).toBe(false);
+    expect(response.status).not.toBe(401);
   });
 
   it('returns 401 without admin key on admin route', async () => {

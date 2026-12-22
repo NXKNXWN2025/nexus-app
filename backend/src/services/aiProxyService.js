@@ -52,9 +52,262 @@ function resetQuotaStore() {
   usageStore.clear();
 }
 
+function buildGeminiContentsAndSystem({ systemPrompt = '', messages = [], attachment = null }) {
+  const systemBlocks = [];
+  if (systemPrompt && String(systemPrompt).trim().length > 0) {
+    systemBlocks.push(String(systemPrompt).trim());
+  }
+
+  const rawTurns = [];
+  const list = Array.isArray(messages) ? messages : [];
+
+  list.forEach((msg) => {
+    if (!msg) return;
+    const text = msg.content ? String(msg.content).trim() : '';
+    if (msg.role === 'system') {
+      if (text) systemBlocks.push(text);
+      return;
+    }
+    const role = msg.role === 'assistant' || msg.role === 'model' ? 'model' : 'user';
+    if (text) {
+      rawTurns.push({ role, parts: [{ text }] });
+    }
+  });
+
+  // Merge consecutive turns of the same role (e.g. multiple user messages in a row)
+  const contents = [];
+  for (const turn of rawTurns) {
+    const prev = contents[contents.length - 1];
+    if (prev && prev.role === turn.role) {
+      prev.parts.push(...turn.parts);
+    } else {
+      contents.push({ role: turn.role, parts: [...turn.parts] });
+    }
+  }
+
+  // Attach multimodal inlineData to the last user turn (or create one if only attachment was sent)
+  if (attachment && attachment.data && attachment.mimeType) {
+    const inlinePart = {
+      inlineData: {
+        mimeType: String(attachment.mimeType),
+        data: String(attachment.data),
+      },
+    };
+    const last = contents[contents.length - 1];
+    if (last && last.role === 'user') {
+      last.parts.push(inlinePart);
+    } else {
+      contents.push({ role: 'user', parts: [inlinePart] });
+    }
+  }
+
+  // Gemini requires the first content turn to be 'user' (e.g. contact therapy opens with assistant greeting)
+  if (contents.length > 0 && contents[0].role === 'model') {
+    contents.unshift({ role: 'user', parts: [{ text: 'Inicio de sesión.' }] });
+  }
+
+  return {
+    contents,
+    mergedSystemPrompt: systemBlocks.join('\n\n'),
+  };
+}
+
+function buildOpenAiCompatibleMessages({ systemPrompt = '', messages = [], attachment = null }) {
+  const out = [];
+  const sysParts = [];
+  if (systemPrompt && String(systemPrompt).trim().length > 0) {
+    sysParts.push(String(systemPrompt).trim());
+  }
+
+  const list = Array.isArray(messages) ? messages : [];
+  for (const msg of list) {
+    if (!msg) continue;
+    const text = msg.content ? String(msg.content).trim() : '';
+    if (msg.role === 'system') {
+      if (text) sysParts.push(text);
+      continue;
+    }
+    if (!text) continue;
+    const role = msg.role === 'assistant' || msg.role === 'model' ? 'assistant' : 'user';
+    out.push({ role, content: text });
+  }
+
+  if (sysParts.length > 0) {
+    out.unshift({ role: 'system', content: sysParts.join('\n\n') });
+  }
+
+  // Attach image as OpenAI vision content array on the last user message if applicable
+  if (attachment && attachment.data && attachment.mimeType && String(attachment.mimeType).startsWith('image/')) {
+    const dataUrl = `data:${attachment.mimeType};base64,${attachment.data}`;
+    const lastUserIdx = [...out].map((m) => m.role).lastIndexOf('user');
+    if (lastUserIdx >= 0) {
+      const prevText = typeof out[lastUserIdx].content === 'string' ? out[lastUserIdx].content : 'Analiza esta imagen.';
+      out[lastUserIdx] = {
+        role: 'user',
+        content: [
+          { type: 'text', text: prevText },
+          { type: 'image_url', image_url: { url: dataUrl } },
+        ],
+      };
+    } else {
+      out.push({
+        role: 'user',
+        content: [
+          { type: 'text', text: 'Analiza esta imagen.' },
+          { type: 'image_url', image_url: { url: dataUrl } },
+        ],
+      });
+    }
+  }
+
+  // Archivos no compatibles con los respaldos (audio, PDF): se informa al modelo para que responda con honestidad
+  if (attachment && attachment.data && attachment.mimeType && !String(attachment.mimeType).startsWith('image/')) {
+    const note = `\n\n[Nota del sistema: el usuario adjuntó un archivo (${attachment.mimeType}) que no puede procesarse en este momento. Indícale con amabilidad que lo vuelva a enviar en unos minutos o que describa su contenido por escrito.]`;
+    const lastUserIdx = [...out].map((m) => m.role).lastIndexOf('user');
+    if (lastUserIdx >= 0 && typeof out[lastUserIdx].content === 'string') {
+      out[lastUserIdx] = { role: 'user', content: out[lastUserIdx].content + note };
+    } else if (lastUserIdx < 0) {
+      out.push({ role: 'user', content: note.trim() });
+    }
+  }
+
+  return out;
+}
+
+async function callOpenAiCompatibleProvider({
+  url,
+  apiKey,
+  models,
+  extraHeaders = {},
+  systemPrompt = '',
+  messages = [],
+  attachment = null,
+  stream = false,
+  onChunk = null,
+}) {
+  const formattedMessages = buildOpenAiCompatibleMessages({ systemPrompt, messages, attachment });
+  if (formattedMessages.length === 0) return null;
+
+  let lastError = null;
+  for (const model of models) {
+    try {
+      const payload = {
+        model,
+        messages: formattedMessages,
+        temperature: 0.7,
+        max_tokens: 2048,
+        stream,
+      };
+      if (url.includes('openrouter.ai')) {
+        payload.reasoning = { effort: 'none' };
+      }
+      const headers = {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${apiKey}`,
+        ...extraHeaders,
+      };
+
+      if (!stream) {
+        const res = await axios.post(url, payload, { headers, timeout: 45000 });
+        const text = res.data?.choices?.[0]?.message?.content;
+        if (typeof text === 'string' && text.trim().length > 0) {
+          return { reply: text.trim(), model };
+        }
+        lastError = new Error(`Respuesta vacía de ${model}`);
+      } else {
+        const res = await axios.post(url, payload, {
+          headers,
+          responseType: 'stream',
+          timeout: 45000,
+        });
+        let fullText = '';
+        let buffer = '';
+        await new Promise((resolve, reject) => {
+          res.data.on('data', (chunk) => {
+            buffer += chunk.toString('utf8');
+            const lines = buffer.split('\n');
+            buffer = lines.pop() || '';
+            for (const rawLine of lines) {
+              const line = rawLine.trim();
+              if (!line.startsWith('data:')) continue;
+              const jsonStr = line.slice(5).trim();
+              if (!jsonStr || jsonStr === '[DONE]') continue;
+              try {
+                const parsed = JSON.parse(jsonStr);
+                const delta = parsed?.choices?.[0]?.delta?.content;
+                if (typeof delta === 'string' && delta.length > 0) {
+                  fullText += delta;
+                  if (typeof onChunk === 'function') onChunk(delta);
+                }
+              } catch (_) {}
+            }
+          });
+          res.data.on('end', resolve);
+          res.data.on('error', reject);
+        });
+        if (fullText.trim().length > 0) {
+          return { reply: fullText.trim(), model };
+        }
+        lastError = new Error(`Stream vacío de ${model}`);
+      }
+    } catch (err) {
+      lastError = err;
+      const status = err.response?.status;
+      if (status === 401 || status === 403) break;
+    }
+  }
+  if (lastError) {
+    console.warn(`[AI Fallback] Provider ${url} failed:`, lastError.response?.data?.error?.message || lastError.message);
+  }
+  return null;
+}
+
+async function tryFallbackProviders({ systemPrompt, messages, attachment, stream = false, onChunk = null }) {
+  // 1. OpenRouter (modelos gratuitos con rotación automática)
+  const orKey = (process.env.OPENROUTER_API_KEY || env.openRouterApiKey || '').trim();
+  if (orKey) {
+    const rawModels = (process.env.OPENROUTER_MODELS || env.openRouterModels || 'openrouter/free').split(',');
+    const orModels = rawModels.map((m) => m.trim()).filter(Boolean);
+    const orResult = await callOpenAiCompatibleProvider({
+      url: 'https://openrouter.ai/api/v1/chat/completions',
+      apiKey: orKey,
+      models: orModels.length > 0 ? orModels : ['openrouter/free'],
+      extraHeaders: {
+        'HTTP-Referer': 'https://nexus-backend-b0vm.onrender.com',
+        'X-Title': 'Nexus',
+      },
+      systemPrompt,
+      messages,
+      attachment,
+      stream,
+      onChunk,
+    });
+    if (orResult) return orResult;
+  }
+
+  // 2. Groq (respaldo gratuito ultrarrápido opcional)
+  const groqKey = (process.env.GROQ_API_KEY || env.groqApiKey || '').trim();
+  if (groqKey) {
+    const groqModel = (process.env.GROQ_MODEL || env.groqModel || 'llama-3.3-70b-versatile').trim();
+    const groqResult = await callOpenAiCompatibleProvider({
+      url: 'https://api.groq.com/openai/v1/chat/completions',
+      apiKey: groqKey,
+      models: [groqModel, 'llama-3.1-8b-instant'],
+      systemPrompt,
+      messages,
+      attachment,
+      stream,
+      onChunk,
+    });
+    if (groqResult) return groqResult;
+  }
+
+  return null;
+}
+
 /**
- * Llama a la API gratuita de Google Gemini (gemini-2.5-flash por defecto)
- * con soporte multimodal nativo: texto, imágenes, PDFs y audio directo sin transcripción.
+ * Llama al proveedor principal con soporte multimodal nativo y failover automático
+ * a OpenRouter (:free) y Groq si el proveedor principal falla o llega a cuota.
  */
 async function generateMultimodalReply({
   systemPrompt = '',
@@ -63,34 +316,21 @@ async function generateMultimodalReply({
   apiKeyOverride = null,
 }) {
   const apiKey = (apiKeyOverride || env.geminiApiKey || '').trim();
-  if (!apiKey) {
+  const hasFallback = Boolean(
+    (process.env.OPENROUTER_API_KEY || env.openRouterApiKey || '').trim() ||
+    (process.env.GROQ_API_KEY || env.groqApiKey || '').trim()
+  );
+  if (!apiKey && !hasFallback) {
     const err = new Error('GEMINI_API_KEY no configurada en el servidor.');
     err.statusCode = 503;
     err.code = 'AI_NOT_CONFIGURED';
     throw err;
   }
 
-  const contents = [];
-  const list = Array.isArray(messages) ? messages : [];
-
-  list.forEach((msg, index) => {
-    const role = msg.role === 'assistant' || msg.role === 'model' ? 'model' : 'user';
-    const parts = [];
-    if (msg.content && String(msg.content).trim().length > 0) {
-      parts.push({ text: String(msg.content) });
-    }
-    const isLast = index === list.length - 1;
-    if (isLast && role === 'user' && attachment && attachment.data && attachment.mimeType) {
-      parts.push({
-        inlineData: {
-          mimeType: String(attachment.mimeType),
-          data: String(attachment.data),
-        },
-      });
-    }
-    if (parts.length > 0) {
-      contents.push({ role, parts });
-    }
+  const { contents, mergedSystemPrompt } = buildGeminiContentsAndSystem({
+    systemPrompt,
+    messages,
+    attachment,
   });
 
   if (contents.length === 0) {
@@ -108,52 +348,65 @@ async function generateMultimodalReply({
   const candidateModels = [...new Set([env.geminiModel || 'gemini-3-flash-preview', 'gemini-3-flash-preview', 'gemini-3.1-flash-lite-preview', 'gemini-flash-latest'])];
   let lastError = null;
 
-  for (const model of candidateModels) {
-    try {
-      const payload = {
-        contents,
-        generationConfig: model.startsWith('gemini-3')
-          ? { ...baseGenerationConfig, thinkingConfig: { thinkingLevel: 'minimal' } }
-          : baseGenerationConfig,
-      };
-      if (systemPrompt && String(systemPrompt).trim().length > 0) {
-        payload.systemInstruction = {
-          parts: [{ text: String(systemPrompt) }],
+  if (apiKey) {
+    for (const model of candidateModels) {
+      try {
+        const payload = {
+          contents,
+          generationConfig: model.startsWith('gemini-3')
+            ? { ...baseGenerationConfig, thinkingConfig: { thinkingLevel: 'minimal' } }
+            : baseGenerationConfig,
         };
-      }
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
-      const response = await axios.post(url, payload, {
-        headers: {
-          'Content-Type': 'application/json',
-          'x-goog-api-key': apiKey,
-        },
-        timeout: 45000,
-      });
+        if (mergedSystemPrompt.length > 0) {
+          payload.systemInstruction = {
+            parts: [{ text: mergedSystemPrompt }],
+          };
+        }
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
+        const response = await axios.post(url, payload, {
+          headers: {
+            'Content-Type': 'application/json',
+            'x-goog-api-key': apiKey,
+          },
+          timeout: 45000,
+        });
 
-      const parts = response.data?.candidates?.[0]?.content?.parts || [];
-      const replyText = parts
-        .map((p) => (typeof p.text === 'string' ? p.text : ''))
-        .join('')
-        .trim();
+        const parts = response.data?.candidates?.[0]?.content?.parts || [];
+        const replyText = parts
+          .map((p) => (typeof p.text === 'string' ? p.text : ''))
+          .join('')
+          .trim();
 
-      if (replyText) {
-        return { reply: replyText, model };
-      }
-      lastError = new Error(`Respuesta vacía del modelo ${model}`);
-    } catch (err) {
-      lastError = err;
-      const status = err.response?.status;
-      // Si es error de cuota o clave inválida de Gemini, no reintentar otros modelos
-      if (status === 401 || status === 403 || status === 429) {
-        break;
+        if (replyText) {
+          return { reply: replyText, model };
+        }
+        lastError = new Error(`Respuesta vacía del modelo ${model}`);
+      } catch (err) {
+        lastError = err;
+        const status = err.response?.status;
+        // Si es error de cuota o clave inválida de Gemini, pasar directo a respaldo
+        if (status === 401 || status === 403 || status === 429) {
+          break;
+        }
       }
     }
+  }
+
+  // Failover automático a OpenRouter (:free) / Groq si el proveedor principal cayó o alcanzó cuota
+  const fallbackReply = await tryFallbackProviders({
+    systemPrompt: mergedSystemPrompt,
+    messages,
+    attachment,
+    stream: false,
+  });
+  if (fallbackReply) {
+    return fallbackReply;
   }
 
   const outErr = new Error(
     lastError?.response?.data?.error?.message ||
       lastError?.message ||
-      'Error al comunicarse con Gemini API.'
+      'Error al comunicarse con el motor de IA.'
   );
   outErr.statusCode = lastError?.response?.status || 502;
   outErr.code = 'AI_UPSTREAM_ERROR';
@@ -161,8 +414,7 @@ async function generateMultimodalReply({
 }
 
 /**
- * Streaming SSE en tiempo real desde Gemini (streamGenerateContent?alt=sse).
- * Invoca onChunk(text) a medida que llegan los tokens.
+ * Streaming SSE en tiempo real con failover automático a OpenRouter (:free) y Groq.
  */
 async function streamMultimodalReply({
   systemPrompt = '',
@@ -172,31 +424,21 @@ async function streamMultimodalReply({
   onChunk,
 }) {
   const apiKey = (apiKeyOverride || env.geminiApiKey || '').trim();
-  if (!apiKey) {
+  const hasFallback = Boolean(
+    (process.env.OPENROUTER_API_KEY || env.openRouterApiKey || '').trim() ||
+    (process.env.GROQ_API_KEY || env.groqApiKey || '').trim()
+  );
+  if (!apiKey && !hasFallback) {
     const err = new Error('GEMINI_API_KEY no configurada en el servidor.');
     err.statusCode = 503;
     err.code = 'AI_NOT_CONFIGURED';
     throw err;
   }
 
-  const contents = [];
-  const list = Array.isArray(messages) ? messages : [];
-  list.forEach((msg, index) => {
-    const role = msg.role === 'assistant' || msg.role === 'model' ? 'model' : 'user';
-    const parts = [];
-    if (msg.content && String(msg.content).trim().length > 0) {
-      parts.push({ text: String(msg.content) });
-    }
-    const isLast = index === list.length - 1;
-    if (isLast && role === 'user' && attachment && attachment.data && attachment.mimeType) {
-      parts.push({
-        inlineData: {
-          mimeType: String(attachment.mimeType),
-          data: String(attachment.data),
-        },
-      });
-    }
-    if (parts.length > 0) contents.push({ role, parts });
+  const { contents, mergedSystemPrompt } = buildGeminiContentsAndSystem({
+    systemPrompt,
+    messages,
+    attachment,
   });
 
   if (contents.length === 0) {
@@ -210,8 +452,16 @@ async function streamMultimodalReply({
 
   const candidateModels = [...new Set([env.geminiModel || 'gemini-3-flash-preview', 'gemini-3-flash-preview', 'gemini-3.1-flash-lite-preview'])];
   let lastError = null;
+  // Evita respuestas duplicadas: si ya se enviaron fragmentos al cliente, no se reintenta con otro proveedor
+  let streamedSoFar = '';
+  const trackedOnChunk = (text) => {
+    streamedSoFar += text;
+    if (typeof onChunk === 'function') onChunk(text);
+  };
 
-  for (const model of candidateModels) {
+  if (apiKey) {
+    for (const model of candidateModels) {
+    if (streamedSoFar.length > 0) break;
     try {
       const payload = {
         contents,
@@ -219,8 +469,8 @@ async function streamMultimodalReply({
           ? { ...baseGenerationConfig, thinkingConfig: { thinkingLevel: 'minimal' } }
           : baseGenerationConfig,
       };
-      if (systemPrompt && String(systemPrompt).trim().length > 0) {
-        payload.systemInstruction = { parts: [{ text: String(systemPrompt) }] };
+      if (mergedSystemPrompt.length > 0) {
+        payload.systemInstruction = { parts: [{ text: mergedSystemPrompt }] };
       }
       const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:streamGenerateContent?alt=sse`;
       const response = await axios.post(url, payload, {
@@ -251,7 +501,7 @@ async function streamMultimodalReply({
               for (const p of parts) {
                 if (typeof p.text === 'string' && p.text.length > 0) {
                   fullText += p.text;
-                  if (typeof onChunk === 'function') onChunk(p.text);
+                  trackedOnChunk(p.text);
                 }
               }
             } catch (_) {}
@@ -270,9 +520,27 @@ async function streamMultimodalReply({
       const status = err.response?.status;
       if (status === 401 || status === 403 || status === 429) break;
     }
+    }
   }
 
-  const outErr = new Error(lastError?.message || 'Error en streaming con Gemini API.');
+  // Si el proveedor principal ya envió parte de la respuesta y luego se cortó, se entrega lo recibido sin duplicar
+  if (streamedSoFar.trim().length > 0) {
+    return { reply: streamedSoFar, model: 'partial' };
+  }
+
+  // Failover automático en streaming a OpenRouter (:free) / Groq
+  const fallbackStream = await tryFallbackProviders({
+    systemPrompt: mergedSystemPrompt,
+    messages,
+    attachment,
+    stream: true,
+    onChunk,
+  });
+  if (fallbackStream) {
+    return fallbackStream;
+  }
+
+  const outErr = new Error(lastError?.message || 'Error en streaming con el motor de IA.');
   outErr.statusCode = lastError?.response?.status || 502;
   outErr.code = 'AI_UPSTREAM_ERROR';
   throw outErr;

@@ -19,7 +19,7 @@ function sanitizeUserId(userId) {
 function sanitizeReference(reference) {
   if (!isNonEmptyString(reference, 64)) return null;
   const cleaned = reference.trim().replace(/\s+/g, '');
-  if (!/^\d{4,12}$/.test(cleaned)) return null;
+  if (!/^[A-Za-z0-9\-_]{4,64}$/.test(cleaned)) return null;
   return cleaned;
 }
 
@@ -36,7 +36,7 @@ function validateManualPaymentReport(body) {
   if (!isPositiveNumber(body.amount)) return { ok: false, error: 'amount inválido' };
 
   const reference = sanitizeReference(body.reference);
-  if (!reference) return { ok: false, error: 'reference inválida (4-12 dígitos)' };
+  if (!reference) return { ok: false, error: 'reference inválida (4-64 caracteres alfanuméricos)' };
 
   const payment_method = typeof body.payment_method === 'string'
     ? body.payment_method.trim().slice(0, 32)

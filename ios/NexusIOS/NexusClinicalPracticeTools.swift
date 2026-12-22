@@ -109,8 +109,9 @@ struct InformedConsentPDFView: View {
             "_____________________________\nFirma del Profesional\n\(proName) · ID: \(proLic)".draw(at: CGPoint(x: 315, y: y), withAttributes: secAttr)
         }
 
-        let safe = patientName.replacingOccurrences(of: " ", with: "_").prefix(20)
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("Consentimiento_\(safe).pdf")
+        let cleaned = patientName.unicodeScalars.map { CharacterSet.alphanumerics.contains($0) ? Character($0) : "_" }
+        let safe = String(cleaned).prefix(20)
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("Consentimiento_\(safe.isEmpty ? "Paciente" : String(safe)).pdf")
         try? data.write(to: url)
         pdfURL = url
         NexusHaptics.success()

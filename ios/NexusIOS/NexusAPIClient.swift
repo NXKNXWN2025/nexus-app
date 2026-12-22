@@ -35,7 +35,9 @@ struct ChatResponse: Codable {
 
 struct PaymentReportResponse: Codable {
     let success: Bool?
+    let status: String?
     let autoApproved: Bool?
+    let premiumActivated: Bool?
     let message: String?
     let error: String?
 }
@@ -55,6 +57,40 @@ struct PaymentHistoryItem: Identifiable, Codable {
     let status: String?
     let reference_id: String?
     let created_at: String?
+
+    enum CodingKeys: String, CodingKey {
+        case id, amount, currency, payment_method, method, status, reference_id, reference, created_at, createdAt
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = (try? c.decode(String.self, forKey: .id)) ?? UUID().uuidString
+        if let s = try? c.decode(String.self, forKey: .amount) {
+            amount = s
+        } else if let d = try? c.decode(Double.self, forKey: .amount) {
+            amount = String(format: "%.2f", d)
+        } else if let i = try? c.decode(Int.self, forKey: .amount) {
+            amount = String(i)
+        } else {
+            amount = nil
+        }
+        currency = try? c.decode(String.self, forKey: .currency)
+        payment_method = (try? c.decode(String.self, forKey: .payment_method)) ?? (try? c.decode(String.self, forKey: .method))
+        status = try? c.decode(String.self, forKey: .status)
+        reference_id = (try? c.decode(String.self, forKey: .reference_id)) ?? (try? c.decode(String.self, forKey: .reference))
+        created_at = (try? c.decode(String.self, forKey: .created_at)) ?? (try? c.decode(String.self, forKey: .createdAt))
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(id, forKey: .id)
+        try c.encodeIfPresent(amount, forKey: .amount)
+        try c.encodeIfPresent(currency, forKey: .currency)
+        try c.encodeIfPresent(payment_method, forKey: .payment_method)
+        try c.encodeIfPresent(status, forKey: .status)
+        try c.encodeIfPresent(reference_id, forKey: .reference_id)
+        try c.encodeIfPresent(created_at, forKey: .created_at)
+    }
 }
 
 struct PaymentHistoryResponse: Codable {
@@ -80,8 +116,8 @@ func tr(_ lang: String, _ es: String, _ en: String, _ de: String? = nil, _ fr: S
 final class NexusAPIClient: ObservableObject {
     private let session: URLSession = {
         let cfg = URLSessionConfiguration.default
-        cfg.timeoutIntervalForRequest = 25
-        cfg.timeoutIntervalForResource = 60
+        cfg.timeoutIntervalForRequest = 60
+        cfg.timeoutIntervalForResource = 90
         cfg.waitsForConnectivity = true
         return URLSession(configuration: cfg)
     }()
@@ -205,7 +241,7 @@ final class NexusAPIClient: ObservableObject {
         request.httpBody = try? JSONSerialization.data(withJSONObject: body)
 
         do {
-            let (data, _) = try await URLSession.shared.data(for: request)
+            let (data, _) = try await session.data(for: request)
             let decoded = try JSONDecoder().decode(AuthResponse.self, from: data)
             if decoded.success, let user = decoded.user {
                 await MainActor.run {
@@ -230,7 +266,7 @@ final class NexusAPIClient: ObservableObject {
             return (false, "URL inválida")
         }
         do {
-            let (data, _) = try await URLSession.shared.data(from: url)
+            let (data, _) = try await session.data(from: url)
             let decoded = try JSONDecoder().decode(SubscriptionInfo.self, from: data)
             await MainActor.run {
                 self.isPremium = decoded.isPremium
@@ -238,7 +274,7 @@ final class NexusAPIClient: ObservableObject {
                 self.dailyLimit = decoded.isPremium ? 100 : 30
             }
             if decoded.isPremium {
-                return (true, "Plan Nexus Deluxe activo (\(decoded.remainingDays) días restantes).")
+                return (true, "Plan Profesional activo (\(decoded.remainingDays) días restantes).")
             }
             return (false, "Cuenta en Plan Gratuito (Espacio Personal).")
         } catch {
@@ -263,16 +299,16 @@ final class NexusAPIClient: ObservableObject {
         request.httpBody = try? JSONSerialization.data(withJSONObject: body)
 
         do {
-            let (data, _) = try await URLSession.shared.data(for: request)
+            let (data, _) = try await session.data(for: request)
             let decoded = try JSONDecoder().decode(PaymentReportResponse.self, from: data)
             if decoded.success == true {
-                if decoded.autoApproved == true {
+                if decoded.autoApproved == true || decoded.premiumActivated == true || decoded.status == "SUCCESS" {
                     await MainActor.run {
                         self.isPremium = true
                         self.remainingDays = 30
                         self.dailyLimit = 100
                     }
-                    return (true, "¡Pago verificado automáticamente! Tu Plan Nexus Deluxe está activo.")
+                    return (true, "¡Pago verificado automáticamente! Tu Plan Profesional está activo.")
                 }
                 return (true, decoded.message ?? "Pago reportado. Verificando automáticamente...")
             }
@@ -305,7 +341,7 @@ final class NexusAPIClient: ObservableObject {
                     self.remainingDays = days
                     self.dailyLimit = 100
                 }
-                return (true, decoded.message ?? "¡Cupón activado! Tienes \(days) días de Nexus Deluxe.")
+                return (true, decoded.message ?? "¡Cupón activado! Tienes \(days) días de Plan Profesional.")
             }
             return (false, decoded.error ?? "Código inválido o ya utilizado.")
         } catch {
@@ -328,20 +364,20 @@ final class NexusAPIClient: ObservableObject {
     }
 
     func fetchEuroRate() async -> Double? {
-        guard let url = URL(string: "https://ve.dolarapi.com/v1/dolares") else { return nil }
+        guard let url = URL(string: "https://ve.dolarapi.com/v1/cotizaciones") else { return nil }
         do {
-            let (data, _) = try await URLSession.shared.data(from: url)
+            let (data, _) = try await session.data(from: url)
             let list = try JSONDecoder().decode([DolarApiItem].self, from: data)
             if let eur = list.first(where: { ($0.moneda ?? "").uppercased() == "EUR" })?.promedio, eur > 0 {
                 return eur
             }
-            return list.first?.promedio
+            return list.first(where: { ($0.promedio ?? 0) > 0 })?.promedio
         } catch {
             return nil
         }
     }
 
-    func sendChatMessage(_ text: String, isProfessional: Bool, imageBase64: String? = nil, attachmentMimeType: String = "image/jpeg") async -> String {
+    func sendChatMessage(_ text: String, history: [[String: String]] = [], isProfessional: Bool, imageBase64: String? = nil, attachmentMimeType: String = "image/jpeg") async -> String {
         guard let url = URL(string: backendURL.trimmingCharacters(in: CharacterSet(charactersIn: "/")) + "/api/ai/chat") else {
             return "Configura la URL del servidor en Ajustes."
         }
@@ -358,11 +394,14 @@ final class NexusAPIClient: ObservableObject {
             ? "Eres Nexus Profesional, psicólogo clínico senior y copiloto basado en DSM-5-TR y CIE-11. Fecha y hora local actual del usuario: \(currentDateTimeStr). Responde con rigor clínico, estructura clara y trato humano maduro (nada infantil, cero juicios). Analiza el contexto a fondo y mantén seguimiento continuo."
             : "Eres Nexus, un psicólogo clínico senior y acompañante emocional maduro. Fecha y hora local actual del usuario: \(currentDateTimeStr). Combina estructura clara con calidez humana real: nada infantil, sin clichés, sin juicios, sin emojis. Analiza muy bien el contexto de lo que la persona comparte, ten en cuenta la hora actual y haz seguimiento continuo."
 
+        var apiMessages = Array(history.suffix(12))
+        apiMessages.append(["role": "user", "content": text])
+
         var payload: [String: Any] = [
             "userId": effectiveUserId,
             "isPremium": isPremium,
             "systemPrompt": systemPrompt,
-            "messages": [["role": "user", "content": text]]
+            "messages": apiMessages
         ]
         if let b64 = imageBase64, !b64.isEmpty {
             payload["attachment"] = [
@@ -373,7 +412,7 @@ final class NexusAPIClient: ObservableObject {
         request.httpBody = try? JSONSerialization.data(withJSONObject: payload)
 
         do {
-            let (data, _) = try await URLSession.shared.data(for: request)
+            let (data, _) = try await session.data(for: request)
             let decoded = try JSONDecoder().decode(ChatResponse.self, from: data)
             if let q = decoded.quota {
                 await MainActor.run {

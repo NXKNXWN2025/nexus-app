@@ -1,5 +1,6 @@
 import SwiftUI
 import ContactsUI
+import PhotosUI
 
 struct IOSContactPickerSheet: UIViewControllerRepresentable {
     var onSelect: (String, String, String?) -> Void
@@ -12,6 +13,7 @@ struct IOSContactPickerSheet: UIViewControllerRepresentable {
             CNContactPhoneNumbersKey,
             CNContactGivenNameKey,
             CNContactFamilyNameKey,
+            CNContactImageDataKey,
             CNContactThumbnailImageDataKey
         ]
         picker.delegate = context.coordinator
@@ -29,8 +31,17 @@ struct IOSContactPickerSheet: UIViewControllerRepresentable {
                 .map { $0.trimmingCharacters(in: .whitespaces) }
                 .filter { !$0.isEmpty }
                 .joined(separator: " ")
-            let phone = contact.phoneNumbers.first?.value.stringValue.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            let photoB64 = contact.thumbnailImageData?.base64EncodedString()
+            let phone = contact.isKeyAvailable(CNContactPhoneNumbersKey)
+                ? (contact.phoneNumbers.first?.value.stringValue.trimmingCharacters(in: .whitespacesAndNewlines) ?? "")
+                : ""
+            // Verifica que la propiedad venga cargada antes de leerla (evita cierre inesperado por CNPropertyNotFetchedException)
+            var rawPhotoData: Data? = nil
+            if contact.isKeyAvailable(CNContactImageDataKey), let full = contact.imageData {
+                rawPhotoData = full
+            } else if contact.isKeyAvailable(CNContactThumbnailImageDataKey), let thumb = contact.thumbnailImageData {
+                rawPhotoData = thumb
+            }
+            let photoB64 = rawPhotoData.map { nexusCompressImageToBase64($0, maxDimension: 256, quality: 0.8) }
             if !phone.isEmpty {
                 onSelect(fullName.isEmpty ? phone : fullName, phone, photoB64)
             }
@@ -101,6 +112,9 @@ struct NexusWellnessView: View {
     @State private var showAddContact = false
     @State private var selectedTherapyContactId: UUID? = nil
     @State private var newIssueText = ""
+    @State private var photoTargetContactId: UUID? = nil
+    @State private var showContactPhotoPicker = false
+    @State private var selectedContactPhotoItem: PhotosPickerItem? = nil
     @State private var newName = ""
     @State private var newRelation = "Psicólogo/a"
     @State private var newPhone = ""
@@ -284,22 +298,28 @@ struct NexusWellnessView: View {
                             VStack(spacing: 0) {
                                 ForEach(Array(contacts.enumerated()), id: \.element.id) { idx, c in
                                     HStack(spacing: 12) {
-                                        // Avatar circular exacto estilo WhatsApp (46x46)
-                                        if let b64 = c.photoBase64, let data = Data(base64Encoded: b64), let uiImg = UIImage(data: data) {
-                                            Image(uiImage: uiImg)
-                                                .resizable()
-                                                .scaledToFill()
-                                                .frame(width: 46, height: 46)
-                                                .clipShape(Circle())
-                                        } else {
-                                            let initials = c.name.split(separator: " ").prefix(2).compactMap { $0.first.map(String.init) }.joined().uppercased()
-                                            Text(initials.isEmpty ? "C" : initials)
-                                                .font(.subheadline.bold())
-                                                .frame(width: 46, height: 46)
-                                                .background(Color(white: 0.18))
-                                                .foregroundColor(.white)
-                                                .clipShape(Circle())
+                                        // Avatar circular exacto estilo WhatsApp (46x46) — tocar para elegir foto
+                                        Button(action: {
+                                            photoTargetContactId = c.id
+                                            showContactPhotoPicker = true
+                                        }) {
+                                            if let b64 = c.photoBase64, let data = Data(base64Encoded: b64), let uiImg = UIImage(data: data) {
+                                                Image(uiImage: uiImg)
+                                                    .resizable()
+                                                    .scaledToFill()
+                                                    .frame(width: 46, height: 46)
+                                                    .clipShape(Circle())
+                                            } else {
+                                                let initials = c.name.split(separator: " ").prefix(2).compactMap { $0.first.map(String.init) }.joined().uppercased()
+                                                Text(initials.isEmpty ? "C" : initials)
+                                                    .font(.subheadline.bold())
+                                                    .frame(width: 46, height: 46)
+                                                    .background(Color(white: 0.18))
+                                                    .foregroundColor(.white)
+                                                    .clipShape(Circle())
+                                            }
                                         }
+                                        .buttonStyle(.plain)
 
                                         VStack(alignment: .leading, spacing: 2) {
                                             Text(c.name)
@@ -387,6 +407,24 @@ struct NexusWellnessView: View {
                     contacts.append(SupportContactItem(name: pickedName, relation: "Cercano", phone: pickedPhone, photoBase64: photoB64))
                     saveContacts()
                     NexusHaptics.success()
+                }
+            }
+            .photosPicker(isPresented: $showContactPhotoPicker, selection: $selectedContactPhotoItem, matching: .images)
+            .onChange(of: selectedContactPhotoItem) { newItem in
+                guard let cid = photoTargetContactId, let item = newItem else { return }
+                Task {
+                    if let raw = try? await item.loadTransferable(type: Data.self) {
+                        let compressed = nexusCompressImageToBase64(raw, maxDimension: 256, quality: 0.75)
+                        await MainActor.run {
+                            if let pos = contacts.firstIndex(where: { $0.id == cid }) {
+                                contacts[pos].photoBase64 = compressed
+                                saveContacts()
+                                NexusHaptics.success()
+                            }
+                            selectedContactPhotoItem = nil
+                            photoTargetContactId = nil
+                        }
+                    }
                 }
             }
             .sheet(isPresented: Binding(

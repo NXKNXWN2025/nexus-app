@@ -61,7 +61,9 @@ struct NexusProExtraModulesView: View {
                     TextField("Media poblacional (M)", text: $meanScore).keyboardType(.decimalPad).padding(12).background(Color(white: 0.12)).cornerRadius(10).foregroundColor(.white)
                     TextField("Desviación estándar (DE)", text: $sdScore).keyboardType(.decimalPad).padding(12).background(Color(white: 0.12)).cornerRadius(10).foregroundColor(.white)
 
-                    if let x = Double(rawScore), let m = Double(meanScore), let sd = Double(sdScore), sd > 0 {
+                    if let x = Double(rawScore.replacingOccurrences(of: ",", with: ".")),
+                       let m = Double(meanScore.replacingOccurrences(of: ",", with: ".")),
+                       let sd = Double(sdScore.replacingOccurrences(of: ",", with: ".")), sd > 0 {
                         let z = (x - m) / sd
                         let t = 50.0 + 10.0 * z
                         let pct = Int((0.5 * (1.0 + erf(z / sqrt(2.0)))) * 100.0)
@@ -169,5 +171,13 @@ struct NexusProExtraModulesView: View {
             .padding()
         }
         .background(Color.black)
+        .onAppear {
+            if moduleId == "SAFETY", let saved = UserDefaults.standard.stringArray(forKey: "nexus_ios_safety_plan"), saved.count >= 4 {
+                sb1 = saved[0]
+                sb2 = saved[1]
+                sb3 = saved[2]
+                sb4 = saved[3]
+            }
+        }
     }
 }

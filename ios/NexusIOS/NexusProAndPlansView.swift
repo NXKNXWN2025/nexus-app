@@ -215,6 +215,13 @@ struct NexusSubscriptionView: View {
                                 .cornerRadius(12)
                         }
                         .disabled(isRedeeming || promoInput.trimmingCharacters(in: .whitespaces).isEmpty)
+                        if !syncStatus.isEmpty {
+                            Text(syncStatus)
+                                .font(.caption)
+                                .foregroundColor(.gray)
+                                .multilineTextAlignment(.center)
+                                .frame(maxWidth: .infinity)
+                        }
                         Spacer()
                     }
                     .padding()
@@ -413,9 +420,14 @@ struct IOSPaymentCheckoutSheet: View {
     }
 
     private func submitPayment() {
+        if method == 1 && bsAmount <= 0 {
+            statusMsg = "Obteniendo tasa Euro BCV en vivo... intenta de nuevo en unos segundos."
+            Task { euroRate = await api.fetchEuroRate() }
+            return
+        }
         isSubmitting = true
-        let payMethod = method == 0 ? "BINANCE_PAY" : "PAGO_MOVIL"
-        let amount = method == 0 ? 20.0 : max(1.0, bsAmount)
+        let payMethod = method == 0 ? "BINANCE_PAY" : "PAGOMOVIL_MANUAL"
+        let amount = method == 0 ? 20.0 : bsAmount
         let currency = method == 0 ? "USDT" : "VES"
         Task {
             let res = await api.reportManualPayment(method: payMethod, reference: reference, amount: amount, currency: currency)

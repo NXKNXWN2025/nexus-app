@@ -21,6 +21,10 @@ struct ChatBubbleItem: Identifiable, Codable {
     }
 }
 
+extension Notification.Name {
+    static let nexusClearChatHistory = Notification.Name("nexus_clear_chat_history")
+}
+
 enum ChatHistoryStore {
     static let key = "nexus_ios_chat_history_v1"
 
@@ -297,8 +301,16 @@ struct NexusChatView: View {
 
     private var quickPrompts: [String] {
         isProfessional
-            ? ["Estructura una nota SOAP", "Diagnóstico diferencial DSM-5-TR", "Plan cognitivo-conductual"]
-            : ["Me siento con ansiedad hoy", "Quiero desahogarme un momento", "Ayúdame a ordenar mis ideas"]
+            ? [
+                tr(api.appLanguage, "Estructura una nota SOAP", "Structure a SOAP note", "SOAP-Notiz strukturieren", "Structurer une note SOAP", "Estruturar uma nota SOAP", "Struttura una nota SOAP"),
+                tr(api.appLanguage, "Diagnóstico diferencial DSM-5-TR", "DSM-5-TR differential diagnosis", "DSM-5-TR Differenzialdiagnose", "Diagnostic différentiel DSM-5-TR", "Diagnóstico diferencial DSM-5-TR", "Diagnosi differenziale DSM-5-TR"),
+                tr(api.appLanguage, "Plan cognitivo-conductual", "CBT treatment plan", "KVT-Behandlungsplan", "Plan cognitivo-comportemental", "Plano cognitivo-comportamental", "Piano cognitivo-comportamentale")
+            ]
+            : [
+                tr(api.appLanguage, "Me siento con ansiedad hoy", "I feel anxious today", "Ich fühle mich heute ängstlich", "Je ressens de l'anxiété aujourd'hui", "Estou me sentindo ansioso hoje", "Mi sento ansioso oggi"),
+                tr(api.appLanguage, "Quiero desahogarme un momento", "I need to vent for a moment", "Ich möchte mich kurz aussprechen", "J'ai besoin de me confier", "Quero desabafar um momento", "Vorrei sfogarmi un momento"),
+                tr(api.appLanguage, "Ayúdame a ordenar mis ideas", "Help me organize my thoughts", "Hilf mir, meine Gedanken zu ordnen", "Aide-moi à clarifier mes idées", "Ajude-me a organizar minhas ideias", "Aiutami a riordinare le idee")
+            ]
     }
 
     var body: some View {
@@ -353,8 +365,9 @@ struct NexusChatView: View {
 
                 Divider().background(Color(white: 0.16))
 
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 12) {
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        LazyVStack(alignment: .leading, spacing: 12) {
                         if messages.isEmpty {
                             VStack(spacing: 14) {
                                 Text(isProfessional ? "Copiloto Clínico" : tr(api.appLanguage, "¿Cómo te puedo ayudar hoy?", "How can I help you today?"))
@@ -455,8 +468,20 @@ struct NexusChatView: View {
                             }
                             .padding(.top, 4)
                         }
+
+                        Color.clear
+                            .frame(height: 1)
+                            .id("chat_bottom")
                     }
                     .padding()
+                }
+                .onChange(of: messages.count) { _ in
+                    if messages.last?.isUser == true {
+                        withAnimation(.easeOut(duration: 0.2)) {
+                            proxy.scrollTo("chat_bottom", anchor: .bottom)
+                        }
+                    }
+                }
                 }
 
                 if attachedBase64 != nil {
@@ -610,6 +635,10 @@ struct NexusChatView: View {
                     messages = ChatHistoryStore.load()
                 }
             }
+            .onReceive(NotificationCenter.default.publisher(for: .nexusClearChatHistory)) { _ in
+                messages.removeAll()
+                streamingMessageId = nil
+            }
             .onChange(of: pendingPrompt) { prompt in
                 if let p = prompt, !p.isEmpty {
                     pendingPrompt = nil
@@ -641,6 +670,11 @@ struct NexusChatView: View {
         }
         let fallbackText = mime.hasPrefix("audio") ? "Escucha esta nota de voz y respóndeme con claridad." : (mime == "application/pdf" ? "Analiza este documento PDF: \(lbl)" : "Analiza esta imagen.")
         let userText = trimmed.isEmpty ? fallbackText : trimmed
+        let priorHistory: [[String: String]] = messages
+            .filter { !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+            .suffix(12)
+            .map { ["role": $0.isUser ? "user" : "assistant", "content": $0.text] }
+
         messages.append(ChatBubbleItem(isUser: true, text: userText, hasImage: b64 != nil, attachmentTag: lbl.isEmpty ? nil : lbl))
         ChatHistoryStore.save(messages)
         inputText = ""
@@ -649,7 +683,7 @@ struct NexusChatView: View {
         selectedPhotoItem = nil
         isSending = true
         Task {
-            let reply = await api.sendChatMessage(userText, isProfessional: isProfessional, imageBase64: b64, attachmentMimeType: mime)
+            let reply = await api.sendChatMessage(userText, history: priorHistory, isProfessional: isProfessional, imageBase64: b64, attachmentMimeType: mime)
             let newItem = ChatBubbleItem(isUser: false, text: "", hasImage: false)
             await MainActor.run {
                 isSending = false
@@ -919,6 +953,7 @@ struct NexusSettingsView: View {
             .alert(tr(api.appLanguage, "¿Borrar historial de chats?", "Clear chat history?", "Chatverlauf löschen?", "Effacer l'historique ?", "Limpar histórico?", "Cancellare la cronologia?"), isPresented: $showClearAllChatsAlert) {
                 Button(tr(api.appLanguage, "Borrar", "Delete", "Löschen", "Supprimer", "Excluir", "Elimina"), role: .destructive) {
                     ChatHistoryStore.clear()
+                    NotificationCenter.default.post(name: .nexusClearChatHistory, object: nil)
                 }
                 Button(tr(api.appLanguage, "Cancelar", "Cancel", "Abbrechen", "Annuler", "Cancelar", "Annulla"), role: .cancel) {}
             }

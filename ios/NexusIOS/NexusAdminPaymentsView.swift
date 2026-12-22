@@ -8,6 +8,40 @@ struct AdminPendingPayment: Identifiable, Codable {
     let payment_method: String?
     let reference_id: String?
     let status: String?
+
+    enum CodingKeys: String, CodingKey {
+        case id, user_id, amount, currency, payment_method, method, reference_id, reference, status
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = (try? c.decode(String.self, forKey: .id)) ?? UUID().uuidString
+        user_id = try? c.decode(String.self, forKey: .user_id)
+        if let s = try? c.decode(String.self, forKey: .amount) {
+            amount = s
+        } else if let d = try? c.decode(Double.self, forKey: .amount) {
+            amount = String(format: "%.2f", d)
+        } else if let i = try? c.decode(Int.self, forKey: .amount) {
+            amount = String(i)
+        } else {
+            amount = nil
+        }
+        currency = try? c.decode(String.self, forKey: .currency)
+        payment_method = (try? c.decode(String.self, forKey: .payment_method)) ?? (try? c.decode(String.self, forKey: .method))
+        reference_id = (try? c.decode(String.self, forKey: .reference_id)) ?? (try? c.decode(String.self, forKey: .reference))
+        status = try? c.decode(String.self, forKey: .status)
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(id, forKey: .id)
+        try c.encodeIfPresent(user_id, forKey: .user_id)
+        try c.encodeIfPresent(amount, forKey: .amount)
+        try c.encodeIfPresent(currency, forKey: .currency)
+        try c.encodeIfPresent(payment_method, forKey: .payment_method)
+        try c.encodeIfPresent(reference_id, forKey: .reference_id)
+        try c.encodeIfPresent(status, forKey: .status)
+    }
 }
 
 struct AdminPendingResponse: Codable {
@@ -120,7 +154,7 @@ struct NexusAdminPaymentsView: View {
             req.setValue("application/json", forHTTPHeaderField: "Content-Type")
             _ = try? await URLSession.shared.data(for: req)
             await MainActor.run {
-                statusMsg = approve ? "Pago aprobado y Deluxe activado." : "Pago rechazado."
+                statusMsg = approve ? "Pago aprobado y Plan Profesional activado." : "Pago rechazado."
                 loadPending()
             }
         }

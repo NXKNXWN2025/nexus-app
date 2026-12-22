@@ -69,31 +69,53 @@ final class VoiceNoteRecorder: ObservableObject {
 
     func startRecording() {
         let session = AVAudioSession.sharedInstance()
-        try? session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker])
-        try? session.setActive(true)
+        let beginRecord = { [weak self] in
+            guard let self = self else { return }
+            try? session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .allowBluetooth])
+            try? session.setActive(true)
 
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("nexus_voice_\(UUID().uuidString).m4a")
-        let settings: [String: Any] = [
-            AVFormatIDKey: Int(kAudioFormatMPEG4AAC),
-            AVSampleRateKey: 16000,
-            AVNumberOfChannelsKey: 1,
-            AVEncoderBitRateKey: 24000,
-            AVEncoderAudioQualityKey: AVAudioQuality.medium.rawValue
-        ]
+            let url = FileManager.default.temporaryDirectory.appendingPathComponent("nexus_voice_\(UUID().uuidString).m4a")
+            let settings: [String: Any] = [
+                AVFormatIDKey: Int(kAudioFormatMPEG4AAC),
+                AVSampleRateKey: 16000,
+                AVNumberOfChannelsKey: 1,
+                AVEncoderBitRateKey: 24000,
+                AVEncoderAudioQualityKey: AVAudioQuality.medium.rawValue
+            ]
 
-        if let rec = try? AVAudioRecorder(url: url, settings: settings) {
-            rec.record()
-            self.recorder = rec
-            self.fileURL = url
-            DispatchQueue.main.async { self.isRecording = true }
+            if let rec = try? AVAudioRecorder(url: url, settings: settings), rec.record() {
+                self.recorder = rec
+                self.fileURL = url
+                DispatchQueue.main.async { self.isRecording = true }
+            } else {
+                DispatchQueue.main.async { self.isRecording = false }
+            }
+        }
+
+        switch session.recordPermission {
+        case .granted:
+            beginRecord()
+        case .undetermined:
+            session.requestRecordPermission { granted in
+                if granted {
+                    DispatchQueue.main.async { beginRecord() }
+                } else {
+                    DispatchQueue.main.async { self.isRecording = false }
+                }
+            }
+        case .denied:
+            DispatchQueue.main.async { self.isRecording = false }
+        @unknown default:
+            DispatchQueue.main.async { self.isRecording = false }
         }
     }
 
     func stopAndGetBase64() -> String? {
         recorder?.stop()
         recorder = nil
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
         DispatchQueue.main.async { self.isRecording = false }
-        guard let url = fileURL, let data = try? Data(contentsOf: url) else { return nil }
+        guard let url = fileURL, let data = try? Data(contentsOf: url), !data.isEmpty else { return nil }
         try? FileManager.default.removeItem(at: url)
         fileURL = nil
         return data.base64EncodedString()

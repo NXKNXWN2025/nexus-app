@@ -116,9 +116,12 @@ class EmailParserService {
     return Number.isNaN(parsed) ? null : parsed;
   }
 
-  amountsMatch(expected, detected, tolerance = 0.01) {
+  amountsMatch(expected, detected, tolerance = null) {
     if (expected == null || detected == null) return true;
-    return Math.abs(Number(expected) - Number(detected)) <= tolerance;
+    const exp = Number(expected);
+    const det = Number(detected);
+    const tol = tolerance !== null ? tolerance : (exp > 50 ? Math.max(1.0, exp * 0.02) : 0.01);
+    return Math.abs(exp - det) <= tol;
   }
 
   pruneRecentEmails() {
@@ -180,9 +183,11 @@ class EmailParserService {
   async crossReferenceWithDatabase(reference, detectedAmount) {
     try {
       const pendingPayments = await paymentService.getPendingPayments();
-      const payment = pendingPayments.find(
-        (p) => p.reference === reference || p.reference === reference.trim()
-      );
+      const cleanRef = String(reference || '').trim();
+      const payment = pendingPayments.find((p) => {
+        const pRef = String(p.reference || '').trim();
+        return pRef && (pRef === cleanRef || pRef.endsWith(cleanRef) || cleanRef.endsWith(pRef));
+      });
 
       if (!payment) {
         console.log(`[EmailParser] Sin pago pendiente para referencia ${reference}.`);

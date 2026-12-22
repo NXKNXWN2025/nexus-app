@@ -16,7 +16,7 @@ const PROMO_CATALOG = {
   nexus2727: {
     durationDays: 7,
     type: 'promo',
-    message: '¡Cupón activado! Tienes 7 días de prueba gratis en Nexus Deluxe (Espacio Profesional completo y 100 consultas/24 h).',
+    message: '¡Cupón activado! Tienes 7 días de prueba gratis en el Plan Profesional (Espacio Profesional completo y 100 consultas/24 h).',
     enabled: true,
   },
 };

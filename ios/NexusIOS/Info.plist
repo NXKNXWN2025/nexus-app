@@ -28,6 +28,8 @@
     <string>Nexus accede a tus fotos solo cuando adjuntas una imagen en el chat.</string>
     <key>NSMicrophoneUsageDescription</key>
     <string>Nexus utiliza el micrófono solo cuando grabas una nota de voz en el chat.</string>
+    <key>NSContactsUsageDescription</key>
+    <string>Nexus accede al contacto que selecciones para añadirlo a tu red de apoyo cercana.</string>
     <key>NSAppTransportSecurity</key>
     <dict>
         <key>NSAllowsArbitraryLoads</key>

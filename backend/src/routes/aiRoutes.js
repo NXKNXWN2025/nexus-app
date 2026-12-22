@@ -20,7 +20,11 @@ router.get('/quota/:userId', (req, res) => {
   const isPremium = req.query.premium === 'true';
   const quota = aiProxyService.getQuotaStatus(userId, isPremium);
   return res.status(200).json({
-    configured: Boolean((env.geminiApiKey || '').trim()),
+    configured: Boolean(
+      (env.geminiApiKey || '').trim() ||
+      (process.env.OPENROUTER_API_KEY || env.openRouterApiKey || '').trim() ||
+      (process.env.GROQ_API_KEY || env.groqApiKey || '').trim()
+    ),
     model: env.geminiModel || 'gemini-3-flash-preview',
     quota,
   });
@@ -45,7 +49,7 @@ router.post('/chat', async (req, res, next) => {
     const quotaBefore = aiProxyService.getQuotaStatus(cleanUserId, Boolean(isPremium));
 
     if (!quotaBefore.allowed) {
-      const planLabel = quotaBefore.isPremium ? 'Plan Nexus Deluxe' : 'Plan Gratuito';
+      const planLabel = quotaBefore.isPremium ? 'Plan Profesional' : 'Plan Gratuito';
       return res.status(429).json({
         code: quotaBefore.isPremium ? 'DELUXE_PLAN_QUOTA_EXCEEDED' : 'FREE_PLAN_QUOTA_EXCEEDED',
         error: `Has alcanzado el límite de ${quotaBefore.limit} consultas del ${planLabel} cada 24 horas.`,
@@ -107,7 +111,7 @@ router.post('/stream', async (req, res) => {
   const quotaBefore = aiProxyService.getQuotaStatus(cleanUserId, Boolean(isPremium));
 
   if (!quotaBefore.allowed) {
-    const planLabel = quotaBefore.isPremium ? 'Plan Nexus Deluxe' : 'Plan Gratuito';
+    const planLabel = quotaBefore.isPremium ? 'Plan Profesional' : 'Plan Gratuito';
     return res.status(429).json({
       code: quotaBefore.isPremium ? 'DELUXE_PLAN_QUOTA_EXCEEDED' : 'FREE_PLAN_QUOTA_EXCEEDED',
       error: `Has alcanzado el límite de ${quotaBefore.limit} consultas del ${planLabel} cada 24 horas.`,
