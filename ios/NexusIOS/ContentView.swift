@@ -417,431 +417,16 @@ struct NexusChatView: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                // Barra superior limpia: Personal vs Profesional (Deluxe) + cuota diaria
-                HStack {
-                    HStack(spacing: 4) {
-                        Button("Personal") {
-                            isProfessional = false
-                        }
-                        .font(.caption.bold())
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 6)
-                        .background(!isProfessional ? Color.white : Color.clear)
-                        .foregroundColor(!isProfessional ? .black : .gray)
-                        .cornerRadius(12)
-
-                        Button(action: {
-                            if api.isPremium {
-                                isProfessional = true
-                            } else {
-                                onRequestProfessionalUpgrade()
-                            }
-                        }) {
-                            HStack(spacing: 4) {
-                                Text("Profesional")
-                                if !api.isPremium {
-                                    Image(systemName: "lock.fill").font(.system(size: 9))
-                                }
-                            }
-                            .font(.caption.bold())
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 6)
-                            .background(isProfessional ? Color.white : Color.clear)
-                            .foregroundColor(isProfessional ? .black : .gray)
-                            .cornerRadius(12)
-                        }
-                    }
-                    .padding(3)
-                    .background(Color(white: 0.1))
-                    .cornerRadius(14)
-
-                    Spacer()
-
-                    Text("\(api.dailyUsed)/\(api.dailyLimit) hoy")
-                        .font(.caption2.monospacedDigit())
-                        .foregroundColor(.gray)
-                }
-                .padding(.horizontal)
-                .padding(.vertical, 8)
-
+                chatHeaderBar
                 Divider().background(Color(white: 0.16))
-
-                ScrollViewReader { proxy in
-                    ScrollView {
-                        LazyVStack(alignment: .leading, spacing: 12) {
-                        if messages.isEmpty {
-                            VStack(spacing: 14) {
-                                Text(isProfessional ? "Copiloto Clínico" : tr(api.appLanguage, "¿Cómo te puedo ayudar hoy?", "How can I help you today?"))
-                                    .font(.title2.bold())
-                                    .foregroundColor(.white)
-                                Text(isProfessional
-                                     ? "DSM-5-TR / CIE-11, notas SOAP y análisis ético de evolución."
-                                     : tr(api.appLanguage, "Un espacio tranquilo y privado para hablar, desahogarte o aclarar tus ideas.", "A calm, private space to talk or clear your mind."))
-                                    .font(.subheadline)
-                                    .foregroundColor(.gray)
-                                    .multilineTextAlignment(.center)
-
-                                VStack(spacing: 8) {
-                                    ForEach(quickPrompts, id: \.self) { prompt in
-                                        Button(action: {
-                                            inputText = prompt
-                                            send()
-                                        }) {
-                                            Text(prompt)
-                                                .font(.subheadline)
-                                                .frame(maxWidth: .infinity, alignment: .leading)
-                                                .padding(.horizontal, 14)
-                                                .padding(.vertical, 12)
-                                                .background(Color(white: 0.1))
-                                                .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color(white: 0.2), lineWidth: 1))
-                                                .foregroundColor(.white)
-                                                .cornerRadius(12)
-                                        }
-                                    }
-                                }
-                                .padding(.top, 8)
-                            }
-                            .frame(maxWidth: .infinity)
-                            .padding(.top, 50)
-                            .padding(.horizontal, 16)
-                        }
-
-                        ForEach(messages) { msg in
-                            HStack {
-                                if msg.isUser { Spacer(minLength: 40) }
-                                VStack(alignment: .leading, spacing: 6) {
-                                    if let thumbs = msg.attachmentThumbnails, !thumbs.isEmpty {
-                                        if thumbs.count == 1, let uiImg = UIImage(data: thumbs[0]) {
-                                            Image(uiImage: uiImg)
-                                                .resizable()
-                                                .scaledToFit()
-                                                .frame(maxWidth: 240, maxHeight: 240)
-                                                .cornerRadius(12)
-                                        } else if thumbs.count >= 5 {
-                                            LazyVGrid(
-                                                columns: [
-                                                    GridItem(.fixed(76), spacing: 5),
-                                                    GridItem(.fixed(76), spacing: 5),
-                                                    GridItem(.fixed(76), spacing: 5)
-                                                ],
-                                                spacing: 5
-                                            ) {
-                                                ForEach(Array(thumbs.enumerated()), id: \.offset) { _, data in
-                                                    if let uiImg = UIImage(data: data) {
-                                                        Image(uiImage: uiImg)
-                                                            .resizable()
-                                                            .scaledToFill()
-                                                            .frame(width: 76, height: 76)
-                                                            .clipped()
-                                                            .cornerRadius(8)
-                                                    }
-                                                }
-                                            }
-                                        } else {
-                                            LazyVGrid(
-                                                columns: [GridItem(.fixed(110), spacing: 6), GridItem(.fixed(110), spacing: 6)],
-                                                spacing: 6
-                                            ) {
-                                                ForEach(Array(thumbs.enumerated()), id: \.offset) { _, data in
-                                                    if let uiImg = UIImage(data: data) {
-                                                        Image(uiImage: uiImg)
-                                                            .resizable()
-                                                            .scaledToFill()
-                                                            .frame(width: 110, height: 110)
-                                                            .clipped()
-                                                            .cornerRadius(10)
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    } else if msg.hasImage {
-                                        let lowerTag = (msg.attachmentTag ?? "").lowercased()
-                                        let lowerMime = (msg.attachmentMimeType ?? "").lowercased()
-                                        let isVoice = lowerTag.contains("voz") || lowerMime.hasPrefix("audio/")
-                                        let isDoc = lowerMime == "application/pdf" || lowerTag.hasSuffix(".pdf") || lowerTag.hasSuffix(".txt")
-                                        Label(
-                                            msg.attachmentTag ?? tr(api.appLanguage, "Archivo adjunto", "Attachment", "Anhang", "Pièce jointe", "Anexo", "Allegato"),
-                                            systemImage: isVoice ? "waveform" : (isDoc ? "doc.fill" : "paperclip")
-                                        )
-                                        .font(.caption.bold())
-                                        .foregroundColor(msg.isUser ? .black.opacity(0.8) : .gray)
-                                    }
-                                    let isRedundantCaption = msg.isUser && msg.hasImage && (
-                                        msg.text == "Analiza esta imagen." ||
-                                        msg.text == "Analiza estas imágenes." ||
-                                        msg.text == "Nota de voz" ||
-                                        msg.text.hasPrefix("Escucha esta nota de voz")
-                                    )
-                                    if !isRedundantCaption {
-                                        if streamingMessageId == msg.id {
-                                            ChatGptFadeInStreamTextIOS(text: msg.text)
-                                        } else {
-                                            Text(msg.text)
-                                                .font(.body)
-                                                .foregroundColor(msg.isUser ? .black : .white)
-                                                .textSelection(.enabled)
-                                        }
-                                    }
-                                }
-                                .padding(.horizontal, 14)
-                                .padding(.vertical, 10)
-                                .background(msg.isUser ? Color.white : Color(white: 0.12))
-                                .cornerRadius(16)
-                                .contextMenu {
-                                    Button(action: {
-                                        UIPasteboard.general.string = msg.text
-                                        NexusHaptics.light()
-                                    }) {
-                                        Label(tr(api.appLanguage, "Copiar mensaje", "Copy message", "Kopieren", "Copier", "Copiar", "Copia"), systemImage: "doc.on.doc")
-                                    }
-                                    Button(action: {
-                                        var saved: [JournalEntryItem] = []
-                                        if let data = UserDefaults.standard.data(forKey: "nexus_journal_entries"),
-                                           let decoded = try? JSONDecoder().decode([JournalEntryItem].self, from: data) {
-                                            saved = decoded
-                                        }
-                                        saved.insert(JournalEntryItem(mood: "Pensativo", text: msg.text), at: 0)
-                                        if let encoded = try? JSONEncoder().encode(saved) {
-                                            UserDefaults.standard.set(encoded, forKey: "nexus_journal_entries")
-                                        }
-                                        NexusHaptics.success()
-                                    }) {
-                                        Label(tr(api.appLanguage, "Guardar en mi diario", "Save to journal", "Im Tagebuch speichern", "Enregistrer dans le journal", "Salvar no diário", "Salva nel diario"), systemImage: "bookmark")
-                                    }
-                                }
-                                if !msg.isUser { Spacer(minLength: 30) }
-                            }
-                        }
-
-                        if isSending {
-                            HStack(spacing: 8) {
-                                ProgressView().tint(.white)
-                                Text("Nexus está respondiendo...")
-                                    .font(.caption)
-                                    .foregroundColor(.gray)
-                            }
-                            .padding(.top, 4)
-                        }
-
-                        Color.clear
-                            .frame(height: 1)
-                            .id("chat_bottom")
-                    }
-                    .padding()
-                    .contentShape(Rectangle())
-                    .onTapGesture {
-                        isInputFocused = false
-                    }
-                }
-                .scrollDismissesKeyboard(.interactively)
-                .onChange(of: messages.count) { _ in
-                    if messages.last?.isUser == true {
-                        withAnimation(.easeOut(duration: 0.2)) {
-                            proxy.scrollTo("chat_bottom", anchor: .bottom)
-                        }
-                    }
-                }
-                }
-
+                chatScrollArea
                 if !pendingAttachments.isEmpty && !voiceRecorder.isRecording {
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 10) {
-                            ForEach(pendingAttachments) { item in
-                                ZStack(alignment: .topTrailing) {
-                                    if let thumbData = item.thumbnailData, let uiImg = UIImage(data: thumbData) {
-                                        Image(uiImage: uiImg)
-                                            .resizable()
-                                            .scaledToFill()
-                                            .frame(width: 64, height: 64)
-                                            .clipped()
-                                            .cornerRadius(12)
-                                            .overlay(
-                                                RoundedRectangle(cornerRadius: 12)
-                                                    .stroke(Color.white.opacity(0.18), lineWidth: 1)
-                                            )
-                                    } else {
-                                        VStack(alignment: .leading, spacing: 6) {
-                                            Image(systemName: item.isAudio ? "waveform" : "doc.fill")
-                                                .font(.system(size: 18, weight: .medium))
-                                                .foregroundColor(.white)
-                                            Text(item.label)
-                                                .font(.caption2)
-                                                .foregroundColor(.white.opacity(0.85))
-                                                .lineLimit(1)
-                                                .truncationMode(.middle)
-                                        }
-                                        .padding(.horizontal, 10)
-                                        .padding(.vertical, 8)
-                                        .frame(width: 118, height: 64, alignment: .leading)
-                                        .background(Color(white: 0.14))
-                                        .cornerRadius(12)
-                                        .overlay(
-                                            RoundedRectangle(cornerRadius: 12)
-                                                .stroke(Color.white.opacity(0.18), lineWidth: 1)
-                                        )
-                                    }
-
-                                    Button(action: {
-                                        NexusHaptics.light()
-                                        pendingAttachments.removeAll { $0.id == item.id }
-                                    }) {
-                                        Image(systemName: "xmark")
-                                            .font(.system(size: 9, weight: .bold))
-                                            .foregroundColor(.white)
-                                            .frame(width: 20, height: 20)
-                                            .background(Color.black.opacity(0.85))
-                                            .clipShape(Circle())
-                                            .overlay(Circle().stroke(Color.white.opacity(0.35), lineWidth: 0.8))
-                                    }
-                                    .offset(x: 5, y: -5)
-                                }
-                                .padding(.top, 6)
-                                .padding(.trailing, 5)
-                            }
-                        }
-                        .padding(.horizontal)
-                        .padding(.vertical, 6)
-                    }
-                    .background(Color.black)
+                    pendingAttachmentsBar
                 }
-
                 if voiceRecorder.isRecording {
-                    HStack(spacing: 12) {
-                        Button(action: {
-                            NexusHaptics.light()
-                            voiceRecorder.cancelRecording()
-                        }) {
-                            Image(systemName: "trash")
-                                .font(.system(size: 15, weight: .medium))
-                                .frame(width: 38, height: 38)
-                                .background(Color(white: 0.14))
-                                .foregroundColor(.white)
-                                .clipShape(Circle())
-                        }
-
-                        HStack(spacing: 8) {
-                            HStack(spacing: 2.5) {
-                                ForEach(Array(voiceRecorder.meteringLevels.enumerated()), id: \.offset) { _, level in
-                                    Capsule()
-                                        .fill(Color.white)
-                                        .frame(width: 2.5, height: max(4, level * 26))
-                                }
-                            }
-                            .frame(maxWidth: .infinity, minHeight: 28, maxHeight: 28, alignment: .center)
-                            .animation(.easeOut(duration: 0.08), value: voiceRecorder.meteringLevels)
-
-                            Text(String(format: "%d:%02d", voiceRecorder.recordingDuration / 60, voiceRecorder.recordingDuration % 60))
-                                .font(.caption.monospacedDigit())
-                                .foregroundColor(.white.opacity(0.9))
-                                .frame(minWidth: 36, alignment: .trailing)
-                        }
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 6)
-                        .background(Color(white: 0.12))
-                        .overlay(
-                            Capsule()
-                                .stroke(Color.white.opacity(0.16), lineWidth: 1)
-                        )
-                        .clipShape(Capsule())
-
-                        Button(action: {
-                            NexusHaptics.medium()
-                            if let b64 = voiceRecorder.stopAndGetBase64() {
-                                let voiceItem = PendingAttachment(
-                                    base64: b64,
-                                    mimeType: "audio/mp4",
-                                    label: tr(api.appLanguage, "Nota de voz", "Voice note", "Sprachnotiz", "Note vocale", "Nota de voz", "Nota vocale"),
-                                    thumbnailData: nil
-                                )
-                                pendingAttachments = [voiceItem]
-                                send()
-                            }
-                        }) {
-                            Image(systemName: "arrow.up")
-                                .font(.system(size: 16, weight: .bold))
-                                .frame(width: 38, height: 38)
-                                .background(Color.white)
-                                .foregroundColor(.black)
-                                .clipShape(Circle())
-                        }
-                    }
-                    .padding(.horizontal)
-                    .padding(.vertical, 10)
-                    .background(Color.black)
+                    voiceRecordingBar
                 } else {
-                    HStack(spacing: 8) {
-                        Menu {
-                            Button(action: {
-                                if api.canSendAttachment {
-                                    isInputFocused = false
-                                    showPhotoPicker = true
-                                } else {
-                                    showAttachmentLimitAlert = true
-                                }
-                            }) {
-                                Label(tr(api.appLanguage, "Fotos y galería", "Photos & gallery", "Fotos & Galerie", "Photos & galerie", "Fotos e galeria", "Foto e galleria"), systemImage: "photo")
-                            }
-                            Button(action: {
-                                if api.canSendAttachment {
-                                    isInputFocused = false
-                                    showFileImporter = true
-                                } else {
-                                    showAttachmentLimitAlert = true
-                                }
-                            }) {
-                                Label(tr(api.appLanguage, "Documentos PDF y archivos", "PDF documents & files", "PDF-Dokumente & Dateien", "Documents PDF et fichiers", "Documentos PDF e arquivos", "Documenti PDF e file"), systemImage: "doc.fill")
-                            }
-                        } label: {
-                            Image(systemName: "plus")
-                                .font(.system(size: 16, weight: .bold))
-                                .frame(width: 38, height: 38)
-                                .background(Color(white: 0.14))
-                                .foregroundColor(.white)
-                                .clipShape(Circle())
-                        }
-
-                        TextField(
-                            tr(api.appLanguage, "Escribe un mensaje a Nexus...", "Message Nexus...", "Nachricht an Nexus...", "Écrivez à Nexus...", "Escreva para o Nexus...", "Scrivi a Nexus..."),
-                            text: $inputText
-                        )
-                        .focused($isInputFocused)
-                        .padding(11)
-                        .background(Color(white: 0.12))
-                        .foregroundColor(.white)
-                        .cornerRadius(22)
-
-                        if inputText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && pendingAttachments.isEmpty {
-                            Button(action: {
-                                isInputFocused = false
-                                if api.canSendAttachment {
-                                    NexusHaptics.light()
-                                    voiceRecorder.startRecording()
-                                } else {
-                                    showAttachmentLimitAlert = true
-                                }
-                            }) {
-                                Image(systemName: "waveform")
-                                    .font(.system(size: 15, weight: .bold))
-                                    .frame(width: 38, height: 38)
-                                    .background(Color.white)
-                                    .foregroundColor(.black)
-                                    .clipShape(Circle())
-                            }
-                        } else {
-                            Button(action: send) {
-                                Image(systemName: "arrow.up")
-                                    .font(.system(size: 16, weight: .bold))
-                                    .frame(width: 38, height: 38)
-                                    .background(Color.white)
-                                    .foregroundColor(.black)
-                                    .clipShape(Circle())
-                            }
-                            .disabled(isSending)
-                        }
-                    }
-                    .padding(.horizontal)
-                    .padding(.vertical, 10)
-                    .background(Color.black)
+                    chatInputBar
                 }
             }
             .photosPicker(
@@ -851,109 +436,10 @@ struct NexusChatView: View {
                 matching: .images
             )
             .onChange(of: selectedPhotoItems) { newItems in
-                guard !newItems.isEmpty else { return }
-                let itemsToLoad = newItems
-                let existingCount = pendingAttachments.count
-                let totalAfter = existingCount + itemsToLoad.count
-                let apiMaxDim: CGFloat = totalAfter > 4 ? 800 : 1024
-                let apiQuality: CGFloat = totalAfter > 4 ? 0.65 : 0.72
-                selectedPhotoItems = []
-                Task {
-                    var loaded: [PendingAttachment] = []
-                    for (idx, item) in itemsToLoad.enumerated() {
-                        if let data = try? await item.loadTransferable(type: Data.self) {
-                            if data.count > 10 * 1024 * 1024 {
-                                await MainActor.run {
-                                    mediaErrorMessage = "Una imagen supera el límite de 10 MB."
-                                }
-                                continue
-                            }
-                            let thumbData = nexusCompressImageToData(data, maxDimension: 360, quality: 0.70)
-                            let compressed = nexusCompressImageToBase64(data, maxDimension: apiMaxDim, quality: apiQuality)
-                            loaded.append(
-                                PendingAttachment(
-                                    base64: compressed,
-                                    mimeType: "image/jpeg",
-                                    label: "Foto \(existingCount + idx + 1)",
-                                    thumbnailData: thumbData
-                                )
-                            )
-                        }
-                    }
-                    if !loaded.isEmpty {
-                        await MainActor.run {
-                            let remaining = max(0, 15 - pendingAttachments.count)
-                            pendingAttachments.append(contentsOf: loaded.prefix(remaining))
-                        }
-                    }
-                }
+                handlePickedPhotos(newItems)
             }
             .fileImporter(isPresented: $showFileImporter, allowedContentTypes: [.pdf, .plainText, .image, .audio]) { result in
-                if case .success(let url) = result {
-                    Task.detached(priority: .userInitiated) {
-                        let granted = url.startAccessingSecurityScopedResource()
-                        defer { if granted { url.stopAccessingSecurityScopedResource() } }
-                        do {
-                            let values = try url.resourceValues(forKeys: [.fileSizeKey])
-                            if let size = values.fileSize, size > 10 * 1024 * 1024 {
-                                await MainActor.run {
-                                    mediaErrorMessage = "El archivo supera el límite de 10 MB."
-                                }
-                                return
-                            }
-                            let data = try Data(contentsOf: url, options: .mappedIfSafe)
-                            if data.count > 10 * 1024 * 1024 {
-                                await MainActor.run {
-                                    mediaErrorMessage = "El archivo supera el límite de 10 MB."
-                                }
-                                return
-                            }
-                            let ext = url.pathExtension.lowercased()
-                            let encoded: String
-                            let mime: String
-                            var thumb: Data? = nil
-                            if ["jpg", "jpeg", "png", "heic", "webp"].contains(ext) {
-                                thumb = nexusCompressImageToData(data, maxDimension: 360, quality: 0.72)
-                                encoded = nexusCompressImageToBase64(data, maxDimension: 1024, quality: 0.72)
-                                mime = "image/jpeg"
-                            } else if ext == "m4a" || ext == "mp4" {
-                                encoded = data.base64EncodedString()
-                                mime = "audio/mp4"
-                            } else if ext == "mp3" {
-                                encoded = data.base64EncodedString()
-                                mime = "audio/mpeg"
-                            } else if ext == "wav" {
-                                encoded = data.base64EncodedString()
-                                mime = "audio/wav"
-                            } else if ext == "aac" {
-                                encoded = data.base64EncodedString()
-                                mime = "audio/aac"
-                            } else if ext == "ogg" {
-                                encoded = data.base64EncodedString()
-                                mime = "audio/ogg"
-                            } else if ext == "pdf" {
-                                encoded = data.base64EncodedString()
-                                mime = "application/pdf"
-                            } else {
-                                encoded = data.base64EncodedString()
-                                mime = "text/plain"
-                            }
-                            let fileName = url.lastPathComponent
-                            let newAttachment = PendingAttachment(base64: encoded, mimeType: mime, label: fileName, thumbnailData: thumb)
-                            await MainActor.run {
-                                if pendingAttachments.count >= 15 {
-                                    mediaErrorMessage = "Puedes adjuntar hasta 15 archivos por mensaje."
-                                } else {
-                                    pendingAttachments.append(newAttachment)
-                                }
-                            }
-                        } catch {
-                            await MainActor.run {
-                                mediaErrorMessage = "No se pudo leer el archivo seleccionado."
-                            }
-                        }
-                    }
-                }
+                handleImportedFile(result)
             }
             .background(Color.black)
             .navigationTitle(isProfessional ? "Nexus Profesional" : "Nexus")
@@ -1043,6 +529,555 @@ struct NexusChatView: View {
                     } else {
                         inputText = p
                         send()
+                    }
+                }
+            }
+        }
+    }
+
+    private var chatHeaderBar: some View {
+        HStack {
+            HStack(spacing: 4) {
+                Button("Personal") {
+                    isProfessional = false
+                }
+                .font(.caption.bold())
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .background(!isProfessional ? Color.white : Color.clear)
+                .foregroundColor(!isProfessional ? .black : .gray)
+                .cornerRadius(12)
+
+                Button(action: {
+                    if api.isPremium {
+                        isProfessional = true
+                    } else {
+                        onRequestProfessionalUpgrade()
+                    }
+                }) {
+                    HStack(spacing: 4) {
+                        Text("Profesional")
+                        if !api.isPremium {
+                            Image(systemName: "lock.fill").font(.system(size: 9))
+                        }
+                    }
+                    .font(.caption.bold())
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 6)
+                    .background(isProfessional ? Color.white : Color.clear)
+                    .foregroundColor(isProfessional ? .black : .gray)
+                    .cornerRadius(12)
+                }
+            }
+            .padding(3)
+            .background(Color(white: 0.1))
+            .cornerRadius(14)
+
+            Spacer()
+
+            Text("\(api.dailyUsed)/\(api.dailyLimit) hoy")
+                .font(.caption2.monospacedDigit())
+                .foregroundColor(.gray)
+        }
+        .padding(.horizontal)
+        .padding(.vertical, 8)
+    }
+
+    private var chatScrollArea: some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 12) {
+                    if messages.isEmpty {
+                        chatEmptyState
+                    }
+                    ForEach(messages) { msg in
+                        chatMessageRow(msg)
+                    }
+                    if isSending {
+                        HStack(spacing: 8) {
+                            ProgressView().tint(.white)
+                            Text("Nexus está respondiendo...")
+                                .font(.caption)
+                                .foregroundColor(.gray)
+                        }
+                        .padding(.top, 4)
+                    }
+                    Color.clear
+                        .frame(height: 1)
+                        .id("chat_bottom")
+                }
+                .padding()
+                .contentShape(Rectangle())
+                .onTapGesture {
+                    isInputFocused = false
+                }
+            }
+            .scrollDismissesKeyboard(.interactively)
+            .onChange(of: messages.count) { _ in
+                if messages.last?.isUser == true {
+                    withAnimation(.easeOut(duration: 0.2)) {
+                        proxy.scrollTo("chat_bottom", anchor: .bottom)
+                    }
+                }
+            }
+        }
+    }
+
+    private var chatEmptyState: some View {
+        VStack(spacing: 14) {
+            Text(isProfessional ? "Copiloto Clínico" : tr(api.appLanguage, "¿Cómo te puedo ayudar hoy?", "How can I help you today?"))
+                .font(.title2.bold())
+                .foregroundColor(.white)
+            Text(isProfessional
+                 ? "DSM-5-TR / CIE-11, notas SOAP y análisis ético de evolución."
+                 : tr(api.appLanguage, "Un espacio tranquilo y privado para hablar, desahogarte o aclarar tus ideas.", "A calm, private space to talk or clear your mind."))
+                .font(.subheadline)
+                .foregroundColor(.gray)
+                .multilineTextAlignment(.center)
+
+            VStack(spacing: 8) {
+                ForEach(quickPrompts, id: \.self) { prompt in
+                    Button(action: {
+                        inputText = prompt
+                        send()
+                    }) {
+                        Text(prompt)
+                            .font(.subheadline)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 12)
+                            .background(Color(white: 0.1))
+                            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color(white: 0.2), lineWidth: 1))
+                            .foregroundColor(.white)
+                            .cornerRadius(12)
+                    }
+                }
+            }
+            .padding(.top, 8)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.top, 50)
+        .padding(.horizontal, 16)
+    }
+
+    @ViewBuilder
+    private func chatMessageThumbnails(_ thumbs: [Data]) -> some View {
+        if thumbs.count == 1, let uiImg = UIImage(data: thumbs[0]) {
+            Image(uiImage: uiImg)
+                .resizable()
+                .scaledToFit()
+                .frame(maxWidth: 240, maxHeight: 240)
+                .cornerRadius(12)
+        } else if thumbs.count >= 5 {
+            LazyVGrid(
+                columns: [
+                    GridItem(.fixed(76), spacing: 5),
+                    GridItem(.fixed(76), spacing: 5),
+                    GridItem(.fixed(76), spacing: 5)
+                ],
+                spacing: 5
+            ) {
+                ForEach(Array(thumbs.enumerated()), id: \.offset) { _, data in
+                    if let uiImg = UIImage(data: data) {
+                        Image(uiImage: uiImg)
+                            .resizable()
+                            .scaledToFill()
+                            .frame(width: 76, height: 76)
+                            .clipped()
+                            .cornerRadius(8)
+                    }
+                }
+            }
+        } else {
+            LazyVGrid(
+                columns: [GridItem(.fixed(110), spacing: 6), GridItem(.fixed(110), spacing: 6)],
+                spacing: 6
+            ) {
+                ForEach(Array(thumbs.enumerated()), id: \.offset) { _, data in
+                    if let uiImg = UIImage(data: data) {
+                        Image(uiImage: uiImg)
+                            .resizable()
+                            .scaledToFill()
+                            .frame(width: 110, height: 110)
+                            .clipped()
+                            .cornerRadius(10)
+                    }
+                }
+            }
+        }
+    }
+
+    private func chatMessageRow(_ msg: ChatBubbleItem) -> some View {
+        let lowerTag = (msg.attachmentTag ?? "").lowercased()
+        let lowerMime = (msg.attachmentMimeType ?? "").lowercased()
+        let isVoice = lowerTag.contains("voz") || lowerMime.hasPrefix("audio/")
+        let isDoc = lowerMime == "application/pdf" || lowerTag.hasSuffix(".pdf") || lowerTag.hasSuffix(".txt")
+        let isRedundantCaption = msg.isUser && msg.hasImage && (
+            msg.text == "Analiza esta imagen." ||
+            msg.text == "Analiza estas imágenes." ||
+            msg.text == "Nota de voz" ||
+            msg.text.hasPrefix("Escucha esta nota de voz")
+        )
+
+        return HStack {
+            if msg.isUser { Spacer(minLength: 40) }
+            VStack(alignment: .leading, spacing: 6) {
+                if let thumbs = msg.attachmentThumbnails, !thumbs.isEmpty {
+                    chatMessageThumbnails(thumbs)
+                } else if msg.hasImage {
+                    Label(
+                        msg.attachmentTag ?? tr(api.appLanguage, "Archivo adjunto", "Attachment", "Anhang", "Pièce jointe", "Anexo", "Allegato"),
+                        systemImage: isVoice ? "waveform" : (isDoc ? "doc.fill" : "paperclip")
+                    )
+                    .font(.caption.bold())
+                    .foregroundColor(msg.isUser ? .black.opacity(0.8) : .gray)
+                }
+                if !isRedundantCaption {
+                    if streamingMessageId == msg.id {
+                        ChatGptFadeInStreamTextIOS(text: msg.text)
+                    } else {
+                        Text(msg.text)
+                            .font(.body)
+                            .foregroundColor(msg.isUser ? .black : .white)
+                            .textSelection(.enabled)
+                    }
+                }
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+            .background(msg.isUser ? Color.white : Color(white: 0.12))
+            .cornerRadius(16)
+            .contextMenu {
+                Button(action: {
+                    UIPasteboard.general.string = msg.text
+                    NexusHaptics.light()
+                }) {
+                    Label(tr(api.appLanguage, "Copiar mensaje", "Copy message", "Kopieren", "Copier", "Copiar", "Copia"), systemImage: "doc.on.doc")
+                }
+                Button(action: {
+                    var saved: [JournalEntryItem] = []
+                    if let data = UserDefaults.standard.data(forKey: "nexus_journal_entries"),
+                       let decoded = try? JSONDecoder().decode([JournalEntryItem].self, from: data) {
+                        saved = decoded
+                    }
+                    saved.insert(JournalEntryItem(mood: "Pensativo", text: msg.text), at: 0)
+                    if let encoded = try? JSONEncoder().encode(saved) {
+                        UserDefaults.standard.set(encoded, forKey: "nexus_journal_entries")
+                    }
+                    NexusHaptics.success()
+                }) {
+                    Label(tr(api.appLanguage, "Guardar en mi diario", "Save to journal", "Im Tagebuch speichern", "Enregistrer dans le journal", "Salvar no diário", "Salva nel diario"), systemImage: "bookmark")
+                }
+            }
+            if !msg.isUser { Spacer(minLength: 30) }
+        }
+    }
+
+    private var pendingAttachmentsBar: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 10) {
+                ForEach(pendingAttachments) { item in
+                    pendingAttachmentChip(item)
+                }
+            }
+            .padding(.horizontal)
+            .padding(.vertical, 6)
+        }
+        .background(Color.black)
+    }
+
+    private func pendingAttachmentChip(_ item: PendingAttachment) -> some View {
+        ZStack(alignment: .topTrailing) {
+            if let thumbData = item.thumbnailData, let uiImg = UIImage(data: thumbData) {
+                Image(uiImage: uiImg)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: 64, height: 64)
+                    .clipped()
+                    .cornerRadius(12)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 12)
+                            .stroke(Color.white.opacity(0.18), lineWidth: 1)
+                    )
+            } else {
+                VStack(alignment: .leading, spacing: 6) {
+                    Image(systemName: item.isAudio ? "waveform" : "doc.fill")
+                        .font(.system(size: 18, weight: .medium))
+                        .foregroundColor(.white)
+                    Text(item.label)
+                        .font(.caption2)
+                        .foregroundColor(.white.opacity(0.85))
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 8)
+                .frame(width: 118, height: 64, alignment: .leading)
+                .background(Color(white: 0.14))
+                .cornerRadius(12)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 12)
+                        .stroke(Color.white.opacity(0.18), lineWidth: 1)
+                )
+            }
+
+            Button(action: {
+                NexusHaptics.light()
+                pendingAttachments.removeAll { $0.id == item.id }
+            }) {
+                Image(systemName: "xmark")
+                    .font(.system(size: 9, weight: .bold))
+                    .foregroundColor(.white)
+                    .frame(width: 20, height: 20)
+                    .background(Color.black.opacity(0.85))
+                    .clipShape(Circle())
+                    .overlay(Circle().stroke(Color.white.opacity(0.35), lineWidth: 0.8))
+            }
+            .offset(x: 5, y: -5)
+        }
+        .padding(.top, 6)
+        .padding(.trailing, 5)
+    }
+
+    private var voiceRecordingBar: some View {
+        HStack(spacing: 12) {
+            Button(action: {
+                NexusHaptics.light()
+                voiceRecorder.cancelRecording()
+            }) {
+                Image(systemName: "trash")
+                    .font(.system(size: 15, weight: .medium))
+                    .frame(width: 38, height: 38)
+                    .background(Color(white: 0.14))
+                    .foregroundColor(.white)
+                    .clipShape(Circle())
+            }
+
+            HStack(spacing: 8) {
+                HStack(spacing: 2.5) {
+                    ForEach(Array(voiceRecorder.meteringLevels.enumerated()), id: \.offset) { _, level in
+                        Capsule()
+                            .fill(Color.white)
+                            .frame(width: 2.5, height: max(4, level * 26))
+                    }
+                }
+                .frame(maxWidth: .infinity, minHeight: 28, maxHeight: 28, alignment: .center)
+                .animation(.easeOut(duration: 0.08), value: voiceRecorder.meteringLevels)
+
+                Text(String(format: "%d:%02d", voiceRecorder.recordingDuration / 60, voiceRecorder.recordingDuration % 60))
+                    .font(.caption.monospacedDigit())
+                    .foregroundColor(.white.opacity(0.9))
+                    .frame(minWidth: 36, alignment: .trailing)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 6)
+            .background(Color(white: 0.12))
+            .overlay(Capsule().stroke(Color.white.opacity(0.16), lineWidth: 1))
+            .clipShape(Capsule())
+
+            Button(action: {
+                NexusHaptics.medium()
+                if let b64 = voiceRecorder.stopAndGetBase64() {
+                    let voiceItem = PendingAttachment(
+                        base64: b64,
+                        mimeType: "audio/mp4",
+                        label: tr(api.appLanguage, "Nota de voz", "Voice note", "Sprachnotiz", "Note vocale", "Nota de voz", "Nota vocale"),
+                        thumbnailData: nil
+                    )
+                    pendingAttachments = [voiceItem]
+                    send()
+                }
+            }) {
+                Image(systemName: "arrow.up")
+                    .font(.system(size: 16, weight: .bold))
+                    .frame(width: 38, height: 38)
+                    .background(Color.white)
+                    .foregroundColor(.black)
+                    .clipShape(Circle())
+            }
+        }
+        .padding(.horizontal)
+        .padding(.vertical, 10)
+        .background(Color.black)
+    }
+
+    private var chatInputBar: some View {
+        HStack(spacing: 8) {
+            Menu {
+                Button(action: {
+                    if api.canSendAttachment {
+                        isInputFocused = false
+                        showPhotoPicker = true
+                    } else {
+                        showAttachmentLimitAlert = true
+                    }
+                }) {
+                    Label(tr(api.appLanguage, "Fotos y galería", "Photos & gallery", "Fotos & Galerie", "Photos & galerie", "Fotos e galeria", "Foto e galleria"), systemImage: "photo")
+                }
+                Button(action: {
+                    if api.canSendAttachment {
+                        isInputFocused = false
+                        showFileImporter = true
+                    } else {
+                        showAttachmentLimitAlert = true
+                    }
+                }) {
+                    Label(tr(api.appLanguage, "Documentos PDF y archivos", "PDF documents & files", "PDF-Dokumente & Dateien", "Documents PDF et fichiers", "Documentos PDF e arquivos", "Documenti PDF e file"), systemImage: "doc.fill")
+                }
+            } label: {
+                Image(systemName: "plus")
+                    .font(.system(size: 16, weight: .bold))
+                    .frame(width: 38, height: 38)
+                    .background(Color(white: 0.14))
+                    .foregroundColor(.white)
+                    .clipShape(Circle())
+            }
+
+            TextField(
+                tr(api.appLanguage, "Escribe un mensaje a Nexus...", "Message Nexus...", "Nachricht an Nexus...", "Écrivez à Nexus...", "Escreva para o Nexus...", "Scrivi a Nexus..."),
+                text: $inputText
+            )
+            .focused($isInputFocused)
+            .padding(11)
+            .background(Color(white: 0.12))
+            .foregroundColor(.white)
+            .cornerRadius(22)
+
+            if inputText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && pendingAttachments.isEmpty {
+                Button(action: {
+                    isInputFocused = false
+                    if api.canSendAttachment {
+                        NexusHaptics.light()
+                        voiceRecorder.startRecording()
+                    } else {
+                        showAttachmentLimitAlert = true
+                    }
+                }) {
+                    Image(systemName: "waveform")
+                        .font(.system(size: 15, weight: .bold))
+                        .frame(width: 38, height: 38)
+                        .background(Color.white)
+                        .foregroundColor(.black)
+                        .clipShape(Circle())
+                }
+            } else {
+                Button(action: send) {
+                    Image(systemName: "arrow.up")
+                        .font(.system(size: 16, weight: .bold))
+                        .frame(width: 38, height: 38)
+                        .background(Color.white)
+                        .foregroundColor(.black)
+                        .clipShape(Circle())
+                }
+                .disabled(isSending)
+            }
+        }
+        .padding(.horizontal)
+        .padding(.vertical, 10)
+        .background(Color.black)
+    }
+
+    private func handlePickedPhotos(_ newItems: [PhotosPickerItem]) {
+        guard !newItems.isEmpty else { return }
+        let itemsToLoad = newItems
+        let existingCount = pendingAttachments.count
+        let totalAfter = existingCount + itemsToLoad.count
+        let apiMaxDim: CGFloat = totalAfter > 4 ? 800 : 1024
+        let apiQuality: CGFloat = totalAfter > 4 ? 0.65 : 0.72
+        selectedPhotoItems = []
+        Task {
+            var loaded: [PendingAttachment] = []
+            for (idx, item) in itemsToLoad.enumerated() {
+                if let data = try? await item.loadTransferable(type: Data.self) {
+                    if data.count > 10 * 1024 * 1024 {
+                        await MainActor.run {
+                            mediaErrorMessage = "Una imagen supera el límite de 10 MB."
+                        }
+                        continue
+                    }
+                    let thumbData = nexusCompressImageToData(data, maxDimension: 360, quality: 0.70)
+                    let compressed = nexusCompressImageToBase64(data, maxDimension: apiMaxDim, quality: apiQuality)
+                    loaded.append(
+                        PendingAttachment(
+                            base64: compressed,
+                            mimeType: "image/jpeg",
+                            label: "Foto \(existingCount + idx + 1)",
+                            thumbnailData: thumbData
+                        )
+                    )
+                }
+            }
+            if !loaded.isEmpty {
+                await MainActor.run {
+                    let remaining = max(0, 15 - pendingAttachments.count)
+                    pendingAttachments.append(contentsOf: loaded.prefix(remaining))
+                }
+            }
+        }
+    }
+
+    private func handleImportedFile(_ result: Result<URL, Error>) {
+        if case .success(let url) = result {
+            Task.detached(priority: .userInitiated) {
+                let granted = url.startAccessingSecurityScopedResource()
+                defer { if granted { url.stopAccessingSecurityScopedResource() } }
+                do {
+                    let values = try url.resourceValues(forKeys: [.fileSizeKey])
+                    if let size = values.fileSize, size > 10 * 1024 * 1024 {
+                        await MainActor.run {
+                            mediaErrorMessage = "El archivo supera el límite de 10 MB."
+                        }
+                        return
+                    }
+                    let data = try Data(contentsOf: url, options: .mappedIfSafe)
+                    if data.count > 10 * 1024 * 1024 {
+                        await MainActor.run {
+                            mediaErrorMessage = "El archivo supera el límite de 10 MB."
+                        }
+                        return
+                    }
+                    let ext = url.pathExtension.lowercased()
+                    let encoded: String
+                    let mime: String
+                    var thumb: Data? = nil
+                    if ["jpg", "jpeg", "png", "heic", "webp"].contains(ext) {
+                        thumb = nexusCompressImageToData(data, maxDimension: 360, quality: 0.72)
+                        encoded = nexusCompressImageToBase64(data, maxDimension: 1024, quality: 0.72)
+                        mime = "image/jpeg"
+                    } else if ext == "m4a" || ext == "mp4" {
+                        encoded = data.base64EncodedString()
+                        mime = "audio/mp4"
+                    } else if ext == "mp3" {
+                        encoded = data.base64EncodedString()
+                        mime = "audio/mpeg"
+                    } else if ext == "wav" {
+                        encoded = data.base64EncodedString()
+                        mime = "audio/wav"
+                    } else if ext == "aac" {
+                        encoded = data.base64EncodedString()
+                        mime = "audio/aac"
+                    } else if ext == "ogg" {
+                        encoded = data.base64EncodedString()
+                        mime = "audio/ogg"
+                    } else if ext == "pdf" {
+                        encoded = data.base64EncodedString()
+                        mime = "application/pdf"
+                    } else {
+                        encoded = data.base64EncodedString()
+                        mime = "text/plain"
+                    }
+                    let fileName = url.lastPathComponent
+                    let newAttachment = PendingAttachment(base64: encoded, mimeType: mime, label: fileName, thumbnailData: thumb)
+                    await MainActor.run {
+                        if pendingAttachments.count >= 15 {
+                            mediaErrorMessage = "Puedes adjuntar hasta 15 archivos por mensaje."
+                        } else {
+                            pendingAttachments.append(newAttachment)
+                        }
+                    }
+                } catch {
+                    await MainActor.run {
+                        mediaErrorMessage = "No se pudo leer el archivo seleccionado."
                     }
                 }
             }
