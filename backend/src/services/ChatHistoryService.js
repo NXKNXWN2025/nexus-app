@@ -1,6 +1,7 @@
 'use strict';
 
-const prisma = require('../config/prisma');
+const { PrismaClient } = require('@prisma/client');
+const prisma = new PrismaClient();
 
 const RETENTION_DAYS = 180; // 6 meses
 const RETENTION_MS = RETENTION_DAYS * 24 * 60 * 60 * 1000;
