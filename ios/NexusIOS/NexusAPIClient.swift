@@ -158,6 +158,14 @@ final class NexusAPIClient: ObservableObject {
         self.dailyLimit = self.isPremium ? 100 : 30
         self.monthlyAttachmentsUsed = UserDefaults.standard.integer(forKey: "nexus_monthly_attachments")
         self.refreshAttachmentMonthIfNeeded()
+        // Silent background warm-up ping so Render is already hot before the first photo/audio
+        let warmURL = self.backendURL
+        let warmSession = self.session
+        Task.detached(priority: .utility) {
+            if let url = URL(string: "\(warmURL)/health") {
+                _ = try? await warmSession.data(from: url)
+            }
+        }
     }
 
     var effectiveUserId: String {

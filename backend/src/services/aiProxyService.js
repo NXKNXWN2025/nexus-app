@@ -100,26 +100,27 @@ async function generateMultimodalReply({
     throw err;
   }
 
-  const payload = {
-    contents,
-    generationConfig: {
-      temperature: 0.7,
-      maxOutputTokens: 2048,
-      thinkingConfig: { thinkingLevel: 'minimal' },
-    },
+  const baseGenerationConfig = {
+    temperature: 0.7,
+    maxOutputTokens: 2048,
   };
-
-  if (systemPrompt && String(systemPrompt).trim().length > 0) {
-    payload.systemInstruction = {
-      parts: [{ text: String(systemPrompt) }],
-    };
-  }
 
   const candidateModels = [...new Set([env.geminiModel || 'gemini-3-flash-preview', 'gemini-3-flash-preview', 'gemini-3.1-flash-lite-preview', 'gemini-flash-latest'])];
   let lastError = null;
 
   for (const model of candidateModels) {
     try {
+      const payload = {
+        contents,
+        generationConfig: model.startsWith('gemini-3')
+          ? { ...baseGenerationConfig, thinkingConfig: { thinkingLevel: 'minimal' } }
+          : baseGenerationConfig,
+      };
+      if (systemPrompt && String(systemPrompt).trim().length > 0) {
+        payload.systemInstruction = {
+          parts: [{ text: String(systemPrompt) }],
+        };
+      }
       const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
       const response = await axios.post(url, payload, {
         headers: {
@@ -205,23 +206,22 @@ async function streamMultimodalReply({
     throw err;
   }
 
-  const payload = {
-    contents,
-    generationConfig: {
-      temperature: 0.7,
-      maxOutputTokens: 2048,
-      thinkingConfig: { thinkingLevel: 'minimal' },
-    },
-  };
-  if (systemPrompt && String(systemPrompt).trim().length > 0) {
-    payload.systemInstruction = { parts: [{ text: String(systemPrompt) }] };
-  }
+  const baseGenerationConfig = { temperature: 0.7, maxOutputTokens: 2048 };
 
   const candidateModels = [...new Set([env.geminiModel || 'gemini-3-flash-preview', 'gemini-3-flash-preview', 'gemini-3.1-flash-lite-preview'])];
   let lastError = null;
 
   for (const model of candidateModels) {
     try {
+      const payload = {
+        contents,
+        generationConfig: model.startsWith('gemini-3')
+          ? { ...baseGenerationConfig, thinkingConfig: { thinkingLevel: 'minimal' } }
+          : baseGenerationConfig,
+      };
+      if (systemPrompt && String(systemPrompt).trim().length > 0) {
+        payload.systemInstruction = { parts: [{ text: String(systemPrompt) }] };
+      }
       const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:streamGenerateContent?alt=sse`;
       const response = await axios.post(url, payload, {
         headers: {
