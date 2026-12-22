@@ -2,9 +2,48 @@ import Foundation
 import SwiftUI
 import AVFoundation
 
+/// Referencia ligera y thread-safe del nivel de voz (0...1) para animar a 60 fps
+/// sin disparar diffs ni recompilaciones de SwiftUI.
+final class LiveAudioLevelMeter {
+    private let lock = NSLock()
+    private var _targetLevel: CGFloat = 0.0
+    private var _lastUpdate: CFAbsoluteTime = 0
+
+    func update(rawLevel: CGFloat) {
+        let clamped = max(0.0, min(1.0, rawLevel))
+        lock.lock()
+        if clamped >= _targetLevel {
+            _targetLevel = _targetLevel * 0.25 + clamped * 0.75
+        } else {
+            _targetLevel = _targetLevel * 0.65 + clamped * 0.35
+        }
+        _lastUpdate = CFAbsoluteTimeGetCurrent()
+        lock.unlock()
+    }
+
+    func reset() {
+        lock.lock()
+        _targetLevel = 0.0
+        _lastUpdate = CFAbsoluteTimeGetCurrent()
+        lock.unlock()
+    }
+
+    func readDecayed() -> CGFloat {
+        lock.lock()
+        let age = CFAbsoluteTimeGetCurrent() - _lastUpdate
+        if age > 0.14 {
+            _targetLevel *= 0.88
+            if _targetLevel < 0.005 { _targetLevel = 0.0 }
+        }
+        let val = _targetLevel
+        lock.unlock()
+        return val
+    }
+}
+
 /// Gestor de voz bidireccional en tiempo real para **Áurea**.
-/// Se conecta mediante token efímero v1beta emitido por el backend de Nexus,
-/// sin exponer nunca claves privadas en el dispositivo.
+/// Arquitectura thread-safe: todo el audio, conversión PCM, cola de reproducción
+/// y envíos WebSocket ocurren en `audioQueue` (nunca bloquean el hilo principal ni CoreAudio).
 final class NexusLiveVoiceManager: NSObject, ObservableObject {
     @Published var isConnected = false
     @Published var isConnecting = false
@@ -14,7 +53,12 @@ final class NexusLiveVoiceManager: NSObject, ObservableObject {
     @Published var userTranscript = ""
     @Published var aiTranscript = ""
     @Published var errorMessage: String? = nil
-    @Published var visualizerBars: [CGFloat] = Array(repeating: 0.08, count: 32)
+
+    /// Medidor en tiempo real leído directamente por el Canvas a 60 fps.
+    let levelMeter = LiveAudioLevelMeter()
+
+    private let audioQueue = DispatchQueue(label: "com.nexus.aurea.audio", qos: .userInteractive)
+    private let stateLock = NSLock()
 
     private var webSocketTask: URLSessionWebSocketTask?
     private var urlSession: URLSession?
@@ -22,45 +66,49 @@ final class NexusLiveVoiceManager: NSObject, ObservableObject {
     private var playerNode: AVAudioPlayerNode?
     private var pcmPlaybackFormat: AVAudioFormat?
     private var pendingMicPCM = Data()
-    private var isStopped = true
+
+    private var _isStopped = true
+    private var _isMuted = false
+    private var _isSetupComplete = false
+    private var _isAiSpeaking = false
+    private var _shouldResetAiTranscript = false
+
     private var aiSpeakingResetWorkItem: DispatchWorkItem?
-    private var shouldResetAiTranscript = false
-
-    private let barCount = 32
     private let pcmSendChunkBytes = 3200 // 100 ms de PCM 16 kHz, 16-bit LE, mono
-    private var smoothedLevel: CGFloat = 0.08
-    private var idleDecayTimer: Timer?
 
-    deinit {
-        idleDecayTimer?.invalidate()
-        stopSession()
+    private var isStopped: Bool {
+        get { stateLock.lock(); defer { stateLock.unlock() }; return _isStopped }
+        set { stateLock.lock(); _isStopped = newValue; stateLock.unlock() }
     }
 
-    private func startIdleDecayTimer() {
-        idleDecayTimer?.invalidate()
-        idleDecayTimer = Timer.scheduledTimer(withTimeInterval: 0.033, repeats: true) { [weak self] _ in
-            guard let self = self, !self.isStopped else { return }
-            let isQuiet = self.isMuted || (!self.isAiSpeaking && self.smoothedLevel <= 0.09)
-            if isQuiet {
-                self.smoothedLevel = max(0.06, self.smoothedLevel * 0.84)
-                let decay = self.smoothedLevel
-                DispatchQueue.main.async {
-                    var next = self.visualizerBars
-                    for i in 0..<next.count {
-                        next[i] = max(0.06, next[i] * 0.86)
-                    }
-                    if decay > 0.065 {
-                        next[next.count - 1] = decay
-                    }
-                    self.visualizerBars = next
-                }
-            }
-        }
+    private var mutedFlag: Bool {
+        get { stateLock.lock(); defer { stateLock.unlock() }; return _isMuted }
+        set { stateLock.lock(); _isMuted = newValue; stateLock.unlock() }
+    }
+
+    private var setupCompleteFlag: Bool {
+        get { stateLock.lock(); defer { stateLock.unlock() }; return _isSetupComplete }
+        set { stateLock.lock(); _isSetupComplete = newValue; stateLock.unlock() }
+    }
+
+    private var aiSpeakingFlag: Bool {
+        get { stateLock.lock(); defer { stateLock.unlock() }; return _isAiSpeaking }
+        set { stateLock.lock(); _isAiSpeaking = newValue; stateLock.unlock() }
+    }
+
+    deinit {
+        stopSession()
     }
 
     func startSession(api: NexusAPIClient) {
         guard !isConnecting && !isConnected else { return }
         isStopped = false
+        mutedFlag = false
+        setupCompleteFlag = false
+        aiSpeakingFlag = false
+        _shouldResetAiTranscript = false
+        levelMeter.reset()
+
         DispatchQueue.main.async {
             self.errorMessage = nil
             self.isConnecting = true
@@ -69,7 +117,6 @@ final class NexusLiveVoiceManager: NSObject, ObservableObject {
             self.userTranscript = ""
             self.aiTranscript = ""
             self.statusText = "Solicitando micrófono..."
-            self.visualizerBars = Array(repeating: 0.08, count: self.barCount)
         }
 
         requestMicrophonePermission { [weak self] granted in
@@ -107,7 +154,8 @@ final class NexusLiveVoiceManager: NSObject, ObservableObject {
                     return
                 }
 
-                await MainActor.run {
+                self.audioQueue.async {
+                    guard !self.isStopped else { return }
                     self.openWebSocketAndAudio(url: url, setupMessage: result.setupMessage)
                 }
             }
@@ -147,6 +195,7 @@ final class NexusLiveVoiceManager: NSObject, ObservableObject {
 
     private func openWebSocketAndAudio(url: URL, setupMessage: String?) {
         guard !isStopped else { return }
+
         let config = URLSessionConfiguration.default
         config.timeoutIntervalForRequest = 30
         config.timeoutIntervalForResource = 0
@@ -170,14 +219,35 @@ final class NexusLiveVoiceManager: NSObject, ObservableObject {
     }
 
     private func setupAndStartAudio() {
+        guard !isStopped else { return }
         do {
             let audioSession = AVAudioSession.sharedInstance()
-            try audioSession.setCategory(
-                .playAndRecord,
-                mode: .voiceChat,
-                options: [.defaultToSpeaker, .allowBluetooth]
-            )
+            do {
+                try audioSession.setCategory(
+                    .playAndRecord,
+                    mode: .voiceChat,
+                    options: [.defaultToSpeaker, .allowBluetooth, .allowBluetoothA2DP]
+                )
+            } catch {
+                try audioSession.setCategory(
+                    .playAndRecord,
+                    mode: .default,
+                    options: [.defaultToSpeaker, .allowBluetooth]
+                )
+            }
             try audioSession.setActive(true)
+
+            // Si no hay audífonos conectados, prioriza el altavoz para voz clara
+            let currentOutputs = audioSession.currentRoute.outputs
+            let hasExternalOutput = currentOutputs.contains {
+                $0.portType == .headphones ||
+                $0.portType == .bluetoothA2DP ||
+                $0.portType == .bluetoothHFP ||
+                $0.portType == .bluetoothLE
+            }
+            if !hasExternalOutput {
+                try? audioSession.overrideOutputAudioPort(.speaker)
+            }
 
             let engine = AVAudioEngine()
             let player = AVAudioPlayerNode()
@@ -215,54 +285,67 @@ final class NexusLiveVoiceManager: NSObject, ObservableObject {
             pendingMicPCM.removeAll(keepingCapacity: true)
 
             inputNode.removeTap(onBus: 0)
-            inputNode.installTap(onBus: 0, bufferSize: 2048, format: inputFormat) { [weak self] buffer, _ in
+            inputNode.installTap(onBus: 0, bufferSize: 1024, format: inputFormat) { [weak self] buffer, _ in
                 guard let self = self, !self.isStopped else { return }
 
-                // Nivel RMS en tiempo real del usuario para el visualizador monocromático
+                // Extraer nivel RMS rápido (sin locks pesados ni DispatchQueue.main)
+                var rms: Float = 0
                 if let channelData = buffer.floatChannelData?[0] {
                     let count = Int(buffer.frameLength)
                     if count > 0 {
                         var sum: Float = 0
-                        for i in 0..<count {
-                            let sample = channelData[i]
-                            sum += sample * sample
+                        var i = 0
+                        while i < count {
+                            let s = channelData[i]
+                            sum += s * s
+                            i += 1
                         }
-                        let rms = sqrt(sum / Float(count))
-                        let level = min(1.0, max(0.06, CGFloat(rms) * 6.5))
-                        if !self.isMuted && !self.isAiSpeaking {
-                            self.pushVisualizerLevel(level)
-                        }
+                        rms = sqrt(sum / Float(count))
                     }
                 }
 
-                guard !self.isMuted else { return }
-
-                let ratio = targetFormat.sampleRate / inputFormat.sampleRate
-                let capacity = AVAudioFrameCount(Double(buffer.frameLength) * ratio + 32)
-                guard let convertedBuffer = AVAudioPCMBuffer(pcmFormat: targetFormat, frameCapacity: capacity) else {
-                    return
+                if !self.mutedFlag && !self.aiSpeakingFlag {
+                    let visualLevel = min(1.0, max(0.0, CGFloat(rms) * 7.5))
+                    self.levelMeter.update(rawLevel: visualLevel)
                 }
 
-                var didSupplyInput = false
-                var convError: NSError? = nil
-                let status = converter.convert(to: convertedBuffer, error: &convError) { _, outStatus in
-                    if didSupplyInput {
-                        outStatus.pointee = .noDataNow
-                        return nil
+                // No enviar PCM hasta completar setupComplete y si no está silenciado
+                guard self.setupCompleteFlag && !self.mutedFlag else { return }
+
+                // Copia liviana para convertir/enviar fuera del hilo de tiempo real de CoreAudio
+                guard let copy = AVAudioPCMBuffer(pcmFormat: buffer.format, frameCapacity: buffer.frameLength),
+                      let srcPtr = buffer.floatChannelData,
+                      let dstPtr = copy.floatChannelData else { return }
+                copy.frameLength = buffer.frameLength
+                let channels = Int(buffer.format.channelCount)
+                let frameBytes = Int(buffer.frameLength) * MemoryLayout<Float>.size
+                for ch in 0..<channels {
+                    memcpy(dstPtr[ch], srcPtr[ch], frameBytes)
+                }
+
+                self.audioQueue.async { [weak self] in
+                    guard let self = self, !self.isStopped, self.setupCompleteFlag, !self.mutedFlag else { return }
+                    let ratio = targetFormat.sampleRate / inputFormat.sampleRate
+                    let capacity = AVAudioFrameCount(Double(copy.frameLength) * ratio + 64)
+                    guard let converted = AVAudioPCMBuffer(pcmFormat: targetFormat, frameCapacity: capacity) else { return }
+
+                    var supplied = false
+                    var convErr: NSError? = nil
+                    let status = converter.convert(to: converted, error: &convErr) { _, outStatus in
+                        if supplied {
+                            outStatus.pointee = .noDataNow
+                            return nil
+                        }
+                        supplied = true
+                        outStatus.pointee = .haveData
+                        return copy
                     }
-                    didSupplyInput = true
-                    outStatus.pointee = .haveData
-                    return buffer
-                }
+                    guard convErr == nil, status != .error, converted.frameLength > 0,
+                          let int16Ptr = converted.int16ChannelData?[0] else { return }
 
-                guard convError == nil, status != .error, convertedBuffer.frameLength > 0,
-                      let int16Ptr = convertedBuffer.int16ChannelData?[0] else {
-                    return
+                    let bytes = Int(converted.frameLength) * MemoryLayout<Int16>.size
+                    self.enqueueAndSendMicPCM(Data(bytes: int16Ptr, count: bytes))
                 }
-
-                let byteCount = Int(convertedBuffer.frameLength) * MemoryLayout<Int16>.size
-                let chunkData = Data(bytes: int16Ptr, count: byteCount)
-                self.enqueueAndSendMicPCM(chunkData)
             }
 
             engine.prepare()
@@ -272,9 +355,6 @@ final class NexusLiveVoiceManager: NSObject, ObservableObject {
             self.audioEngine = engine
             self.playerNode = player
             self.pcmPlaybackFormat = playbackFormat
-            DispatchQueue.main.async {
-                self.startIdleDecayTimer()
-            }
         } catch {
             handleConnectionError("Error de audio: \(error.localizedDescription)")
         }
@@ -283,21 +363,11 @@ final class NexusLiveVoiceManager: NSObject, ObservableObject {
     private func enqueueAndSendMicPCM(_ data: Data) {
         pendingMicPCM.append(data)
         while pendingMicPCM.count >= pcmSendChunkBytes {
-            let chunk = pendingMicPCM.prefix(pcmSendChunkBytes)
+            let chunk = Data(pendingMicPCM.prefix(pcmSendChunkBytes))
             pendingMicPCM.removeFirst(pcmSendChunkBytes)
-            let b64 = Data(chunk).base64EncodedString()
-            let jsonObj: [String: Any] = [
-                "realtimeInput": [
-                    "audio": [
-                        "mimeType": "audio/pcm;rate=16000",
-                        "data": b64
-                    ]
-                ]
-            ]
-            if let encoded = try? JSONSerialization.data(withJSONObject: jsonObj),
-               let text = String(data: encoded, encoding: .utf8) {
-                webSocketTask?.send(.string(text)) { _ in }
-            }
+            let b64 = chunk.base64EncodedString()
+            let jsonText = "{\"realtimeInput\":{\"audio\":{\"mimeType\":\"audio/pcm;rate=16000\",\"data\":\"\(b64)\"}}}"
+            webSocketTask?.send(.string(jsonText)) { _ in }
         }
     }
 
@@ -307,15 +377,19 @@ final class NexusLiveVoiceManager: NSObject, ObservableObject {
             guard let self = self, !self.isStopped else { return }
             switch result {
             case .success(let message):
+                let payloadData: Data?
                 switch message {
                 case .string(let text):
-                    if let data = text.data(using: .utf8) {
+                    payloadData = text.data(using: .utf8)
+                case .data(let data):
+                    payloadData = data
+                @unknown default:
+                    payloadData = nil
+                }
+                if let data = payloadData {
+                    self.audioQueue.async {
                         self.handleIncomingJSON(data)
                     }
-                case .data(let data):
-                    self.handleIncomingJSON(data)
-                @unknown default:
-                    break
                 }
                 self.receiveLoop()
             case .failure(let error):
@@ -327,13 +401,15 @@ final class NexusLiveVoiceManager: NSObject, ObservableObject {
     }
 
     private func handleIncomingJSON(_ data: Data) {
-        guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return }
+        guard !isStopped,
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return }
 
         if json["setupComplete"] != nil {
+            setupCompleteFlag = true
             DispatchQueue.main.async {
                 self.isConnecting = false
                 self.isConnected = true
-                self.statusText = "Áurea te escucha"
+                self.statusText = self.mutedFlag ? "Micrófono en silencio" : "Áurea te escucha"
             }
             return
         }
@@ -343,10 +419,11 @@ final class NexusLiveVoiceManager: NSObject, ObservableObject {
         if let interrupted = serverContent["interrupted"] as? Bool, interrupted {
             playerNode?.stop()
             playerNode?.play()
+            aiSpeakingFlag = false
             aiSpeakingResetWorkItem?.cancel()
             DispatchQueue.main.async {
                 self.isAiSpeaking = false
-                self.statusText = self.isMuted ? "Micrófono en silencio" : "Áurea te escucha"
+                self.statusText = self.mutedFlag ? "Micrófono en silencio" : "Áurea te escucha"
             }
             return
         }
@@ -360,10 +437,11 @@ final class NexusLiveVoiceManager: NSObject, ObservableObject {
 
         if let outputTx = serverContent["outputTranscription"] as? [String: Any],
            let text = outputTx["text"] as? String, !text.isEmpty {
+            let shouldReset = _shouldResetAiTranscript
+            if shouldReset { _shouldResetAiTranscript = false }
             DispatchQueue.main.async {
-                if self.shouldResetAiTranscript {
+                if shouldReset {
                     self.aiTranscript = text
-                    self.shouldResetAiTranscript = false
                 } else {
                     self.aiTranscript += text
                 }
@@ -377,21 +455,23 @@ final class NexusLiveVoiceManager: NSObject, ObservableObject {
                    let mime = inlineData["mimeType"] as? String,
                    mime.lowercased().hasPrefix("audio/pcm"),
                    let b64 = inlineData["data"] as? String,
-                   let pcmData = Data(base64Encoded: b64) {
+                   let pcmData = Data(base64Encoded: b64),
+                   pcmData.count >= 4 {
                     playIncomingPCM24k(pcmData)
                 }
             }
         }
 
         if let turnComplete = serverContent["turnComplete"] as? Bool, turnComplete {
-            shouldResetAiTranscript = true
+            _shouldResetAiTranscript = true
         }
     }
 
     private func playIncomingPCM24k(_ pcmData: Data) {
-        guard let player = playerNode,
+        guard !isStopped,
+              let player = playerNode,
               let format = pcmPlaybackFormat,
-              pcmData.count >= 2 else { return }
+              pcmData.count >= 4 else { return }
 
         let sampleCount = pcmData.count / MemoryLayout<Int16>.size
         guard let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(sampleCount)),
@@ -410,16 +490,20 @@ final class NexusLiveVoiceManager: NSObject, ObservableObject {
         }
 
         let rms = sqrt(sum / Float(max(1, sampleCount)))
-        let level = min(1.0, max(0.08, CGFloat(rms) * 4.5))
-        pushVisualizerLevel(level)
+        let level = min(1.0, max(0.0, CGFloat(rms) * 5.2))
+        levelMeter.update(rawLevel: level)
 
-        DispatchQueue.main.async {
-            if !self.isConnected {
-                self.isConnected = true
-                self.isConnecting = false
+        let wasSpeaking = aiSpeakingFlag
+        aiSpeakingFlag = true
+        if !wasSpeaking {
+            DispatchQueue.main.async {
+                if !self.isConnected {
+                    self.isConnected = true
+                    self.isConnecting = false
+                }
+                self.isAiSpeaking = true
+                self.statusText = "Áurea está hablando"
             }
-            self.isAiSpeaking = true
-            self.statusText = "Áurea está hablando"
         }
 
         player.scheduleBuffer(buffer, completionHandler: nil)
@@ -430,52 +514,37 @@ final class NexusLiveVoiceManager: NSObject, ObservableObject {
         aiSpeakingResetWorkItem?.cancel()
         let resetItem = DispatchWorkItem { [weak self] in
             guard let self = self, !self.isStopped else { return }
-            self.isAiSpeaking = false
-            self.statusText = self.isMuted ? "Micrófono en silencio" : "Áurea te escucha"
+            self.aiSpeakingFlag = false
+            DispatchQueue.main.async {
+                self.isAiSpeaking = false
+                self.statusText = self.mutedFlag ? "Micrófono en silencio" : "Áurea te escucha"
+            }
         }
         aiSpeakingResetWorkItem = resetItem
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.65, execute: resetItem)
-    }
-
-    private func pushVisualizerLevel(_ level: CGFloat) {
-        DispatchQueue.main.async {
-            // Ataque rápido y caída orgánica para movimiento sedoso a 60 fps
-            let target = max(0.06, min(1.0, level))
-            if target > self.smoothedLevel {
-                self.smoothedLevel = self.smoothedLevel * 0.35 + target * 0.65
-            } else {
-                self.smoothedLevel = self.smoothedLevel * 0.72 + target * 0.28
-            }
-            var next = self.visualizerBars
-            next.append(self.smoothedLevel)
-            if next.count > self.barCount {
-                next.removeFirst(next.count - self.barCount)
-            }
-            // Suavizado ligero entre barras vecinas para espectro continuo
-            var blended = next
-            if next.count >= 3 {
-                for i in 1..<(next.count - 1) {
-                    blended[i] = next[i - 1] * 0.18 + next[i] * 0.64 + next[i + 1] * 0.18
-                }
-            }
-            self.visualizerBars = blended
-        }
+        audioQueue.asyncAfter(deadline: .now() + 0.65, execute: resetItem)
     }
 
     func toggleMute() {
-        let nextMuted = !isMuted
+        let nextMuted = !mutedFlag
+        mutedFlag = nextMuted
         isMuted = nextMuted
         if nextMuted {
-            let endMsg = "{\"realtimeInput\":{\"audioStreamEnd\":true}}"
-            webSocketTask?.send(.string(endMsg)) { _ in }
-            statusText = isAiSpeaking ? "Áurea está hablando" : "Micrófono en silencio"
+            levelMeter.reset()
+            audioQueue.async { [weak self] in
+                let endMsg = "{\"realtimeInput\":{\"audioStreamEnd\":true}}"
+                self?.webSocketTask?.send(.string(endMsg)) { _ in }
+            }
+            statusText = aiSpeakingFlag ? "Áurea está hablando" : "Micrófono en silencio"
         } else {
-            statusText = isAiSpeaking ? "Áurea está hablando" : "Áurea te escucha"
+            statusText = aiSpeakingFlag ? "Áurea está hablando" : "Áurea te escucha"
         }
         NexusHaptics.light()
     }
 
     private func handleConnectionError(_ message: String) {
+        setupCompleteFlag = false
+        aiSpeakingFlag = false
+        levelMeter.reset()
         DispatchQueue.main.async {
             self.isConnecting = false
             self.isConnected = false
@@ -486,29 +555,11 @@ final class NexusLiveVoiceManager: NSObject, ObservableObject {
     }
 
     func stopSession() {
-        guard !isStopped || webSocketTask != nil || audioEngine != nil else { return }
         isStopped = true
-        idleDecayTimer?.invalidate()
-        idleDecayTimer = nil
-        aiSpeakingResetWorkItem?.cancel()
-        aiSpeakingResetWorkItem = nil
-
-        if let engine = audioEngine {
-            engine.inputNode.removeTap(onBus: 0)
-            playerNode?.stop()
-            engine.stop()
-        }
-        audioEngine = nil
-        playerNode = nil
-        pcmPlaybackFormat = nil
-        pendingMicPCM.removeAll()
-
-        webSocketTask?.cancel(with: .normalClosure, reason: nil)
-        webSocketTask = nil
-        urlSession?.invalidateAndCancel()
-        urlSession = nil
-
-        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        setupCompleteFlag = false
+        aiSpeakingFlag = false
+        mutedFlag = false
+        levelMeter.reset()
 
         DispatchQueue.main.async {
             self.isConnected = false
@@ -516,41 +567,174 @@ final class NexusLiveVoiceManager: NSObject, ObservableObject {
             self.isAiSpeaking = false
             self.isMuted = false
             self.statusText = "Listo para hablar con Áurea"
-            self.visualizerBars = Array(repeating: 0.08, count: self.barCount)
+        }
+
+        audioQueue.async { [weak self] in
+            guard let self = self else { return }
+            self.aiSpeakingResetWorkItem?.cancel()
+            self.aiSpeakingResetWorkItem = nil
+
+            if let engine = self.audioEngine {
+                engine.inputNode.removeTap(onBus: 0)
+                self.playerNode?.stop()
+                engine.stop()
+            }
+            self.audioEngine = nil
+            self.playerNode = nil
+            self.pcmPlaybackFormat = nil
+            self.pendingMicPCM.removeAll()
+
+            self.webSocketTask?.cancel(with: .normalClosure, reason: nil)
+            self.webSocketTask = nil
+            self.urlSession?.invalidateAndCancel()
+            self.urlSession = nil
+
+            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
         }
     }
 }
 
-/// Visualizador de espectro de onda en tiempo real — exclusivamente blanco y negro de alto contraste.
-struct MonochromeAudioVisualizerView: View {
-    let levels: [CGFloat]
-    var barWidth: CGFloat = 4
-    var spacing: CGFloat = 3.5
-    var maxHeight: CGFloat = 132
+private struct AureaParticleSeed {
+    let radiusFactor: CGFloat
+    let angleOffset: Double
+    let speed: Double
+    let tiltX: Double
+    let tiltY: Double
+    let baseSize: CGFloat
+    let brightness: Double
+}
+
+/// Visualizador moderno de partículas 3D + halo armónico en blanco y negro puro a 60 fps.
+/// No dispara diffs ni recomposiciones de SwiftUI (render directo en `Canvas`).
+struct AureaParticleOrbVisualizerView: View {
+    let levelMeter: LiveAudioLevelMeter
+    let isMuted: Bool
+    let isAiSpeaking: Bool
+    let isConnecting: Bool
+
+    private let particles: [AureaParticleSeed] = (0..<115).map { i in
+        let seed = Double(i) * 1.61803398875
+        let frac1 = (sin(seed * 12.9898) * 43758.5453).truncatingRemainder(dividingBy: 1.0)
+        let frac2 = (sin(seed * 78.233) * 24634.6345).truncatingRemainder(dividingBy: 1.0)
+        let frac3 = (sin(seed * 39.425) * 19283.4712).truncatingRemainder(dividingBy: 1.0)
+        let abs1 = abs(frac1)
+        let abs2 = abs(frac2)
+        let abs3 = abs(frac3)
+        let direction = i % 2 == 0 ? 1.0 : -1.0
+        return AureaParticleSeed(
+            radiusFactor: 0.56 + CGFloat(abs1) * 0.42,
+            angleOffset: abs2 * Double.pi * 2.0,
+            speed: (0.28 + abs3 * 0.72) * direction,
+            tiltX: (abs1 - 0.5) * 1.55,
+            tiltY: (abs2 - 0.5) * 1.15,
+            baseSize: 1.1 + CGFloat(abs3) * 2.2,
+            brightness: 0.35 + abs1 * 0.65
+        )
+    }
 
     var body: some View {
-        HStack(alignment: .center, spacing: spacing) {
-            ForEach(Array(levels.enumerated()), id: \.offset) { idx, rawLevel in
-                let count = max(1, levels.count - 1)
-                let normalizedPos = CGFloat(idx) / CGFloat(count)
-                let bell = sin(normalizedPos * .pi)
-                let envelope = 0.22 + 0.78 * bell
-                let clamped = max(0.06, min(1.0, rawLevel))
-                let height = max(6, clamped * envelope * maxHeight)
-                let opacity = Double(0.35 + 0.65 * min(1.0, clamped * 1.2))
+        TimelineView(.animation(minimumInterval: 1.0 / 60.0)) { timeline in
+            let t = timeline.date.timeIntervalSinceReferenceDate
+            let rawLevel = isMuted ? 0.0 : levelMeter.readDecayed()
+            let energy = min(1.0, max(0.0, rawLevel))
 
-                Capsule(style: .continuous)
-                    .fill(Color.white.opacity(opacity))
-                    .frame(width: barWidth, height: height)
+            Canvas { context, size in
+                let cx = size.width * 0.5
+                let cy = size.height * 0.5
+                let center = CGPoint(x: cx, y: cy)
+                let baseR = min(size.width, size.height) * 0.42
+                let breathe = sin(t * (isAiSpeaking ? 3.2 : 1.7)) * 0.035
+                let pulseScale = CGFloat(1.0 + breathe) + energy * (isAiSpeaking ? 0.24 : 0.30)
+
+                // 1. Resplandor monocromático suave alrededor del núcleo
+                let glowRadius = baseR * (1.05 + energy * 0.55)
+                let glowGradient = Gradient(colors: [
+                    Color.white.opacity(Double(0.14 + energy * 0.22)),
+                    Color.white.opacity(Double(0.05 + energy * 0.08)),
+                    Color.clear
+                ])
+                context.fill(
+                    Path(ellipseIn: CGRect(x: cx - glowRadius, y: cy - glowRadius, width: glowRadius * 2, height: glowRadius * 2)),
+                    with: .radialGradient(glowGradient, center: center, startRadius: baseR * 0.15, endRadius: glowRadius)
+                )
+
+                // 2. Anillos armónicos sutiles que reaccionan a la voz
+                let ringCount = 2
+                for rIdx in 0..<ringCount {
+                    let phase = t * (isAiSpeaking ? 2.4 : 1.3) + Double(rIdx) * 1.4
+                    var ringPath = Path()
+                    let steps = 72
+                    for s in 0...steps {
+                        let a = (Double(s) / Double(steps)) * Double.pi * 2.0
+                        let wave = sin(a * (rIdx == 0 ? 6.0 : 4.0) + phase) * (0.02 + Double(energy) * 0.11)
+                        let rr = Double(baseR) * (rIdx == 0 ? 0.56 : 0.72) * (1.0 + wave) * (1.0 + Double(energy) * 0.14)
+                        let pt = CGPoint(x: cx + CGFloat(cos(a) * rr), y: cy + CGFloat(sin(a) * rr))
+                        if s == 0 {
+                            ringPath.move(to: pt)
+                        } else {
+                            ringPath.addLine(to: pt)
+                        }
+                    }
+                    ringPath.closeSubpath()
+                    let ringAlpha = rIdx == 0 ? (0.28 + Double(energy) * 0.45) : (0.12 + Double(energy) * 0.25)
+                    context.stroke(ringPath, with: .color(Color.white.opacity(ringAlpha)), lineWidth: rIdx == 0 ? 1.2 : 0.8)
+                }
+
+                // 3. Partículas orbitales 3D en blanco puro con profundidad
+                let speedMult = isConnecting ? 0.55 : (isMuted ? 0.35 : (1.0 + Double(energy) * 1.85))
+                let spread = isMuted ? 0.78 : (1.0 + Double(energy) * 0.34)
+                let baseRD = Double(baseR)
+                for p in particles {
+                    let ang = p.angleOffset + t * p.speed * speedMult
+                    let rr = baseRD * Double(p.radiusFactor) * spread
+                    let x0 = cos(ang) * rr
+                    let z0 = sin(ang) * rr
+                    let y0 = sin(ang * 2.0 + p.tiltX) * rr * 0.22
+
+                    // Rotación 3D en X y Y
+                    let cy1 = cos(p.tiltX)
+                    let sy1 = sin(p.tiltX)
+                    let y1 = y0 * cy1 - z0 * sy1
+                    let z1 = y0 * sy1 + z0 * cy1
+
+                    let cx2 = cos(p.tiltY)
+                    let sx2 = sin(p.tiltY)
+                    let x2 = x0 * cx2 + z1 * sx2
+                    let z2 = -x0 * sx2 + z1 * cx2
+
+                    let depth = max(0.0, min(1.0, (z2 / max(1.0, baseRD)) * 0.5 + 0.5))
+                    let ptSize = p.baseSize * CGFloat(0.62 + depth * 0.85) * (1.0 + energy * 0.42)
+                    let alpha = p.brightness * (0.16 + depth * 0.84) * (isMuted ? 0.45 : (0.72 + Double(energy) * 0.28))
+
+                    let px = cx + CGFloat(x2)
+                    let py = cy + CGFloat(y1)
+                    let rect = CGRect(x: px - ptSize * 0.5, y: py - ptSize * 0.5, width: ptSize, height: ptSize)
+                    context.fill(Path(ellipseIn: rect), with: .color(Color.white.opacity(alpha)))
+                }
+
+                // 4. Núcleo central luminoso minimalista
+                let coreR = baseR * 0.21 * pulseScale
+                let coreGradient = Gradient(colors: [
+                    Color.white.opacity(isMuted ? 0.35 : 0.98),
+                    Color.white.opacity(isMuted ? 0.14 : 0.45),
+                    Color.clear
+                ])
+                context.fill(
+                    Path(ellipseIn: CGRect(x: cx - coreR * 1.4, y: cy - coreR * 1.4, width: coreR * 2.8, height: coreR * 2.8)),
+                    with: .radialGradient(coreGradient, center: center, startRadius: coreR * 0.1, endRadius: coreR * 1.4)
+                )
+                context.fill(
+                    Path(ellipseIn: CGRect(x: cx - coreR * 0.52, y: cy - coreR * 0.52, width: coreR * 1.04, height: coreR * 1.04)),
+                    with: .color(Color.white.opacity(isMuted ? 0.45 : 1.0))
+                )
             }
         }
-        .frame(maxWidth: .infinity, minHeight: maxHeight, maxHeight: maxHeight, alignment: .center)
-        .drawingGroup()
-        .animation(.interpolatingSpring(stiffness: 220, damping: 22), value: levels)
+        .frame(maxWidth: .infinity)
+        .frame(height: 260)
     }
 }
 
-/// Pantalla completa de conversación de voz en tiempo real con Áurea (estética B&N de alto contraste).
+/// Pantalla completa de conversación de voz en tiempo real con Áurea (partículas B&N de alto contraste).
 struct AureaLiveVoiceView: View {
     @EnvironmentObject var api: NexusAPIClient
     @Environment(\.dismiss) private var dismiss
@@ -590,15 +774,15 @@ struct AureaLiveVoiceView: View {
 
                 Spacer()
 
-                // Visualizador monocromático reactivo
-                VStack(spacing: 28) {
-                    MonochromeAudioVisualizerView(
-                        levels: manager.visualizerBars,
-                        barWidth: 4.5,
-                        spacing: 4,
-                        maxHeight: 148
+                // Orbe de partículas interactivo a 60 fps
+                VStack(spacing: 20) {
+                    AureaParticleOrbVisualizerView(
+                        levelMeter: manager.levelMeter,
+                        isMuted: manager.isMuted,
+                        isAiSpeaking: manager.isAiSpeaking,
+                        isConnecting: manager.isConnecting
                     )
-                    .padding(.horizontal, 20)
+                    .padding(.horizontal, 12)
 
                     HStack(spacing: 8) {
                         if manager.isConnecting {
@@ -613,7 +797,7 @@ struct AureaLiveVoiceView: View {
                         }
                         Text(manager.statusText)
                             .font(.subheadline.weight(.medium))
-                            .foregroundColor(.white.opacity(0.82))
+                            .foregroundColor(.white.opacity(0.84))
                     }
                 }
 
@@ -655,7 +839,7 @@ struct AureaLiveVoiceView: View {
                     }
                 }
                 .padding(.horizontal, 28)
-                .padding(.top, 36)
+                .padding(.top, 24)
                 .frame(minHeight: 110)
 
                 Spacer()
