@@ -2,13 +2,18 @@ import SwiftUI
 import ContactsUI
 
 struct IOSContactPickerSheet: UIViewControllerRepresentable {
-    var onSelect: (String, String) -> Void
+    var onSelect: (String, String, String?) -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator(onSelect: onSelect) }
 
     func makeUIViewController(context: Context) -> CNContactPickerViewController {
         let picker = CNContactPickerViewController()
-        picker.displayedPropertyKeys = [CNContactPhoneNumbersKey, CNContactGivenNameKey, CNContactFamilyNameKey]
+        picker.displayedPropertyKeys = [
+            CNContactPhoneNumbersKey,
+            CNContactGivenNameKey,
+            CNContactFamilyNameKey,
+            CNContactThumbnailImageDataKey
+        ]
         picker.delegate = context.coordinator
         return picker
     }
@@ -16,8 +21,8 @@ struct IOSContactPickerSheet: UIViewControllerRepresentable {
     func updateUIViewController(_ uiViewController: CNContactPickerViewController, context: Context) {}
 
     final class Coordinator: NSObject, CNContactPickerDelegate {
-        let onSelect: (String, String) -> Void
-        init(onSelect: @escaping (String, String) -> Void) { self.onSelect = onSelect }
+        let onSelect: (String, String, String?) -> Void
+        init(onSelect: @escaping (String, String, String?) -> Void) { self.onSelect = onSelect }
 
         func contactPicker(_ picker: CNContactPickerViewController, didSelect contact: CNContact) {
             let fullName = [contact.givenName, contact.familyName]
@@ -25,8 +30,9 @@ struct IOSContactPickerSheet: UIViewControllerRepresentable {
                 .filter { !$0.isEmpty }
                 .joined(separator: " ")
             let phone = contact.phoneNumbers.first?.value.stringValue.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            let photoB64 = contact.thumbnailImageData?.base64EncodedString()
             if !phone.isEmpty {
-                onSelect(fullName.isEmpty ? phone : fullName, phone)
+                onSelect(fullName.isEmpty ? phone : fullName, phone, photoB64)
             }
         }
     }
@@ -37,12 +43,28 @@ struct SupportContactItem: Identifiable, Codable {
     var name: String
     var relation: String
     var phone: String
+    var photoBase64: String?
+    var pendingIssues: [String]
 
-    init(id: UUID = UUID(), name: String, relation: String, phone: String) {
+    init(id: UUID = UUID(), name: String, relation: String, phone: String, photoBase64: String? = nil, pendingIssues: [String] = []) {
         self.id = id
         self.name = name
         self.relation = relation
         self.phone = phone
+        self.photoBase64 = photoBase64
+        self.pendingIssues = pendingIssues
+    }
+
+    enum CodingKeys: String, CodingKey { case id, name, relation, phone, photoBase64, pendingIssues }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        name = try c.decode(String.self, forKey: .name)
+        relation = try c.decodeIfPresent(String.self, forKey: .relation) ?? "Cercano"
+        phone = try c.decode(String.self, forKey: .phone)
+        photoBase64 = try c.decodeIfPresent(String.self, forKey: .photoBase64)
+        pendingIssues = try c.decodeIfPresent([String].self, forKey: .pendingIssues) ?? []
     }
 }
 
@@ -77,6 +99,8 @@ struct NexusWellnessView: View {
 
     @State private var contacts: [SupportContactItem] = []
     @State private var showAddContact = false
+    @State private var selectedTherapyContactId: UUID? = nil
+    @State private var newIssueText = ""
     @State private var newName = ""
     @State private var newRelation = "Psicólogo/a"
     @State private var newPhone = ""
@@ -258,38 +282,72 @@ struct NexusWellnessView: View {
                             }
                         } else {
                             ForEach(contacts) { c in
-                                HStack {
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(c.name).font(.subheadline.bold()).foregroundColor(.white)
-                                        Text("\(c.relation) · \(c.phone)").font(.caption).foregroundColor(.gray)
-                                    }
-                                    Spacer()
-                                    if let wa = URL(string: "https://wa.me/\(c.phone.filter { $0.isNumber })") {
-                                        Link(destination: wa) {
-                                            Image(systemName: "bubble.left.fill")
-                                                .padding(8)
-                                                .background(Color(white: 0.18))
+                                VStack(spacing: 10) {
+                                    HStack(spacing: 10) {
+                                        // Foto de perfil o iniciales
+                                        if let b64 = c.photoBase64, let data = Data(base64Encoded: b64), let uiImg = UIImage(data: data) {
+                                            Image(uiImage: uiImg)
+                                                .resizable()
+                                                .scaledToFill()
+                                                .frame(width: 40, height: 40)
+                                                .clipShape(Circle())
+                                        } else {
+                                            let initials = c.name.split(separator: " ").prefix(2).compactMap { $0.first.map(String.init) }.joined().uppercased()
+                                            Text(initials.isEmpty ? "C" : initials)
+                                                .font(.caption.bold())
+                                                .frame(width: 40, height: 40)
+                                                .background(Color(white: 0.22))
                                                 .foregroundColor(.white)
                                                 .clipShape(Circle())
                                         }
-                                    }
-                                    if let tel = URL(string: "tel://\(c.phone.filter { $0.isNumber || $0 == "+" })") {
-                                        Link(destination: tel) {
-                                            Image(systemName: "phone.fill")
-                                                .padding(8)
-                                                .background(Color.white)
-                                                .foregroundColor(.black)
-                                                .clipShape(Circle())
+
+                                        VStack(alignment: .leading, spacing: 2) {
+                                            Text(c.name).font(.subheadline.bold()).foregroundColor(.white)
+                                            Text("\(c.relation) · \(c.phone)").font(.caption).foregroundColor(.gray)
+                                        }
+                                        Spacer()
+                                        if let wa = URL(string: "https://wa.me/\(c.phone.filter { $0.isNumber })") {
+                                            Link(destination: wa) {
+                                                Image(systemName: "bubble.left.fill")
+                                                    .padding(8)
+                                                    .background(Color(white: 0.18))
+                                                    .foregroundColor(.white)
+                                                    .clipShape(Circle())
+                                            }
+                                        }
+                                        if let tel = URL(string: "tel://\(c.phone.filter { $0.isNumber || $0 == "+" })") {
+                                            Link(destination: tel) {
+                                                Image(systemName: "phone.fill")
+                                                    .padding(8)
+                                                    .background(Color.white)
+                                                    .foregroundColor(.black)
+                                                    .clipShape(Circle())
+                                            }
+                                        }
+                                        if let sms = URL(string: "sms://\(c.phone.filter { $0.isNumber || $0 == "+" })") {
+                                            Link(destination: sms) {
+                                                Image(systemName: "message.fill")
+                                                    .padding(8)
+                                                    .background(Color(white: 0.18))
+                                                    .foregroundColor(.white)
+                                                    .clipShape(Circle())
+                                            }
                                         }
                                     }
-                                    if let sms = URL(string: "sms://\(c.phone.filter { $0.isNumber || $0 == "+" })") {
-                                        Link(destination: sms) {
-                                            Image(systemName: "message.fill")
-                                                .padding(8)
-                                                .background(Color(white: 0.18))
-                                                .foregroundColor(.white)
-                                                .clipShape(Circle())
+
+                                    Button(action: { selectedTherapyContactId = c.id }) {
+                                        HStack {
+                                            Image(systemName: "brain.head.profile")
+                                            Text(c.pendingIssues.isEmpty ? "Trabajar relación o situación en terapia" : "Terapia · \(c.pendingIssues.count) pendiente(s) por resolver")
+                                                .font(.caption.bold())
+                                            Spacer()
+                                            Image(systemName: "chevron.right").foregroundColor(.gray)
                                         }
+                                        .foregroundColor(.white)
+                                        .padding(.horizontal, 10)
+                                        .padding(.vertical, 8)
+                                        .background(Color(white: 0.08))
+                                        .cornerRadius(9)
                                     }
                                 }
                                 .padding(10)
@@ -318,10 +376,105 @@ struct NexusWellnessView: View {
             .onAppear(perform: loadContacts)
             .onDisappear { breathTask?.cancel() }
             .sheet(isPresented: $showAddContact) {
-                IOSContactPickerSheet { pickedName, pickedPhone in
-                    contacts.append(SupportContactItem(name: pickedName, relation: "Cercano", phone: pickedPhone))
+                IOSContactPickerSheet { pickedName, pickedPhone, photoB64 in
+                    contacts.append(SupportContactItem(name: pickedName, relation: "Cercano", phone: pickedPhone, photoBase64: photoB64))
                     saveContacts()
                     NexusHaptics.success()
+                }
+            }
+            .sheet(isPresented: Binding(
+                get: { selectedTherapyContactId != nil },
+                set: { if !$0 { selectedTherapyContactId = nil } }
+            )) {
+                if let cid = selectedTherapyContactId, let idx = contacts.firstIndex(where: { $0.id == cid }) {
+                    let contact = contacts[idx]
+                    NavigationStack {
+                        ScrollView {
+                            VStack(alignment: .leading, spacing: 14) {
+                                Text("Anota las situaciones que te han molestado o tienes pendientes con \(contact.name). Puedes marcarlas como resueltas o trabajarlas en terapia con Nexus.")
+                                    .font(.caption)
+                                    .foregroundColor(.gray)
+
+                                HStack {
+                                    TextField("Ej. Me molestó cuando...", text: $newIssueText)
+                                        .padding(10)
+                                        .background(Color(white: 0.14))
+                                        .cornerRadius(10)
+                                        .foregroundColor(.white)
+                                    Button(action: {
+                                        let clean = newIssueText.trimmingCharacters(in: .whitespacesAndNewlines)
+                                        guard !clean.isEmpty else { return }
+                                        contacts[idx].pendingIssues.append(clean)
+                                        saveContacts()
+                                        newIssueText = ""
+                                    }) {
+                                        Image(systemName: "plus")
+                                            .font(.headline)
+                                            .frame(width: 40, height: 40)
+                                            .background(Color.white)
+                                            .foregroundColor(.black)
+                                            .cornerRadius(10)
+                                    }
+                                }
+
+                                if contact.pendingIssues.isEmpty {
+                                    Text("Aún no tienes situaciones pendientes anotadas.")
+                                        .font(.caption)
+                                        .foregroundColor(.gray)
+                                        .padding(.vertical, 8)
+                                } else {
+                                    ForEach(Array(contact.pendingIssues.enumerated()), id: \.offset) { offset, issue in
+                                        HStack {
+                                            Text("\(offset + 1). \(issue)")
+                                                .font(.subheadline)
+                                                .foregroundColor(.white)
+                                            Spacer()
+                                            Button("Resuelto") {
+                                                contacts[idx].pendingIssues.remove(at: offset)
+                                                saveContacts()
+                                                NexusHaptics.success()
+                                            }
+                                            .font(.caption2.bold())
+                                            .padding(.horizontal, 8)
+                                            .padding(.vertical, 5)
+                                            .background(Color(white: 0.2))
+                                            .foregroundColor(.white)
+                                            .cornerRadius(6)
+                                        }
+                                        .padding(10)
+                                        .background(Color(white: 0.1))
+                                        .cornerRadius(10)
+                                    }
+                                }
+
+                                Button(action: {
+                                    let listText = contact.pendingIssues.isEmpty
+                                        ? "Quiero evaluar cómo me siento en mi relación con esta persona y qué límites o conversaciones necesito tener."
+                                        : contact.pendingIssues.enumerated().map { "\($0.offset + 1). \($0.element)" }.joined(separator: "\n")
+                                    let prompt = "Quiero hacer una sesión de terapia interpersonal sobre mi relación con \(contact.name) (\(contact.relation)). Estas son las situaciones pendientes o cosas que me han molestado:\n\(listText)\n\nAyúdame a analizar la situación sin juzgar, entender qué necesito y cómo abordarlo de forma sana y asertiva."
+                                    selectedTherapyContactId = nil
+                                    onSendToChat(prompt)
+                                }) {
+                                    Text("Evaluar y trabajar en terapia con Nexus")
+                                        .font(.headline)
+                                        .frame(maxWidth: .infinity)
+                                        .padding(.vertical, 14)
+                                        .background(Color.white)
+                                        .foregroundColor(.black)
+                                        .cornerRadius(12)
+                                }
+                                .padding(.top, 8)
+                            }
+                            .padding()
+                        }
+                        .background(Color.black)
+                        .navigationTitle("Terapia · \(contact.name)")
+                        .toolbar {
+                            ToolbarItem(placement: .cancellationAction) {
+                                Button("Cerrar") { selectedTherapyContactId = nil }
+                            }
+                        }
+                    }
                 }
             }
         }
