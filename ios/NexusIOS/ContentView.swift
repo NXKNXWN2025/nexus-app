@@ -322,6 +322,7 @@ struct NexusSplashView: View {
 }
 
 struct FaceIDLockView: View {
+    @EnvironmentObject var api: NexusAPIClient
     @EnvironmentObject var faceID: FaceIDManager
 
     private var biometrySymbol: String {
