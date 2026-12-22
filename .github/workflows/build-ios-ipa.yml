@@ -35,6 +35,17 @@ jobs:
             CODE_SIGN_IDENTITY="" \
             build
 
+      - name: Verify compiled Info.plist and LaunchScreen
+        working-directory: ios
+        run: |
+          PLIST_XML=$(plutil -convert xml1 -o - build/Build/Products/Release-iphoneos/Nexus.app/Info.plist)
+          echo "$PLIST_XML"
+          for KEY in NSFaceIDUsageDescription NSMicrophoneUsageDescription NSPhotoLibraryUsageDescription NSContactsUsageDescription UILaunchStoryboardName LaunchScreen 1.0.1; do
+            echo "$PLIST_XML" | grep -q "$KEY" || { echo "MISSING REQUIRED PLIST KEY: $KEY"; exit 1; }
+          done
+          test -d build/Build/Products/Release-iphoneos/Nexus.app/LaunchScreen.storyboardc || { echo "MISSING LaunchScreen.storyboardc"; exit 1; }
+          echo "ALL BINARY PLIST AND LAUNCHSCREEN CHECKS PASSED"
+
       - name: Package Nexus-iOS.ipa
         working-directory: ios
         run: |
