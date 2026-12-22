@@ -63,27 +63,28 @@ struct NexusAdminPaymentsView: View {
         NavigationStack {
             VStack {
                 if isLoading {
-                    ProgressView("Cargando pagos pendientes...").tint(.white).padding(.top, 60)
+                    ProgressView(tr(api.appLanguage, "Cargando pagos pendientes...", "Loading pending payments...", "Offene Zahlungen laden...", "Chargement...", "Carregando pagamentos...", "Caricamento..."))
+                        .tint(.white).padding(.top, 60)
                 } else if payments.isEmpty {
                     VStack(spacing: 10) {
                         Image(systemName: "checkmark.circle").font(.largeTitle).foregroundColor(.gray)
-                        Text("No hay pagos pendientes").font(.headline).foregroundColor(.white)
-                        Text("Todos los pagos de Pago Móvil y Binance Pay han sido procesados.").font(.caption).foregroundColor(.gray)
+                        Text(tr(api.appLanguage, "No hay pagos pendientes", "No pending payments", "Keine offenen Zahlungen", "Aucun paiement en attente", "Sem pagamentos pendentes", "Nessun pagamento in sospeso")).font(.headline).foregroundColor(.white)
+                        Text(tr(api.appLanguage, "Todos los pagos de Pago Móvil y Binance Pay han sido procesados.", "All Pago Móvil and Binance Pay payments have been processed.", "Alle Zahlungen wurden verarbeitet.", "Tous les paiements ont été traités.", "Todos os pagamentos foram processados.", "Tutti i pagamenti sono stati elaborati.")).font(.caption).foregroundColor(.gray)
                     }
                     .padding(.top, 60)
                 } else {
                     List(payments) { p in
                         VStack(alignment: .leading, spacing: 8) {
                             HStack {
-                                Text(p.payment_method ?? "PAGO").font(.caption.bold()).foregroundColor(.white)
+                                Text(p.payment_method ?? tr(api.appLanguage, "PAGO", "PAYMENT", "ZAHLUNG", "PAIEMENT", "PAGAMENTO", "PAGAMENTO")).font(.caption.bold()).foregroundColor(.white)
                                 Spacer()
                                 Text("\(p.amount ?? "0") \(p.currency ?? "")").font(.subheadline.bold()).foregroundColor(.white)
                             }
-                            Text("Usuario: \(p.user_id ?? "-")").font(.caption).foregroundColor(.gray)
-                            Text("Referencia: \(p.reference_id ?? "-")").font(.caption).foregroundColor(.gray)
+                            Text("\(tr(api.appLanguage, "Usuario", "User", "Nutzer", "Utilisateur", "Usuário", "Utente")): \(p.user_id ?? "-")").font(.caption).foregroundColor(.gray)
+                            Text("\(tr(api.appLanguage, "Referencia", "Reference", "Referenz", "Référence", "Referência", "Riferimento")): \(p.reference_id ?? "-")").font(.caption).foregroundColor(.gray)
 
                             HStack(spacing: 10) {
-                                Button("Aprobar") { actionPayment(id: p.id, approve: true) }
+                                Button(tr(api.appLanguage, "Aprobar", "Approve", "Genehmigen", "Approuver", "Aprovar", "Approva")) { actionPayment(id: p.id, approve: true) }
                                     .font(.caption.bold())
                                     .frame(maxWidth: .infinity)
                                     .padding(.vertical, 8)
@@ -91,12 +92,12 @@ struct NexusAdminPaymentsView: View {
                                     .foregroundColor(.black)
                                     .cornerRadius(8)
 
-                                Button("Rechazar") { actionPayment(id: p.id, approve: false) }
+                                Button(tr(api.appLanguage, "Rechazar", "Reject", "Ablehnen", "Refuser", "Rejeitar", "Rifiuta")) { actionPayment(id: p.id, approve: false) }
                                     .font(.caption.bold())
                                     .frame(maxWidth: .infinity)
                                     .padding(.vertical, 8)
                                     .background(Color(white: 0.18))
-                                    .foregroundColor(.red)
+                                    .foregroundColor(.white)
                                     .cornerRadius(8)
                             }
                         }
@@ -112,10 +113,10 @@ struct NexusAdminPaymentsView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Color.black)
-            .navigationTitle("Panel Admin")
+            .navigationTitle(tr(api.appLanguage, "Panel Admin", "Admin Panel", "Admin-Bereich", "Panneau Admin", "Painel Admin", "Pannello Admin"))
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cerrar") { dismiss() } }
-                ToolbarItem(placement: .topBarTrailing) { Button("Actualizar") { loadPending() } }
+                ToolbarItem(placement: .cancellationAction) { Button(tr(api.appLanguage, "Cerrar", "Close", "Schließen", "Fermer", "Fechar", "Chiudi")) { dismiss() } }
+                ToolbarItem(placement: .topBarTrailing) { Button(tr(api.appLanguage, "Actualizar", "Refresh", "Aktualisieren", "Actualiser", "Atualizar", "Aggiorna")) { loadPending() } }
             }
             .onAppear(perform: loadPending)
         }

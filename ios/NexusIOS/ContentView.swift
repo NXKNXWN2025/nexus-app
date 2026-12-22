@@ -149,14 +149,14 @@ struct ContentView: View {
                         onRequestProfessionalUpgrade: { showDeluxePaywall = true }
                     )
                     .tabItem {
-                        Label(isProfessionalMode ? "Copiloto" : "Nexus", systemImage: "bubble.left.and.bubble.right")
+                        Label(isProfessionalMode ? tr(api.appLanguage, "Copiloto", "Copilot", "Kopilot", "Copilote", "Copiloto", "Copilota") : "Nexus", systemImage: "bubble.left.and.bubble.right")
                     }
                     .tag(0)
 
                     if isProfessionalMode && api.isPremium {
                         NexusProWorkspaceView()
                             .tabItem {
-                                Label("Suite Pro", systemImage: "cross.case")
+                                Label(tr(api.appLanguage, "Suite Pro", "Pro Suite", "Pro-Suite", "Suite Pro", "Suíte Pro", "Suite Pro"), systemImage: "cross.case")
                             }
                             .tag(1)
                     } else {
@@ -357,7 +357,7 @@ struct FaceIDLockView: View {
                     }
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("Desbloquear con \(faceID.biometryLabel)")
+                .accessibilityLabel(tr(api.appLanguage, "Desbloquear con \(faceID.biometryLabel)", "Unlock with \(faceID.biometryLabel)", "Entsperren mit \(faceID.biometryLabel)", "Déverrouiller avec \(faceID.biometryLabel)", "Desbloquear com \(faceID.biometryLabel)", "Sblocca con \(faceID.biometryLabel)"))
 
                 Text(faceID.biometryLabel)
                     .font(.footnote.weight(.medium))
@@ -379,7 +379,7 @@ struct FaceIDLockView: View {
                 NexusHaptics.light()
                 faceID.authenticateWithPasscode()
             }) {
-                Text("Usar código")
+                Text(tr(api.appLanguage, "Usar código", "Use passcode", "Code verwenden", "Utiliser le code", "Usar código", "Usa codice"))
                     .font(.footnote.weight(.medium))
                     .foregroundColor(.gray)
                     .padding(.vertical, 12)
@@ -551,7 +551,7 @@ struct NexusChatView: View {
     private var chatHeaderBar: some View {
         HStack {
             HStack(spacing: 4) {
-                Button("Personal") {
+                Button(tr(api.appLanguage, "Personal", "Personal", "Persönlich", "Personnel", "Pessoal", "Personale")) {
                     isProfessional = false
                 }
                 .font(.caption.bold())
@@ -569,7 +569,7 @@ struct NexusChatView: View {
                     }
                 }) {
                     HStack(spacing: 4) {
-                        Text("Profesional")
+                        Text(tr(api.appLanguage, "Profesional", "Professional", "Professionell", "Professionnel", "Profissional", "Professionale"))
                         if !api.isPremium {
                             Image(systemName: "lock.fill").font(.system(size: 9))
                         }
@@ -588,7 +588,7 @@ struct NexusChatView: View {
 
             Spacer()
 
-            Text("\(api.dailyUsed)/\(api.dailyLimit) hoy")
+            Text("\(api.dailyUsed)/\(api.dailyLimit) \(tr(api.appLanguage, "hoy", "today", "heute", "aujourd'hui", "hoje", "oggi"))")
                 .font(.caption2.monospacedDigit())
                 .foregroundColor(.gray)
         }
@@ -609,7 +609,7 @@ struct NexusChatView: View {
                     if isSending {
                         HStack(spacing: 8) {
                             ProgressView().tint(.white)
-                            Text("Nexus está respondiendo...")
+                            Text(tr(api.appLanguage, "Nexus está respondiendo...", "Nexus is responding...", "Nexus antwortet...", "Nexus répond...", "Nexus está respondendo...", "Nexus sta rispondendo..."))
                                 .font(.caption)
                                 .foregroundColor(.gray)
                         }
@@ -1317,7 +1317,7 @@ struct NexusSettingsView: View {
                         HStack {
                             Label(tr(api.appLanguage, "Suscripción y Planes", "Subscription & Plans"), systemImage: "crown")
                             Spacer()
-                            Text(api.isPremium ? "Plan Profesional" : "Gratis · Personal")
+                            Text(api.isPremium ? tr(api.appLanguage, "Plan Profesional", "Professional Plan", "Professioneller Tarif", "Forfait Professionnel", "Plano Profissional", "Piano Professionale") : tr(api.appLanguage, "Gratis · Personal", "Free · Personal", "Kostenlos · Persönlich", "Gratuit · Personnel", "Gratuito · Pessoal", "Gratuito · Personale"))
                                 .font(.caption)
                                 .foregroundColor(.gray)
                             Image(systemName: "chevron.right").foregroundColor(.gray)
@@ -1325,7 +1325,7 @@ struct NexusSettingsView: View {
                     }
 
                     Button(action: { faceID.isUnlocked = false }) {
-                        Label("Bloquear con \(faceID.biometryLabel)", systemImage: "faceid")
+                        Label(tr(api.appLanguage, "Bloquear con \(faceID.biometryLabel)", "Lock with \(faceID.biometryLabel)", "Sperren mit \(faceID.biometryLabel)", "Verrouiller avec \(faceID.biometryLabel)", "Bloquear com \(faceID.biometryLabel)", "Blocca con \(faceID.biometryLabel)"), systemImage: "faceid")
                     }
                 }
 
@@ -1393,14 +1393,14 @@ struct NexusSettingsView: View {
             .scrollContentBackground(.hidden)
             .background(Color.black)
             .navigationTitle(tr(api.appLanguage, "Ajustes", "Settings"))
-            .alert("Acceso Administrador", isPresented: $showAdminPrompt) {
-                SecureField("Clave de administrador", text: $adminKeyInput)
-                Button("Entrar") {
+            .alert(tr(api.appLanguage, "Acceso Administrador", "Admin Access", "Admin-Zugang", "Accès administrateur", "Acesso Administrador", "Accesso Admin"), isPresented: $showAdminPrompt) {
+                SecureField(tr(api.appLanguage, "Clave de administrador", "Admin key", "Admin-Schlüssel", "Clé administrateur", "Chave de administrador", "Chiave admin"), text: $adminKeyInput)
+                Button(tr(api.appLanguage, "Entrar", "Sign in", "Anmelden", "Entrer", "Entrar", "Accedi")) {
                     if !adminKeyInput.trimmingCharacters(in: .whitespaces).isEmpty {
                         showAdminPanel = true
                     }
                 }
-                Button("Cancelar", role: .cancel) {}
+                Button(tr(api.appLanguage, "Cancelar", "Cancel", "Abbrechen", "Annuler", "Cancelar", "Annulla"), role: .cancel) {}
             }
             .sheet(isPresented: $showAdminPanel) {
                 NexusAdminPaymentsView(adminKey: adminKeyInput.trimmingCharacters(in: .whitespaces))
@@ -1445,23 +1445,23 @@ struct NexusSettingsView: View {
                 NavigationStack {
                     ScrollView {
                         VStack(alignment: .leading, spacing: 14) {
-                            Text("1. Aviso clínico").font(.headline).foregroundColor(.white)
-                            Text("Nexus es una herramienta de apoyo emocional y documentación clínica. No sustituye diagnóstico médico, psicoterapia presencial ni atención de emergencia.")
+                            Text(tr(api.appLanguage, "1. Aviso clínico", "1. Clinical notice", "1. Klinischer Hinweis", "1. Avis clinique", "1. Aviso clínico", "1. Avviso clinico")).font(.headline).foregroundColor(.white)
+                            Text(tr(api.appLanguage, "Nexus es una herramienta de apoyo emocional y documentación clínica. No sustituye diagnóstico médico, psicoterapia presencial ni atención de emergencia.", "Nexus is an emotional support and clinical documentation tool. It does not replace medical diagnosis, in-person psychotherapy, or emergency care.", "Nexus ist ein Werkzeug für emotionale Unterstützung und klinische Dokumentation. Es ersetzt keine ärztliche Diagnose, Psychotherapie oder Notfallhilfe.", "Nexus est un outil de soutien émotionnel et de documentation clinique. Il ne remplace pas un diagnostic médical, une psychothérapie ni les urgences.", "O Nexus é uma ferramenta de apoio emocional e documentação clínica. Não substitui diagnóstico médico, psicoterapia presencial nem emergência.", "Nexus è uno strumento di supporto emotivo e documentazione clinica. Non sostituisce diagnosi mediche, psicoterapia né emergenze."))
                                 .font(.subheadline).foregroundColor(.gray)
-                            Text("2. Privacidad y retención").font(.headline).foregroundColor(.white)
-                            Text("Tu diario personal, expedientes y red de apoyo se guardan localmente en tu iPhone protegidos con Face ID. Tu cuenta, suscripción y el historial de conversaciones con Nexus se conservan de forma segura en la nube hasta por 6 meses para continuidad, seguridad y prevención de abuso, eliminándose automáticamente al cumplirse ese plazo.")
+                            Text(tr(api.appLanguage, "2. Privacidad y retención", "2. Privacy & retention", "2. Datenschutz & Speicherung", "2. Confidentialité & rétention", "2. Privacidade e retenção", "2. Privacy e conservazione")).font(.headline).foregroundColor(.white)
+                            Text(tr(api.appLanguage, "Tu diario personal, expedientes y red de apoyo se guardan localmente en tu iPhone protegidos con Face ID. Tu cuenta, suscripción y el historial de conversaciones con Nexus se conservan de forma segura en la nube hasta por 6 meses para continuidad, seguridad y prevención de abuso, eliminándose automáticamente al cumplirse ese plazo.", "Your personal journal, records, and support network are stored locally on your iPhone protected by Face ID. Your account, subscription, and conversation history with Nexus are securely stored in the cloud for up to 6 months for continuity, safety, and abuse prevention, then automatically deleted.", "Dein Tagebuch, Akten und Netzwerk werden lokal auf deinem iPhone mit Face ID gespeichert. Konto, Abo und Gesprächsverlauf werden bis zu 6 Monate sicher in der Cloud gespeichert und danach automatisch gelöscht.", "Votre journal, vos dossiers et votre réseau sont stockés localement sur votre iPhone avec Face ID. Votre compte, abonnement et historique de chat sont conservés jusqu'à 6 mois dans le cloud pour continuité et sécurité, puis supprimés automatiquement.", "Seu diário, prontuários e rede de apoio ficam salvos localmente no iPhone protegidos por Face ID. Sua conta, assinatura e histórico de conversas ficam armazenados com segurança na nuvem por até 6 meses e excluídos automaticamente após esse prazo.", "Il tuo diario, le cartelle e la rete di supporto sono salvati localmente su iPhone con Face ID. Account, abbonamento e cronologia chat sono conservati nel cloud fino a 6 mesi per continuità e sicurezza, poi eliminati automaticamente."))
                                 .font(.subheadline).foregroundColor(.gray)
-                            Text("3. Planes y límites").font(.headline).foregroundColor(.white)
-                            Text("El Plan Gratuito cubre el Espacio Personal (30 mensajes/24 h). El Plan Profesional ($20/mes) habilita el Espacio Profesional completo y 100 consultas/24 h.")
+                            Text(tr(api.appLanguage, "3. Planes y límites", "3. Plans & limits", "3. Tarife & Limits", "3. Forfaits & limites", "3. Planos e limites", "3. Piani e limiti")).font(.headline).foregroundColor(.white)
+                            Text(tr(api.appLanguage, "El Plan Gratuito cubre el Espacio Personal (30 mensajes/24 h). El Plan Profesional ($20/mes) habilita el Espacio Profesional completo y 100 consultas/24 h.", "The Free Plan covers Personal Space (30 messages/24 h). The Professional Plan ($20/month) unlocks the full Professional Space and 100 queries/24 h.", "Der kostenlose Tarif umfasst den persönlichen Bereich (30 Nachrichten/24 h). Der professionelle Tarif (20 $/Monat) schaltet den vollen Profi-Bereich und 100 Anfragen/24 h frei.", "Le forfait Gratuit couvre l'Espace Personnel (30 messages/24 h). Le forfait Professionnel (20 $/mois) débloque tout l'Espace Pro et 100 requêtes/24 h.", "O Plano Gratuito cobre o Espaço Pessoal (30 mensagens/24 h). O Plano Profissional ($20/mês) libera o Espaço Profissional completo e 100 consultas/24 h.", "Il Piano Gratuito copre lo Spazio Personale (30 messaggi/24 h). Il Piano Professionale (20 $/mese) sblocca tutto lo Spazio Pro e 100 richieste/24 h."))
                                 .font(.subheadline).foregroundColor(.gray)
                         }
                         .padding()
                     }
                     .background(Color.black)
-                    .navigationTitle("Información legal")
+                    .navigationTitle(tr(api.appLanguage, "Información legal", "Legal info", "Rechtliches", "Informations légales", "Informações legais", "Info legali"))
                     .toolbar {
                         ToolbarItem(placement: .confirmationAction) {
-                            Button("Cerrar") { showLegalSheet = false }
+                            Button(tr(api.appLanguage, "Cerrar", "Close", "Schließen", "Fermer", "Fechar", "Chiudi")) { showLegalSheet = false }
                         }
                     }
                 }
@@ -1510,9 +1510,9 @@ struct NexusAuthView: View {
 
     private func authenticateFaceIDForReset() {
         let context = LAContext()
-        context.localizedFallbackTitle = "Usar código"
+        context.localizedFallbackTitle = tr(api.appLanguage, "Usar código", "Use passcode", "Code verwenden", "Utiliser le code", "Usar código", "Usa codice")
         var err: NSError?
-        let reason = "Confirma con Face ID para cambiar tu contraseña de Nexus."
+        let reason = tr(api.appLanguage, "Confirma con Face ID para cambiar tu contraseña de Nexus.", "Confirm with Face ID to change your Nexus password.", "Mit Face ID bestätigen, um dein Passwort zu ändern.", "Confirmez avec Face ID pour changer votre mot de passe.", "Confirme com Face ID para alterar sua senha.", "Conferma con Face ID per cambiare la password.")
         if context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: &err) {
             context.evaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, localizedReason: reason) { success, authError in
                 DispatchQueue.main.async {
@@ -1523,7 +1523,7 @@ struct NexusAuthView: View {
                               laErr.code == .userFallback || laErr.code == .biometryLockout {
                         self.authenticatePasscodeForReset()
                     } else {
-                        resetStatus = "No se pudo verificar con Face ID. Intenta nuevamente."
+                        resetStatus = tr(api.appLanguage, "No se pudo verificar con Face ID. Intenta nuevamente.", "Could not verify with Face ID. Please try again.", "Face ID-Prüfung fehlgeschlagen. Bitte erneut versuchen.", "Impossible de vérifier avec Face ID. Réessayez.", "Não foi possível verificar com Face ID. Tente novamente.", "Impossibile verificare con Face ID. Riprova.")
                     }
                 }
             }
@@ -1536,37 +1536,37 @@ struct NexusAuthView: View {
         let context = LAContext()
         var err: NSError?
         if context.canEvaluatePolicy(.deviceOwnerAuthentication, error: &err) {
-            context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: "Confirma con tu código del iPhone para cambiar tu contraseña de Nexus.") { success, _ in
+            context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: tr(api.appLanguage, "Confirma con tu código del iPhone para cambiar tu contraseña de Nexus.", "Confirm with your iPhone passcode to change your Nexus password.", "Mit iPhone-Code bestätigen, um dein Passwort zu ändern.", "Confirmez avec le code iPhone pour changer votre mot de passe.", "Confirme com o código do iPhone para alterar sua senha.", "Conferma con il codice iPhone per cambiare la password.")) { success, _ in
                 DispatchQueue.main.async {
                     if success {
                         resetVerified = true
                         resetStatus = ""
                     } else {
-                        resetStatus = "No se pudo verificar tu identidad. Intenta nuevamente."
+                        resetStatus = tr(api.appLanguage, "No se pudo verificar tu identidad. Intenta nuevamente.", "Could not verify your identity. Please try again.", "Identität konnte nicht bestätigt werden.", "Impossible de vérifier votre identité.", "Não foi possível verificar sua identidade.", "Impossibile verificare la tua identità.")
                     }
                 }
             }
         } else {
-            resetStatus = "Activa Face ID o un código en tu iPhone para cambiar tu contraseña."
+            resetStatus = tr(api.appLanguage, "Activa Face ID o un código en tu iPhone para cambiar tu contraseña.", "Enable Face ID or a passcode on your iPhone to change your password.", "Aktiviere Face ID oder einen Code auf deinem iPhone.", "Activez Face ID ou un code sur votre iPhone.", "Ative o Face ID ou um código no seu iPhone.", "Attiva Face ID o un codice sul tuo iPhone.")
         }
     }
 
     var body: some View {
         NavigationStack {
             Form {
-                Picker("Modo", selection: $isRegister) {
-                    Text("Iniciar sesión").tag(false)
-                    Text("Crear cuenta").tag(true)
+                Picker(tr(api.appLanguage, "Modo", "Mode", "Modus", "Mode", "Modo", "Modalità"), selection: $isRegister) {
+                    Text(tr(api.appLanguage, "Iniciar sesión", "Sign in", "Anmelden", "Connexion", "Entrar", "Accedi")).tag(false)
+                    Text(tr(api.appLanguage, "Crear cuenta", "Create account", "Konto erstellen", "Créer un compte", "Criar conta", "Crea account")).tag(true)
                 }
                 .pickerStyle(.segmented)
 
                 if isRegister {
-                    TextField("Nombre completo", text: $name)
+                    TextField(tr(api.appLanguage, "Nombre completo", "Full name", "Vollständiger Name", "Nom complet", "Nome completo", "Nome completo"), text: $name)
                 }
-                TextField("Correo electrónico", text: $email)
+                TextField(tr(api.appLanguage, "Correo electrónico", "Email", "E-Mail", "E-mail", "E-mail", "E-mail"), text: $email)
                     .keyboardType(.emailAddress)
                     .autocapitalization(.none)
-                SecureField("Contraseña", text: $password)
+                SecureField(tr(api.appLanguage, "Contraseña", "Password", "Passwort", "Mot de passe", "Senha", "Password"), text: $password)
 
                 if !isRegister {
                     Button(action: {
@@ -1579,7 +1579,7 @@ struct NexusAuthView: View {
                             authenticateFaceIDForReset()
                         }
                     }) {
-                        Label("¿Olvidaste tu contraseña? Cambiar con Face ID", systemImage: "faceid")
+                        Label(tr(api.appLanguage, "¿Olvidaste tu contraseña? Cambiar con Face ID", "Forgot password? Reset with Face ID", "Passwort vergessen? Mit Face ID zurücksetzen", "Mot de passe oublié ? Réinitialiser avec Face ID", "Esqueceu a senha? Redefinir com Face ID", "Password dimenticata? Reimposta con Face ID"), systemImage: "faceid")
                             .font(.caption)
                             .foregroundColor(.gray)
                     }
@@ -1589,7 +1589,7 @@ struct NexusAuthView: View {
                     Text(status).foregroundColor(.red).font(.caption)
                 }
 
-                Button(isLoading ? "Conectando..." : (isRegister ? "Crear cuenta" : "Iniciar sesión")) {
+                Button(isLoading ? tr(api.appLanguage, "Conectando...", "Connecting...", "Verbinde...", "Connexion...", "Conectando...", "Connessione...") : (isRegister ? tr(api.appLanguage, "Crear cuenta", "Create account", "Konto erstellen", "Créer un compte", "Criar conta", "Crea account") : tr(api.appLanguage, "Iniciar sesión", "Sign in", "Anmelden", "Connexion", "Entrar", "Accedi"))) {
                     isLoading = true
                     Task {
                         let res = isRegister
@@ -1604,29 +1604,29 @@ struct NexusAuthView: View {
                 .disabled(isLoading)
                 .fontWeight(.bold)
             }
-            .navigationTitle(isRegister ? "Crear cuenta" : "Iniciar sesión")
+            .navigationTitle(isRegister ? tr(api.appLanguage, "Crear cuenta", "Create account", "Konto erstellen", "Créer un compte", "Criar conta", "Crea account") : tr(api.appLanguage, "Iniciar sesión", "Sign in", "Anmelden", "Connexion", "Entrar", "Accedi"))
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cerrar") { dismiss() }
+                    Button(tr(api.appLanguage, "Cerrar", "Close", "Schließen", "Fermer", "Fechar", "Chiudi")) { dismiss() }
                 }
             }
             .sheet(isPresented: $showResetSheet) {
                 NavigationStack {
                     Form {
                         if !resetVerified {
-                            Text("Verifica tu identidad con Face ID o el código de tu iPhone para cambiar tu contraseña.")
+                            Text(tr(api.appLanguage, "Verifica tu identidad con Face ID o el código de tu iPhone para cambiar tu contraseña.", "Verify your identity with Face ID or your iPhone passcode to change your password.", "Bestätige deine Identität mit Face ID oder iPhone-Code.", "Vérifiez votre identité avec Face ID ou votre code iPhone.", "Verifique sua identidade com Face ID ou código do iPhone.", "Verifica la tua identità con Face ID o codice iPhone."))
                                 .font(.caption)
                                 .foregroundColor(.gray)
                             Button(action: authenticateFaceIDForReset) {
-                                Label("Verificar con Face ID", systemImage: "faceid")
+                                Label(tr(api.appLanguage, "Verificar con Face ID", "Verify with Face ID", "Mit Face ID prüfen", "Vérifier avec Face ID", "Verificar com Face ID", "Verifica con Face ID"), systemImage: "faceid")
                                     .fontWeight(.bold)
                             }
                         } else {
-                            TextField("Correo electrónico", text: $resetEmail)
+                            TextField(tr(api.appLanguage, "Correo electrónico", "Email", "E-Mail", "E-mail", "E-mail", "E-mail"), text: $resetEmail)
                                 .keyboardType(.emailAddress)
                                 .autocapitalization(.none)
-                            SecureField("Nueva contraseña (mín. 6 caracteres)", text: $resetNewPassword)
-                            Button("Guardar nueva contraseña") {
+                            SecureField(tr(api.appLanguage, "Nueva contraseña (mín. 6 caracteres)", "New password (min. 6 characters)", "Neues Passwort (min. 6 Zeichen)", "Nouveau mot de passe (min. 6 car.)", "Nova senha (mín. 6 caracteres)", "Nuova password (min. 6 car.)"), text: $resetNewPassword)
+                            Button(tr(api.appLanguage, "Guardar nueva contraseña", "Save new password", "Neues Passwort speichern", "Enregistrer le mot de passe", "Salvar nova senha", "Salva nuova password")) {
                                 isLoading = true
                                 Task {
                                     let res = await api.resetPassword(email: resetEmail, newPassword: resetNewPassword)
@@ -1648,10 +1648,10 @@ struct NexusAuthView: View {
                             Text(resetStatus).font(.caption).foregroundColor(.red)
                         }
                     }
-                    .navigationTitle("Cambiar contraseña")
+                    .navigationTitle(tr(api.appLanguage, "Cambiar contraseña", "Reset password", "Passwort ändern", "Changer le mot de passe", "Alterar senha", "Cambia password"))
                     .toolbar {
                         ToolbarItem(placement: .cancellationAction) {
-                            Button("Cancelar") { showResetSheet = false }
+                            Button(tr(api.appLanguage, "Cancelar", "Cancel", "Abbrechen", "Annuler", "Cancelar", "Annulla")) { showResetSheet = false }
                         }
                     }
                 }

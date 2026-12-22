@@ -154,14 +154,14 @@ struct NexusPatientsView: View {
         ScrollView {
             VStack(spacing: 14) {
                 HStack {
-                    TextField("Buscar paciente o diagnóstico...", text: $search)
+                    TextField(tr(api.appLanguage, "Buscar paciente o diagnóstico...", "Search patient or diagnosis...", "Patient oder Diagnose suchen...", "Rechercher un patient...", "Buscar paciente ou diagnóstico...", "Cerca paziente o diagnosi..."), text: $search)
                         .padding(11)
                         .background(Color(white: 0.12))
                         .cornerRadius(10)
                         .foregroundColor(.white)
 
                     Button(action: { showNewPatient = true }) {
-                        Text("+ Nuevo")
+                        Text(tr(api.appLanguage, "+ Nuevo", "+ New", "+ Neu", "+ Nouveau", "+ Novo", "+ Nuovo"))
                             .font(.caption.bold())
                             .padding(.horizontal, 14)
                             .padding(.vertical, 11)
@@ -176,10 +176,10 @@ struct NexusPatientsView: View {
                         Image(systemName: "folder.badge.person.crop")
                             .font(.largeTitle)
                             .foregroundColor(.gray)
-                        Text("Sin expedientes registrados")
+                        Text(tr(api.appLanguage, "Sin expedientes registrados", "No patient records yet", "Keine Patientenakten", "Aucun dossier patient", "Nenhum prontuário cadastrado", "Nessuna cartella paziente"))
                             .font(.headline)
                             .foregroundColor(.white)
-                        Text("Crea historias clínicas con notas SOAP, EEM, citas, análisis ético de evolución y exportación en PDF.")
+                        Text(tr(api.appLanguage, "Crea historias clínicas con notas SOAP, EEM, citas, análisis ético de evolución y exportación en PDF.", "Create clinical records with SOAP notes, MSE, appointments, evolution analysis, and PDF export.", "Erstelle klinische Akten mit SOAP-Notizen, EEM, Terminen, Verlauf und PDF-Export.", "Créez des dossiers avec notes SOAP, EEM, rendez-vous, suivi et export PDF.", "Crie prontuários com notas SOAP, EEM, consultas, análise de evolução e PDF.", "Crea cartelle con note SOAP, EEM, appuntamenti, evoluzione e PDF."))
                             .font(.caption)
                             .foregroundColor(.gray)
                             .multilineTextAlignment(.center)
@@ -196,10 +196,10 @@ struct NexusPatientsView: View {
                             HStack {
                                 VStack(alignment: .leading, spacing: 4) {
                                     Text(p.fullName).font(.headline).foregroundColor(.white)
-                                    Text(p.hypothesis.isEmpty ? "En evaluación clínica" : p.hypothesis)
+                                    Text(p.hypothesis.isEmpty ? tr(api.appLanguage, "En evaluación clínica", "Under clinical evaluation", "In klinischer Evaluation", "En évaluation clinique", "Em avaliação clínica", "In valutazione clinica") : p.hypothesis)
                                         .font(.caption)
                                         .foregroundColor(.gray)
-                                    Text("\(p.notes.count) notas · \(p.appointments.count) citas")
+                                    Text("\(p.notes.count) \(tr(api.appLanguage, "notas", "notes", "Notizen", "notes", "notas", "note")) · \(p.appointments.count) \(tr(api.appLanguage, "citas", "appointments", "Termine", "rendez-vous", "consultas", "appuntamenti"))")
                                         .font(.caption2)
                                         .foregroundColor(.gray)
                                 }
@@ -217,22 +217,22 @@ struct NexusPatientsView: View {
             .padding()
         }
         .background(Color.black)
-        .navigationTitle("Pacientes")
+        .navigationTitle(tr(api.appLanguage, "Pacientes", "Patients", "Patienten", "Patients", "Pacientes", "Pazienti"))
         .onAppear { patients = NexusClinicalStore.loadPatients() }
         .sheet(isPresented: $showNewPatient) {
             NavigationStack {
                 Form {
-                    TextField("Nombre completo *", text: $newName)
-                    TextField("Documento / Cédula", text: $newDoc)
-                    TextField("Edad", text: $newAge).keyboardType(.numberPad)
-                    TextField("Motivo de consulta", text: $newReason)
-                    TextField("Impresión provisional (DSM-5-TR / CIE-11)", text: $newHypothesis)
+                    TextField(tr(api.appLanguage, "Nombre completo *", "Full name *", "Vollständiger Name *", "Nom complet *", "Nome completo *", "Nome completo *"), text: $newName)
+                    TextField(tr(api.appLanguage, "Documento / Cédula", "ID / Document", "Ausweis / ID", "Pièce d'identité", "Documento / CPF", "Documento / ID"), text: $newDoc)
+                    TextField(tr(api.appLanguage, "Edad", "Age", "Alter", "Âge", "Idade", "Età"), text: $newAge).keyboardType(.numberPad)
+                    TextField(tr(api.appLanguage, "Motivo de consulta", "Presenting complaint", "Beratungsanlass", "Motif de consultation", "Queixa principal", "Motivo della visita"), text: $newReason)
+                    TextField(tr(api.appLanguage, "Impresión provisional (DSM-5-TR / CIE-11)", "Provisional impression (DSM-5-TR / ICD-11)", "Vorläufiger Eindruck (DSM-5-TR / ICD-11)", "Impression provisoire (DSM-5-TR / CIM-11)", "Impressão provisória (DSM-5-TR / CID-11)", "Impressione provvisoria (DSM-5-TR / ICD-11)"), text: $newHypothesis)
                 }
-                .navigationTitle("Nuevo paciente")
+                .navigationTitle(tr(api.appLanguage, "Nuevo paciente", "New patient", "Neuer Patient", "Nouveau patient", "Novo paciente", "Nuovo paziente"))
                 .toolbar {
-                    ToolbarItem(placement: .cancellationAction) { Button("Cancelar") { showNewPatient = false } }
+                    ToolbarItem(placement: .cancellationAction) { Button(tr(api.appLanguage, "Cancelar", "Cancel", "Abbrechen", "Annuler", "Cancelar", "Annulla")) { showNewPatient = false } }
                     ToolbarItem(placement: .confirmationAction) {
-                        Button("Guardar") {
+                        Button(tr(api.appLanguage, "Guardar", "Save", "Speichern", "Enregistrer", "Salvar", "Salva")) {
                             guard !newName.trimmingCharacters(in: .whitespaces).isEmpty else { return }
                             patients.insert(PatientRecordItem(fullName: newName, documentId: newDoc, age: newAge, reason: newReason, hypothesis: newHypothesis), at: 0)
                             NexusClinicalStore.savePatients(patients)
@@ -286,7 +286,7 @@ struct PatientDetailView: View {
                     HStack {
                         Text(patient.fullName).font(.title3.bold()).foregroundColor(.white)
                         Spacer()
-                        Button("Red y factores") {
+                        Button(tr(api.appLanguage, "Red y factores", "Network & factors", "Netzwerk & Faktoren", "Réseau et facteurs", "Rede e fatores", "Rete e fattori")) {
                             editFamily = patient.familyNetwork
                             editProtective = patient.protectiveFactors
                             editTriggers = patient.triggers
@@ -300,11 +300,11 @@ struct PatientDetailView: View {
                         .cornerRadius(8)
                     }
                     if !patient.documentId.isEmpty { Text("ID: \(patient.documentId)").font(.caption).foregroundColor(.gray) }
-                    if !patient.reason.isEmpty { Text("Motivo: \(patient.reason)").font(.subheadline).foregroundColor(Color(white: 0.85)) }
-                    if !patient.hypothesis.isEmpty { Text("Impresión (DSM-5-TR / CIE-11): \(patient.hypothesis)").font(.caption).foregroundColor(.white) }
-                    if !patient.familyNetwork.isEmpty { Text("Red familiar / apoyo: \(patient.familyNetwork)").font(.caption).foregroundColor(.gray) }
-                    if !patient.protectiveFactors.isEmpty { Text("Factores protectores: \(patient.protectiveFactors)").font(.caption).foregroundColor(.gray) }
-                    if !patient.triggers.isEmpty { Text("Detonantes / estresores: \(patient.triggers)").font(.caption).foregroundColor(.gray) }
+                    if !patient.reason.isEmpty { Text("\(tr(api.appLanguage, "Motivo", "Reason", "Anlass", "Motif", "Motivo", "Motivo")): \(patient.reason)").font(.subheadline).foregroundColor(Color(white: 0.85)) }
+                    if !patient.hypothesis.isEmpty { Text("\(tr(api.appLanguage, "Impresión (DSM-5-TR / CIE-11)", "Impression (DSM-5-TR / ICD-11)", "Eindruck (DSM-5-TR / ICD-11)", "Impression (DSM-5-TR / CIM-11)", "Impressão (DSM-5-TR / CID-11)", "Impressione (DSM-5-TR / ICD-11)")): \(patient.hypothesis)").font(.caption).foregroundColor(.white) }
+                    if !patient.familyNetwork.isEmpty { Text("\(tr(api.appLanguage, "Red familiar / apoyo", "Family / support network", "Familie / Netzwerk", "Réseau familial / soutien", "Rede familiar / apoio", "Rete familiare / supporto")): \(patient.familyNetwork)").font(.caption).foregroundColor(.gray) }
+                    if !patient.protectiveFactors.isEmpty { Text("\(tr(api.appLanguage, "Factores protectores", "Protective factors", "Schutzfaktoren", "Facteurs protecteurs", "Fatores protetores", "Fattori protettivi")): \(patient.protectiveFactors)").font(.caption).foregroundColor(.gray) }
+                    if !patient.triggers.isEmpty { Text("\(tr(api.appLanguage, "Detonantes / estresores", "Triggers / stressors", "Auslöser / Stressoren", "Déclencheurs / stresseurs", "Gatilhos / estressores", "Trigger / stressor")): \(patient.triggers)").font(.caption).foregroundColor(.gray) }
                 }
                 .padding(14)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -314,7 +314,7 @@ struct PatientDetailView: View {
                 // Exportar Informe PDF profesional
                 HStack(spacing: 10) {
                     Button(action: generatePDF) {
-                        Label("Generar Informe PDF", systemImage: "doc.richtext")
+                        Label(tr(api.appLanguage, "Generar Informe PDF", "Generate PDF Report", "PDF-Bericht erstellen", "Générer le rapport PDF", "Gerar Relatório PDF", "Genera Report PDF"), systemImage: "doc.richtext")
                             .font(.caption.bold())
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 12)
@@ -324,7 +324,7 @@ struct PatientDetailView: View {
                     }
                     if let url = exportedPdfURL {
                         ShareLink(item: url) {
-                            Label("Compartir", systemImage: "square.and.arrow.up")
+                            Label(tr(api.appLanguage, "Compartir", "Share", "Teilen", "Partager", "Compartilhar", "Condividi"), systemImage: "square.and.arrow.up")
                                 .font(.caption.bold())
                                 .padding(.horizontal, 14)
                                 .padding(.vertical, 12)
@@ -337,17 +337,17 @@ struct PatientDetailView: View {
 
                 // Análisis de Evolución Clínica
                 VStack(alignment: .leading, spacing: 10) {
-                    Text("ANÁLISIS CLÍNICO DE EVOLUCIÓN").font(.caption.bold()).tracking(1).foregroundColor(.white)
+                    Text(tr(api.appLanguage, "ANÁLISIS CLÍNICO DE EVOLUCIÓN", "CLINICAL EVOLUTION ANALYSIS", "KLINISCHE VERLAUFSANALYSE", "ANALYSE CLINIQUE D'ÉVOLUTION", "ANÁLISE CLÍNICA DE EVOLUÇÃO", "ANALISI CLINICA EVOLUZIONE")).font(.caption.bold()).tracking(1).foregroundColor(.white)
                     if let first = linkedTests.first, let last = linkedTests.last {
                         let delta = last.percent - first.percent
                         if delta >= 15 || last.hasRiskFlag {
                             VStack(alignment: .leading, spacing: 4) {
-                                Text("ALERTA CLÍNICA AUTOMÁTICA")
+                                Text(tr(api.appLanguage, "ALERTA CLÍNICA AUTOMÁTICA", "AUTOMATIC CLINICAL ALERT", "AUTOMATISCHE KLINISCHE WARNUNG", "ALERTE CLINIQUE AUTOMATIQUE", "ALERTA CLÍNICO AUTOMÁTICO", "ALLERTA CLINICA AUTOMATICA"))
                                     .font(.caption2.bold())
                                     .foregroundColor(.red)
                                 Text(delta >= 15
-                                     ? "Aumento significativo de sintomatología (+\(delta)% respecto a la línea base). Considera revisar el Plan de Seguridad."
-                                     : "Se detectó indicador de riesgo en la última evaluación (\(last.scaleName)). Revisar Plan de Seguridad.")
+                                     ? tr(api.appLanguage, "Aumento significativo de sintomatología (+\(delta)% respecto a la línea base). Considera revisar el Plan de Seguridad.", "Significant symptom increase (+\(delta)% vs baseline). Consider reviewing the Safety Plan.", "Deutlicher Symptomanstieg (+\(delta)% zur Basis). Sicherheitsplan prüfen.", "Augmentation significative des symptômes (+\(delta) %). Vérifier le plan de sécurité.", "Aumento significativo dos sintomas (+\(delta)%). Revise o Plano de Segurança.", "Aumento significativo dei sintomi (+\(delta)%). Rivedere il Piano di sicurezza.")
+                                     : tr(api.appLanguage, "Se detectó indicador de riesgo en la última evaluación (\(last.scaleName)). Revisar Plan de Seguridad.", "Risk indicator detected on latest assessment (\(last.scaleName)). Review Safety Plan.", "Risikoindikator im letzten Test (\(last.scaleName)). Sicherheitsplan prüfen.", "Indicateur de risque détecté (\(last.scaleName)). Vérifier le plan de sécurité.", "Indicador de risco detectado (\(last.scaleName)). Revise o Plano de Segurança.", "Indicatore di rischio rilevato (\(last.scaleName)). Rivedere il Piano di sicurezza."))
                                     .font(.caption)
                                     .foregroundColor(.white)
                             }
@@ -360,17 +360,17 @@ struct PatientDetailView: View {
 
                         HStack {
                             VStack(alignment: .leading) {
-                                Text("Línea base").font(.caption2).foregroundColor(.gray)
+                                Text(tr(api.appLanguage, "Línea base", "Baseline", "Basis", "Référence", "Linha de base", "Baseline")).font(.caption2).foregroundColor(.gray)
                                 Text("\(first.percent)%").font(.headline).foregroundColor(.white)
                             }
                             Spacer()
                             VStack {
-                                Text("Última").font(.caption2).foregroundColor(.gray)
+                                Text(tr(api.appLanguage, "Última", "Latest", "Letzte", "Dernière", "Última", "Ultima")).font(.caption2).foregroundColor(.gray)
                                 Text("\(last.percent)%").font(.headline).foregroundColor(.white)
                             }
                             Spacer()
                             VStack(alignment: .trailing) {
-                                Text("Cambio").font(.caption2).foregroundColor(.gray)
+                                Text(tr(api.appLanguage, "Cambio", "Change", "Änderung", "Variation", "Variação", "Variazione")).font(.caption2).foregroundColor(.gray)
                                 Text("\(delta >= 0 ? "+\(delta)" : "\(delta)")%")
                                     .font(.headline)
                                     .foregroundColor(delta >= 15 ? .red : .white)
@@ -381,7 +381,7 @@ struct PatientDetailView: View {
                         if linkedTests.count >= 2 {
                             let chartItems = Array(linkedTests.suffix(8))
                             VStack(alignment: .leading, spacing: 6) {
-                                Text("Curva evolutiva (%)").font(.caption2).foregroundColor(.gray)
+                                Text(tr(api.appLanguage, "Curva evolutiva (%)", "Evolution curve (%)", "Verlaufskurve (%)", "Courbe d'évolution (%)", "Curva evolutiva (%)", "Curva evolutiva (%)")).font(.caption2).foregroundColor(.gray)
                                 GeometryReader { geo in
                                     let w = max(1, geo.size.width - 24)
                                     let h = max(1, geo.size.height - 20)
@@ -433,7 +433,7 @@ struct PatientDetailView: View {
                             .padding(.top, 4)
                         }
                     } else {
-                        Text("Aplica escalas psicométricas con el nombre del paciente para graficar evolución.").font(.caption).foregroundColor(.gray)
+                        Text(tr(api.appLanguage, "Aplica escalas psicométricas con el nombre del paciente para graficar evolución.", "Administer psychometric scales with the patient's name to chart evolution.", "Wende Skalen mit dem Patientennamen an, um den Verlauf zu zeichnen.", "Appliquez des échelles au nom du patient pour tracer l'évolution.", "Aplique escalas com o nome do paciente para gerar o gráfico.", "Somministra scale con il nome del paziente per il grafico.")).font(.caption).foregroundColor(.gray)
                     }
 
                     if !aiSynthesis.isEmpty {
@@ -446,7 +446,7 @@ struct PatientDetailView: View {
                     }
 
                     Button(action: runEthicalSynthesis) {
-                        Text(isGeneratingSynthesis ? "Redactando síntesis clínica ética..." : "Generar síntesis ética de evolución (IA)")
+                        Text(isGeneratingSynthesis ? tr(api.appLanguage, "Redactando síntesis clínica ética...", "Drafting ethical clinical synthesis...", "Synthese wird erstellt...", "Rédaction en cours...", "Redigindo síntese...", "Redazione sintesi...") : tr(api.appLanguage, "Generar síntesis ética de evolución (IA)", "Generate ethical evolution synthesis (AI)", "Ethische Verlaufssynthese erstellen (KI)", "Générer la synthèse éthique (IA)", "Gerar síntese ética de evolução (IA)", "Genera sintesi etica (IA)"))
                             .font(.caption.bold())
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 10)
@@ -461,9 +461,9 @@ struct PatientDetailView: View {
 
                 // Notas SOAP / EEM / Plan
                 HStack {
-                    Text("Notas Clínicas (\(patient.notes.count))").font(.headline).foregroundColor(.white)
+                    Text("\(tr(api.appLanguage, "Notas Clínicas", "Clinical Notes", "Klinische Notizen", "Notes cliniques", "Notas Clínicas", "Note Cliniche")) (\(patient.notes.count))").font(.headline).foregroundColor(.white)
                     Spacer()
-                    Button("+ Nota") { showAddNote = true }
+                    Button(tr(api.appLanguage, "+ Nota", "+ Note", "+ Notiz", "+ Note", "+ Nota", "+ Nota")) { showAddNote = true }
                         .font(.caption.bold())
                         .padding(.horizontal, 12)
                         .padding(.vertical, 6)
@@ -493,15 +493,15 @@ struct PatientDetailView: View {
                     let attendedCount = patient.appointments.filter { $0.attendance == "Asistió" }.count
                     let paidCount = patient.appointments.filter { $0.paid }.count
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Citas y Honorarios (\(patient.appointments.count))").font(.headline).foregroundColor(.white)
+                        Text("\(tr(api.appLanguage, "Citas y Honorarios", "Appointments & Fees", "Termine & Honorare", "Rendez-vous & Honoraires", "Consultas e Honorários", "Appuntamenti e Onorari")) (\(patient.appointments.count))").font(.headline).foregroundColor(.white)
                         if !patient.appointments.isEmpty {
-                            Text("Asistió: \(attendedCount) · Pagadas: \(paidCount)/\(patient.appointments.count)")
+                            Text("\(tr(api.appLanguage, "Asistió", "Attended", "Erschienen", "Présent", "Compareceu", "Presente")): \(attendedCount) · \(tr(api.appLanguage, "Pagadas", "Paid", "Bezahlt", "Payées", "Pagas", "Pagate")): \(paidCount)/\(patient.appointments.count)")
                                 .font(.caption2)
                                 .foregroundColor(.gray)
                         }
                     }
                     Spacer()
-                    Button("+ Cita") { showAddAppt = true }
+                    Button(tr(api.appLanguage, "+ Cita", "+ Appt", "+ Termin", "+ RDV", "+ Consulta", "+ Appunt.")) { showAddAppt = true }
                         .font(.caption.bold())
                         .padding(.horizontal, 12)
                         .padding(.vertical, 6)
@@ -516,7 +516,7 @@ struct PatientDetailView: View {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(ap.dateText).font(.subheadline.bold()).foregroundColor(.white)
                                 if !ap.notes.isEmpty { Text(ap.notes).font(.caption).foregroundColor(.gray) }
-                                if !ap.fee.isEmpty { Text("Honorario: \(ap.fee)").font(.caption2).foregroundColor(.gray) }
+                                if !ap.fee.isEmpty { Text("\(tr(api.appLanguage, "Honorario", "Fee", "Honorar", "Honoraires", "Honorário", "Onorario")): \(ap.fee)").font(.caption2).foregroundColor(.gray) }
                             }
                             Spacer()
                             if !ap.phone.isEmpty, let url = URL(string: "sms://\(ap.phone.filter { $0.isNumber || $0 == "+" })") {
@@ -545,7 +545,7 @@ struct PatientDetailView: View {
                             .foregroundColor(ap.attendance == "Asistió" ? .black : .white)
                             .cornerRadius(6)
 
-                            Button(ap.paid ? "Pagada" : "Pendiente pago") {
+                            Button(ap.paid ? tr(api.appLanguage, "Pagada", "Paid", "Bezahlt", "Payée", "Paga", "Pagata") : tr(api.appLanguage, "Pendiente pago", "Payment pending", "Zahlung offen", "Paiement en attente", "Pagamento pendente", "Pagamento in attesa")) {
                                 guard idx < patient.appointments.count else { return }
                                 patient.appointments[idx].paid.toggle()
                                 onUpdate(patient)
@@ -567,25 +567,25 @@ struct PatientDetailView: View {
             .padding()
         }
         .background(Color.black)
-        .navigationTitle("Expediente")
+        .navigationTitle(tr(api.appLanguage, "Expediente", "Record", "Akte", "Dossier", "Prontuário", "Cartella"))
         .sheet(isPresented: $showAddNote) {
             NavigationStack {
                 Form {
-                    Picker("Tipo", selection: $noteType) {
+                    Picker(tr(api.appLanguage, "Tipo", "Type", "Typ", "Type", "Tipo", "Tipo"), selection: $noteType) {
                         Text("SOAP").tag("SOAP")
                         Text("EEM").tag("EEM")
                         Text("PLAN").tag("PLAN")
                     }.pickerStyle(.segmented)
-                    TextField("Subjetivo / Apariencia", text: $noteS)
-                    TextField("Objetivo / Afecto", text: $noteO)
-                    TextField("Evaluación / Pensamiento", text: $noteA)
-                    TextField("Plan / Indicaciones", text: $noteP)
+                    TextField(tr(api.appLanguage, "Subjetivo / Apariencia", "Subjective / Appearance", "Subjektiv / Erscheinung", "Subjectif / Apparence", "Subjetivo / Aparência", "Soggettivo / Aspetto"), text: $noteS)
+                    TextField(tr(api.appLanguage, "Objetivo / Afecto", "Objective / Affect", "Objektiv / Affekt", "Objectif / Affect", "Objetivo / Afeto", "Oggettivo / Affetto"), text: $noteO)
+                    TextField(tr(api.appLanguage, "Evaluación / Pensamiento", "Assessment / Thought", "Beurteilung / Denken", "Évaluation / Pensée", "Avaliação / Pensamento", "Valutazione / Pensiero"), text: $noteA)
+                    TextField(tr(api.appLanguage, "Plan / Indicaciones", "Plan / Recommendations", "Plan / Empfehlungen", "Plan / Recommandations", "Plano / Indicações", "Piano / Indicazioni"), text: $noteP)
                 }
-                .navigationTitle("Nueva nota clínica")
+                .navigationTitle(tr(api.appLanguage, "Nueva nota clínica", "New clinical note", "Neue klinische Notiz", "Nouvelle note clinique", "Nova nota clínica", "Nuova nota clinica"))
                 .toolbar {
-                    ToolbarItem(placement: .cancellationAction) { Button("Cancelar") { showAddNote = false } }
+                    ToolbarItem(placement: .cancellationAction) { Button(tr(api.appLanguage, "Cancelar", "Cancel", "Abbrechen", "Annuler", "Cancelar", "Annulla")) { showAddNote = false } }
                     ToolbarItem(placement: .confirmationAction) {
-                        Button("Guardar") {
+                        Button(tr(api.appLanguage, "Guardar", "Save", "Speichern", "Enregistrer", "Salvar", "Salva")) {
                             patient.notes.insert(PatientNoteItem(type: noteType, title: noteType, s: noteS, o: noteO, a: noteA, p: noteP), at: 0)
                             onUpdate(patient)
                             noteS = ""; noteO = ""; noteA = ""; noteP = ""
@@ -598,16 +598,16 @@ struct PatientDetailView: View {
         .sheet(isPresented: $showAddAppt) {
             NavigationStack {
                 Form {
-                    TextField("Fecha y hora (ej. 24/12 · 4:00 PM)", text: $apptDate)
-                    TextField("Teléfono del paciente", text: $apptPhone).keyboardType(.phonePad)
-                    TextField("Honorario (ej. $30 USD)", text: $apptFee)
-                    TextField("Nota de sesión", text: $apptNote)
+                    TextField(tr(api.appLanguage, "Fecha y hora (ej. 24/12 · 4:00 PM)", "Date & time (e.g. 24/12 · 4:00 PM)", "Datum & Uhrzeit (z.B. 24.12 · 16:00)", "Date et heure (ex. 24/12 · 16h00)", "Data e hora (ex. 24/12 · 16:00)", "Data e ora (es. 24/12 · 16:00)"), text: $apptDate)
+                    TextField(tr(api.appLanguage, "Teléfono del paciente", "Patient phone", "Telefon des Patienten", "Téléphone du patient", "Telefone do paciente", "Telefono paziente"), text: $apptPhone).keyboardType(.phonePad)
+                    TextField(tr(api.appLanguage, "Honorario (ej. $30 USD)", "Fee (e.g. $30 USD)", "Honorar (z.B. 30 USD)", "Honoraires (ex. 30 USD)", "Honorário (ex. $30 USD)", "Onorario (es. $30 USD)"), text: $apptFee)
+                    TextField(tr(api.appLanguage, "Nota de sesión", "Session note", "Sitzungsnotiz", "Note de séance", "Nota da sessão", "Nota di sessione"), text: $apptNote)
                 }
-                .navigationTitle("Agendar cita")
+                .navigationTitle(tr(api.appLanguage, "Agendar cita", "Schedule appointment", "Termin planen", "Planifier un RDV", "Agendar consulta", "Pianifica appuntamento"))
                 .toolbar {
-                    ToolbarItem(placement: .cancellationAction) { Button("Cancelar") { showAddAppt = false } }
+                    ToolbarItem(placement: .cancellationAction) { Button(tr(api.appLanguage, "Cancelar", "Cancel", "Abbrechen", "Annuler", "Cancelar", "Annulla")) { showAddAppt = false } }
                     ToolbarItem(placement: .confirmationAction) {
-                        Button("Guardar") {
+                        Button(tr(api.appLanguage, "Guardar", "Save", "Speichern", "Enregistrer", "Salvar", "Salva")) {
                             guard !apptDate.isEmpty else { return }
                             patient.appointments.insert(PatientAppointmentItem(dateText: apptDate, phone: apptPhone, notes: apptNote, fee: apptFee), at: 0)
                             onUpdate(patient)
@@ -622,17 +622,17 @@ struct PatientDetailView: View {
         .sheet(isPresented: $showContextSheet) {
             NavigationStack {
                 Form {
-                    Section("Formulación contextual del paciente") {
-                        TextField("Red familiar y vínculos de apoyo", text: $editFamily, axis: .vertical).lineLimit(2...4)
-                        TextField("Factores protectores y recursos", text: $editProtective, axis: .vertical).lineLimit(2...4)
-                        TextField("Detonantes y estresores actuales", text: $editTriggers, axis: .vertical).lineLimit(2...4)
+                    Section(tr(api.appLanguage, "Formulación contextual del paciente", "Patient contextual formulation", "Kontextuelle Fallformulierung", "Formulation contextuelle", "Formulação contextual do paciente", "Formulazione contestuale")) {
+                        TextField(tr(api.appLanguage, "Red familiar y vínculos de apoyo", "Family & support network", "Familien- & Unterstützungsnetz", "Réseau familial et de soutien", "Rede familiar e vínculos de apoio", "Rete familiare e supporto"), text: $editFamily, axis: .vertical).lineLimit(2...4)
+                        TextField(tr(api.appLanguage, "Factores protectores y recursos", "Protective factors & resources", "Schutzfaktoren & Ressourcen", "Facteurs protecteurs et ressources", "Fatores protetores e recursos", "Fattori protettivi e risorse"), text: $editProtective, axis: .vertical).lineLimit(2...4)
+                        TextField(tr(api.appLanguage, "Detonantes y estresores actuales", "Current triggers & stressors", "Aktuelle Auslöser & Stressoren", "Déclencheurs et stresseurs actuels", "Gatilhos e estressores atuais", "Trigger e stressor attuali"), text: $editTriggers, axis: .vertical).lineLimit(2...4)
                     }
                 }
-                .navigationTitle("Red y Factores")
+                .navigationTitle(tr(api.appLanguage, "Red y Factores", "Network & Factors", "Netzwerk & Faktoren", "Réseau et Facteurs", "Rede e Fatores", "Rete e Fattori"))
                 .toolbar {
-                    ToolbarItem(placement: .cancellationAction) { Button("Cancelar") { showContextSheet = false } }
+                    ToolbarItem(placement: .cancellationAction) { Button(tr(api.appLanguage, "Cancelar", "Cancel", "Abbrechen", "Annuler", "Cancelar", "Annulla")) { showContextSheet = false } }
                     ToolbarItem(placement: .confirmationAction) {
-                        Button("Guardar") {
+                        Button(tr(api.appLanguage, "Guardar", "Save", "Speichern", "Enregistrer", "Salvar", "Salva")) {
                             patient.familyNetwork = editFamily.trimmingCharacters(in: .whitespacesAndNewlines)
                             patient.protectiveFactors = editProtective.trimmingCharacters(in: .whitespacesAndNewlines)
                             patient.triggers = editTriggers.trimmingCharacters(in: .whitespacesAndNewlines)

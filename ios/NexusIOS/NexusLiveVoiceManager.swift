@@ -753,7 +753,7 @@ struct AureaLiveVoiceView: View {
                             .font(.system(size: 16, weight: .semibold))
                             .tracking(6)
                             .foregroundColor(.white)
-                        Text("Asistente de voz · Tiempo real")
+                        Text(tr(api.appLanguage, "Asistente de voz · Tiempo real", "Voice assistant · Real-time", "Sprachassistentin · Echtzeit", "Assistante vocale · Temps réel", "Assistente de voz · Tempo real", "Assistente vocale · Tempo reale"))
                             .font(.caption2)
                             .foregroundColor(.white.opacity(0.55))
                     }
@@ -796,7 +796,17 @@ struct AureaLiveVoiceView: View {
                                 .fill(manager.isConnected ? Color.white : Color.white.opacity(0.35))
                                 .frame(width: 6, height: 6)
                         }
-                        Text(manager.statusText)
+                        Text(
+                            manager.isConnecting
+                                ? tr(api.appLanguage, "Conectando con Áurea...", "Connecting to Áurea...", "Verbinde mit Áurea...", "Connexion à Áurea...", "Conectando à Áurea...", "Connessione ad Áurea...")
+                                : manager.isAiSpeaking
+                                    ? tr(api.appLanguage, "Áurea está hablando", "Áurea is speaking", "Áurea spricht", "Áurea parle", "Áurea está falando", "Áurea sta parlando")
+                                    : manager.isMuted
+                                        ? tr(api.appLanguage, "Micrófono en silencio", "Microphone muted", "Mikrofon stumm", "Micro coupé", "Microfone mudo", "Microfono muto")
+                                        : manager.isConnected
+                                            ? tr(api.appLanguage, "Áurea te escucha", "Áurea is listening", "Áurea hört zu", "Áurea vous écoute", "Áurea está ouvindo", "Áurea ti ascolta")
+                                            : tr(api.appLanguage, manager.statusText, "Ready to talk to Áurea", "Bereit für Áurea", "Prêt pour Áurea", "Pronto para Áurea", "Pronto per Áurea")
+                        )
                             .font(.subheadline.weight(.medium))
                             .foregroundColor(.white.opacity(0.84))
                     }
@@ -827,7 +837,7 @@ struct AureaLiveVoiceView: View {
                             Button(action: {
                                 manager.startSession(api: api)
                             }) {
-                                Text("Reintentar")
+                                Text(tr(api.appLanguage, "Reintentar", "Retry", "Erneut", "Réessayer", "Tentar novamente", "Riprova"))
                                     .font(.caption.bold())
                                     .padding(.horizontal, 18)
                                     .padding(.vertical, 8)
@@ -860,7 +870,11 @@ struct AureaLiveVoiceView: View {
                                     Circle().stroke(Color.white.opacity(0.22), lineWidth: 1)
                                 )
                                 .clipShape(Circle())
-                            Text(manager.isMuted ? "Silenciado" : "Silenciar")
+                            Text(
+                                manager.isMuted
+                                    ? tr(api.appLanguage, "Silenciado", "Muted", "Stumm", "Muet", "Mudo", "Muto")
+                                    : tr(api.appLanguage, "Silenciar", "Mute", "Stummschalten", "Couper", "Silenciar", "Silenzia")
+                            )
                                 .font(.caption2)
                                 .foregroundColor(.white.opacity(0.65))
                         }
@@ -878,7 +892,7 @@ struct AureaLiveVoiceView: View {
                                 .frame(width: 64, height: 64)
                                 .background(Color.white)
                                 .clipShape(Circle())
-                            Text("Finalizar")
+                            Text(tr(api.appLanguage, "Finalizar", "End", "Beenden", "Terminer", "Encerrar", "Termina"))
                                 .font(.caption2)
                                 .foregroundColor(.white.opacity(0.65))
                         }

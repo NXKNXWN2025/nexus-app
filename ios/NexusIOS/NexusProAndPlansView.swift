@@ -27,8 +27,8 @@ struct NexusSubscriptionView: View {
                         HStack {
                             Image(systemName: "checkmark.seal.fill").foregroundColor(.white)
                             VStack(alignment: .leading, spacing: 2) {
-                                Text("Plan Profesional activo").font(.subheadline.bold()).foregroundColor(.white)
-                                Text("\(max(1, api.remainingDays)) días restantes · 100 consultas / 24 h")
+                                Text(tr(api.appLanguage, "Plan Profesional activo", "Professional Plan Active", "Professioneller Tarif aktiv", "Forfait Professionnel actif", "Plano Profissional ativo", "Piano Professionale attivo")).font(.subheadline.bold()).foregroundColor(.white)
+                                Text("\(max(1, api.remainingDays)) \(tr(api.appLanguage, "días restantes · 100 consultas / 24 h", "days remaining · 100 queries / 24 h", "Tage verbleibend · 100 Anfragen / 24 h", "jours restants · 100 requêtes / 24 h", "dias restantes · 100 consultas / 24 h", "giorni rimanenti · 100 richieste / 24 h"))")
                                     .font(.caption)
                                     .foregroundColor(.gray)
                             }
@@ -182,11 +182,11 @@ struct NexusSubscriptionView: View {
             .sheet(isPresented: $showRedeemSheet) {
                 NavigationStack {
                     VStack(spacing: 16) {
-                        Text("Introduce tu cupón promocional para activar el Plan Profesional.")
+                        Text(tr(api.appLanguage, "Introduce tu cupón promocional para activar el Plan Profesional.", "Enter your promo code to activate the Professional Plan.", "Gib deinen Promo-Code ein, um den Profi-Tarif zu aktivieren.", "Entrez votre code promo pour activer le Forfait Professionnel.", "Digite seu cupom promocional para ativar o Plano Profissional.", "Inserisci il codice promo per attivare il Piano Professionale."))
                             .font(.subheadline)
                             .foregroundColor(.gray)
                             .frame(maxWidth: .infinity, alignment: .leading)
-                        TextField("Código (ej. nexus2727)", text: $promoInput)
+                        TextField(tr(api.appLanguage, "Código (ej. nexus2727)", "Code (e.g. nexus2727)", "Code (z.B. nexus2727)", "Code (ex. nexus2727)", "Código (ex. nexus2727)", "Codice (es. nexus2727)"), text: $promoInput)
                             .autocapitalization(.none)
                             .padding(12)
                             .background(Color(white: 0.14))
@@ -206,7 +206,7 @@ struct NexusSubscriptionView: View {
                                 }
                             }
                         }) {
-                            Text(isRedeeming ? "Verificando cupón..." : "Canjear cupón")
+                            Text(isRedeeming ? tr(api.appLanguage, "Verificando cupón...", "Checking code...", "Code wird geprüft...", "Vérification...", "Verificando cupom...", "Verifica codice...") : tr(api.appLanguage, "Canjear cupón", "Redeem code", "Code einlösen", "Utiliser le code", "Resgatar cupom", "Riscatta codice"))
                                 .font(.headline)
                                 .frame(maxWidth: .infinity)
                                 .padding(.vertical, 14)
@@ -226,10 +226,10 @@ struct NexusSubscriptionView: View {
                     }
                     .padding()
                     .background(Color.black)
-                    .navigationTitle("Canjear cupón")
+                    .navigationTitle(tr(api.appLanguage, "Canjear cupón", "Redeem code", "Code einlösen", "Utiliser le code", "Resgatar cupom", "Riscatta codice"))
                     .toolbar {
                         ToolbarItem(placement: .cancellationAction) {
-                            Button("Cerrar") { showRedeemSheet = false }
+                            Button(tr(api.appLanguage, "Cerrar", "Close", "Schließen", "Fermer", "Fechar", "Chiudi")) { showRedeemSheet = false }
                         }
                     }
                 }
@@ -239,6 +239,7 @@ struct NexusSubscriptionView: View {
 }
 
 struct IOSPlanCard: View {
+    @EnvironmentObject var api: NexusAPIClient
     let title: String
     let price: String
     let isActive: Bool
@@ -250,7 +251,7 @@ struct IOSPlanCard: View {
                 Text(title).font(.headline).foregroundColor(.white)
                 Spacer()
                 if isActive {
-                    Text("PLAN ACTUAL")
+                    Text(tr(api.appLanguage, "PLAN ACTUAL", "CURRENT PLAN", "AKTUELLER TARIF", "FORFAIT ACTUEL", "PLANO ATUAL", "PIANO ATTUALE"))
                         .font(.caption2.bold())
                         .padding(.horizontal, 8)
                         .padding(.vertical, 4)
@@ -297,9 +298,9 @@ struct IOSPaymentCheckoutSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    Picker("Método de pago", selection: $method) {
+                    Picker(tr(api.appLanguage, "Método de pago", "Payment method", "Zahlungsmethode", "Moyen de paiement", "Método de pagamento", "Metodo di pagamento"), selection: $method) {
                         Text("Binance Pay").tag(0)
-                        Text("Pago Móvil").tag(1)
+                        Text(tr(api.appLanguage, "Pago Móvil", "Pago Móvil", "Pago Móvil", "Pago Móvil", "Pago Móvil", "Pago Móvil")).tag(1)
                     }
                     .pickerStyle(.segmented)
 
@@ -319,9 +320,9 @@ struct IOSPaymentCheckoutSheet: View {
                                 .cornerRadius(14)
 
                             VStack(spacing: 10) {
-                                copyRow(label: "ID de usuario", value: "1141200812")
-                                copyRow(label: "Usuario", value: "Nxknxwn")
-                                copyRow(label: "Monto exacto", value: "20.00 USDT")
+                                copyRow(label: tr(api.appLanguage, "ID de usuario", "User ID", "Benutzer-ID", "ID utilisateur", "ID do usuário", "ID utente"), value: "1141200812")
+                                copyRow(label: tr(api.appLanguage, "Usuario", "Username", "Benutzername", "Utilisateur", "Usuário", "Utente"), value: "Nxknxwn")
+                                copyRow(label: tr(api.appLanguage, "Monto exacto", "Exact amount", "Exakter Betrag", "Montant exact", "Valor exato", "Importo esatto"), value: "20.00 USDT")
                             }
                         }
                         .padding(16)
@@ -344,13 +345,13 @@ struct IOSPaymentCheckoutSheet: View {
                                 .cornerRadius(14)
 
                             VStack(spacing: 10) {
-                                copyRow(label: "Banco", value: "Bancaribe (0114)")
-                                copyRow(label: "Teléfono", value: "04147905984")
-                                copyRow(label: "Cédula", value: "32349107")
+                                copyRow(label: tr(api.appLanguage, "Banco", "Bank", "Bank", "Banque", "Banco", "Banca"), value: "Bancaribe (0114)")
+                                copyRow(label: tr(api.appLanguage, "Teléfono", "Phone", "Telefon", "Téléphone", "Telefone", "Telefono"), value: "04147905984")
+                                copyRow(label: tr(api.appLanguage, "Cédula", "ID Number", "Ausweisnummer", "Pièce d'identité", "Documento", "Documento"), value: "32349107")
                                 if bsAmount > 0 {
-                                    copyRow(label: "Monto exacto (20 € BCV)", value: String(format: "%.2f Bs", bsAmount))
+                                    copyRow(label: tr(api.appLanguage, "Monto exacto (20 € BCV)", "Exact amount (20 € BCV)", "Betrag (20 € BCV)", "Montant exact (20 € BCV)", "Valor exato (20 € BCV)", "Importo esatto (20 € BCV)"), value: String(format: "%.2f Bs", bsAmount))
                                 } else {
-                                    Text("Calculando tasa Euro BCV en vivo...")
+                                    Text(tr(api.appLanguage, "Calculando tasa Euro BCV en vivo...", "Calculating live Euro BCV rate...", "Live-EUR-BCV-Kurs wird geladen...", "Calcul du taux Euro BCV...", "Calculando taxa Euro BCV...", "Calcolo tasso Euro BCV..."))
                                         .font(.caption)
                                         .foregroundColor(.gray)
                                 }
@@ -362,7 +363,7 @@ struct IOSPaymentCheckoutSheet: View {
                         .cornerRadius(16)
                     }
 
-                    TextField(method == 0 ? "Order ID / Referencia de Binance" : "Número de referencia de Pago Móvil", text: $reference)
+                    TextField(method == 0 ? tr(api.appLanguage, "Order ID / Referencia de Binance", "Binance Order ID / Reference", "Binance Bestell-ID / Referenz", "ID de commande Binance / Réf.", "Order ID / Referência Binance", "Order ID / Riferimento Binance") : tr(api.appLanguage, "Número de referencia de Pago Móvil", "Pago Móvil reference number", "Pago Móvil Referenznummer", "Numéro de référence Pago Móvil", "Número de referência Pago Móvil", "Numero riferimento Pago Móvil"), text: $reference)
                         .padding(12)
                         .background(Color(white: 0.14))
                         .cornerRadius(12)
@@ -373,7 +374,7 @@ struct IOSPaymentCheckoutSheet: View {
                     }
 
                     Button(action: submitPayment) {
-                        Text(isSubmitting ? "Verificando pago..." : "Verificar y activar suscripción")
+                        Text(isSubmitting ? tr(api.appLanguage, "Verificando pago...", "Verifying payment...", "Zahlung wird geprüft...", "Vérification...", "Verificando pagamento...", "Verifica pagamento...") : tr(api.appLanguage, "Verificar y activar suscripción", "Verify & activate subscription", "Prüfen & Abo aktivieren", "Vérifier et activer", "Verificar e ativar", "Verifica e attiva"))
                             .font(.headline)
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 14)
@@ -386,10 +387,10 @@ struct IOSPaymentCheckoutSheet: View {
                 .padding()
             }
             .background(Color.black)
-            .navigationTitle("Suscripción Profesional")
+            .navigationTitle(tr(api.appLanguage, "Suscripción Profesional", "Professional Subscription", "Profi-Abo", "Abonnement Pro", "Assinatura Profissional", "Abbonamento Pro"))
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cerrar") { dismiss() }
+                    Button(tr(api.appLanguage, "Cerrar", "Close", "Schließen", "Fermer", "Fechar", "Chiudi")) { dismiss() }
                 }
             }
             .task {
@@ -405,10 +406,10 @@ struct IOSPaymentCheckoutSheet: View {
                 Text(value).font(.subheadline.bold()).foregroundColor(.white)
             }
             Spacer()
-            Button("Copiar") {
+            Button(tr(api.appLanguage, "Copiar", "Copy", "Kopieren", "Copier", "Copiar", "Copia")) {
                 UIPasteboard.general.string = value
                 NexusHaptics.light()
-                statusMsg = "Copiado: \(value)"
+                statusMsg = "\(tr(api.appLanguage, "Copiado", "Copied", "Kopiert", "Copié", "Copiado", "Copiato")): \(value)"
             }
             .font(.caption.bold())
             .padding(.horizontal, 10)
@@ -486,8 +487,8 @@ struct NexusProWorkspaceView: View {
                             HStack {
                                 Image(systemName: "folder.badge.person.crop").foregroundColor(.white)
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text("Directorio de Pacientes y PDF").font(.subheadline.bold()).foregroundColor(.white)
-                                    Text("Historias clínicas, citas, evolución longitudinal e informes PDF firmados").font(.caption).foregroundColor(.gray)
+                                    Text(tr(api.appLanguage, "Directorio de Pacientes y PDF", "Patient Directory & PDF", "Patientenverzeichnis & PDF", "Dossiers patients & PDF", "Diretório de Pacientes e PDF", "Elenco Pazienti e PDF")).font(.subheadline.bold()).foregroundColor(.white)
+                                    Text(tr(api.appLanguage, "Historias clínicas, citas, evolución longitudinal e informes PDF firmados", "Clinical records, appointments, longitudinal evolution & signed PDFs", "Klinische Akten, Termine, Verlauf & signierte PDFs", "Dossiers cliniques, rendez-vous, suivi & PDF signés", "Prontuários, consultas, evolução & PDFs assinados", "Cartelle cliniche, appuntamenti, evoluzione & PDF firmati")).font(.caption).foregroundColor(.gray)
                                 }
                                 Spacer()
                                 Image(systemName: "chevron.right").foregroundColor(.gray)
@@ -502,7 +503,7 @@ struct NexusProWorkspaceView: View {
                             HStack {
                                 Image(systemName: "checklist").foregroundColor(.white)
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text("7 Escalas Psicométricas Oficiales").font(.subheadline.bold()).foregroundColor(.white)
+                                    Text(tr(api.appLanguage, "7 Escalas Psicométricas Oficiales", "7 Official Psychometric Scales", "7 offizielle psychometrische Skalen", "7 échelles psychométriques officielles", "7 Escalas Psicométricas Oficiais", "7 Scale Psicometriche Ufficiali")).font(.subheadline.bold()).foregroundColor(.white)
                                     Text("PHQ-9 · GAD-7 · C-SSRS · PCL-5 · ISI · AUDIT · ASRS-v1.1").font(.caption).foregroundColor(.gray)
                                 }
                                 Spacer()
@@ -518,8 +519,8 @@ struct NexusProWorkspaceView: View {
                             HStack {
                                 Image(systemName: "signature").foregroundColor(.white)
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text("Consentimiento Informado en PDF").font(.subheadline.bold()).foregroundColor(.white)
-                                    Text("Documento ético listo para firmar o enviar por WhatsApp").font(.caption).foregroundColor(.gray)
+                                    Text(tr(api.appLanguage, "Consentimiento Informado en PDF", "Informed Consent PDF", "Einwilligungserklärung (PDF)", "Consentement éclairé PDF", "Consentimento Informado em PDF", "Consenso Informato PDF")).font(.subheadline.bold()).foregroundColor(.white)
+                                    Text(tr(api.appLanguage, "Documento ético listo para firmar o enviar por WhatsApp", "Ethical document ready to sign or share", "Ethisches Dokument bereit zum Unterzeichnen oder Teilen", "Document éthique prêt à signer ou partager", "Documento ético pronto para assinar ou compartilhar", "Documento etico pronto per firmare o condividere")).font(.caption).foregroundColor(.gray)
                                 }
                                 Spacer()
                                 Image(systemName: "chevron.right").foregroundColor(.gray)
@@ -534,8 +535,8 @@ struct NexusProWorkspaceView: View {
                             HStack {
                                 Image(systemName: "paperplane").foregroundColor(.white)
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text("Tareas Terapéuticas entre Sesiones").font(.subheadline.bold()).foregroundColor(.white)
-                                    Text("Plantillas ABC, activación conductual, sueño y exposición").font(.caption).foregroundColor(.gray)
+                                    Text(tr(api.appLanguage, "Tareas Terapéuticas entre Sesiones", "Between-Session Homework", "Therapieaufgaben zwischen Sitzungen", "Tâches thérapeutiques", "Tarefas Terapêuticas entre Sessões", "Compiti Terapeutici")).font(.subheadline.bold()).foregroundColor(.white)
+                                    Text(tr(api.appLanguage, "Plantillas ABC, activación conductual, sueño y exposición", "ABC, behavioral activation, sleep & exposure templates", "ABC-, Verhaltens-, Schlaf- & Expositionsvorlagen", "Modèles ABC, activation, sommeil et exposition", "Modelos ABC, ativação, sono e exposição", "Modelli ABC, attivazione, sonno ed esposizione")).font(.caption).foregroundColor(.gray)
                                 }
                                 Spacer()
                                 Image(systemName: "chevron.right").foregroundColor(.gray)
@@ -550,8 +551,8 @@ struct NexusProWorkspaceView: View {
                             HStack {
                                 Image(systemName: "exclamationmark.shield").foregroundColor(.white)
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text("Protocolo Rápido de Crisis").font(.subheadline.bold()).foregroundColor(.white)
-                                    Text("Checklist clínico de 5 pasos ante riesgo agudo").font(.caption).foregroundColor(.gray)
+                                    Text(tr(api.appLanguage, "Protocolo Rápido de Crisis", "Rapid Crisis Protocol", "Schnelles Krisenprotokoll", "Protocole de crise rapide", "Protocolo Rápido de Crise", "Protocollo Rapido di Crisi")).font(.subheadline.bold()).foregroundColor(.white)
+                                    Text(tr(api.appLanguage, "Checklist clínico de 5 pasos ante riesgo agudo", "5-step clinical checklist for acute risk", "5-Schritte-Checkliste bei akutem Risiko", "Liste clinique en 5 étapes pour risque aigu", "Checklist clínico de 5 passos para risco agudo", "Checklist clinica in 5 passi per rischio acuto")).font(.caption).foregroundColor(.gray)
                                 }
                                 Spacer()
                                 Image(systemName: "chevron.right").foregroundColor(.gray)
@@ -565,22 +566,22 @@ struct NexusProWorkspaceView: View {
 
                     // Suite Clínica Completa (Módulos DSM-5-TR / CIE-11)
                     VStack(alignment: .leading, spacing: 10) {
-                        Text("SUITE CLÍNICA COMPLETA (DSM-5-TR / CIE-11)")
+                        Text(tr(api.appLanguage, "SUITE CLÍNICA COMPLETA (DSM-5-TR / CIE-11)", "FULL CLINICAL SUITE (DSM-5-TR / ICD-11)", "VOLLSTÄNDIGE KLINISCHE SUITE (DSM-5-TR / ICD-11)", "SUITE CLINIQUE COMPLÈTE (DSM-5-TR / CIM-11)", "SUÍTE CLÍNICA COMPLETA (DSM-5-TR / CID-11)", "SUITE CLINICA COMPLETA (DSM-5-TR / ICD-11)"))
                             .font(.caption.bold())
                             .tracking(1)
                             .foregroundColor(.gray)
 
                         let proModules: [(String, String, String)] = [
-                            ("SAFETY", "Plan de Seguridad (Stanley-Brown)", "shield.lefthalf.filled"),
-                            ("EEM", "Examen del Estado Mental (EEM)", "brain.head.profile"),
-                            ("BAREMOS", "Calculadora Psicométrica y Baremos", "function"),
-                            ("DSM", "Verificador DSM-5-TR / CIE-11", "book.closed"),
-                            ("GLOSARIO", "Glosario de Semiología Clínica", "text.book.closed"),
-                            ("PLANIFICADOR", "Planificador Terapéutico", "calendar.badge.checkmark"),
-                            ("DISTORSIONES", "Detector de Distorsiones Cognitivas", "waveform.path.ecg"),
-                            ("MANIOBRAS", "Maniobras ante Resistencia", "bubble.left.and.exclamationmark.bubble.right"),
-                            ("CASOS", "Simulador de Casos Clínicos", "person.text.rectangle"),
-                            ("FLASHCARDS", "Flashcards de Diagnóstico Diferencial", "rectangle.on.rectangle.angled")
+                            ("SAFETY", tr(api.appLanguage, "Plan de Seguridad (Stanley-Brown)", "Safety Plan (Stanley-Brown)", "Sicherheitsplan (Stanley-Brown)", "Plan de sécurité (Stanley-Brown)", "Plano de Segurança (Stanley-Brown)", "Piano di Sicurezza (Stanley-Brown)"), "shield.lefthalf.filled"),
+                            ("EEM", tr(api.appLanguage, "Examen del Estado Mental (EEM)", "Mental Status Exam (MSE)", "Psychischer Befund (EEM)", "Examen de l'état mental (EEM)", "Exame do Estado Mental (EEM)", "Esame dello Stato Mentale (EEM)"), "brain.head.profile"),
+                            ("BAREMOS", tr(api.appLanguage, "Calculadora Psicométrica y Baremos", "Psychometric & Norms Calculator", "Psychometrik- & Normrechner", "Calculatrice psychométrique", "Calculadora Psicométrica e Normas", "Calcolatrice Psicometrica"), "function"),
+                            ("DSM", tr(api.appLanguage, "Verificador DSM-5-TR / CIE-11", "DSM-5-TR / ICD-11 Checker", "DSM-5-TR / ICD-11 Prüfer", "Vérificateur DSM-5-TR / CIM-11", "Verificador DSM-5-TR / CID-11", "Verificatore DSM-5-TR / ICD-11"), "book.closed"),
+                            ("GLOSARIO", tr(api.appLanguage, "Glosario de Semiología Clínica", "Clinical Semiology Glossary", "Glossar der klinischen Semiologie", "Glossaire de sémiologie clinique", "Glossário de Semiologia Clínica", "Glossario di Semiologia Clinica"), "text.book.closed"),
+                            ("PLANIFICADOR", tr(api.appLanguage, "Planificador Terapéutico", "Treatment Planner", "Therapieplaner", "Planificateur thérapeutique", "Planejador Terapêutico", "Pianificatore Terapeutico"), "calendar.badge.checkmark"),
+                            ("DISTORSIONES", tr(api.appLanguage, "Detector de Distorsiones Cognitivas", "Cognitive Distortion Detector", "Detektor kognitiver Verzerrungen", "Détecteur de distorsions cognitives", "Detector de Distorções Cognitivas", "Rilevatore Distorsioni Cognitive"), "waveform.path.ecg"),
+                            ("MANIOBRAS", tr(api.appLanguage, "Maniobras ante Resistencia", "Resistance Maneuvers", "Strategien bei Widerstand", "Manœuvres face à la résistance", "Manobras diante de Resistência", "Manovre di fronte alla Resistenza"), "bubble.left.and.exclamationmark.bubble.right"),
+                            ("CASOS", tr(api.appLanguage, "Simulador de Casos Clínicos", "Clinical Case Simulator", "Klinischer Fallsimulator", "Simulateur de cas cliniques", "Simulador de Casos Clínicos", "Simulatore di Casi Clinici"), "person.text.rectangle"),
+                            ("FLASHCARDS", tr(api.appLanguage, "Flashcards de Diagnóstico Diferencial", "Differential Diagnosis Flashcards", "Lernkarten Differenzialdiagnose", "Flashcards diagnostic différentiel", "Flashcards Diagnóstico Diferencial", "Flashcard Diagnosi Differenziale"), "rectangle.on.rectangle.angled")
                         ]
 
                         ForEach(proModules, id: \.0) { mod in
@@ -603,7 +604,7 @@ struct NexusProWorkspaceView: View {
                     // Temporizador de Sesión
                     VStack(spacing: 12) {
                         HStack {
-                            Text("Temporizador de Sesión")
+                            Text(tr(api.appLanguage, "Temporizador de Sesión", "Session Timer", "Sitzungs-Timer", "Minuteur de séance", "Temporizador de Sessão", "Timer di Sessione"))
                                 .font(.headline)
                                 .foregroundColor(.white)
                                 .lineLimit(1)
@@ -624,7 +625,7 @@ struct NexusProWorkspaceView: View {
                             .font(.system(size: 38, weight: .bold, design: .monospaced))
                             .foregroundColor(.white)
                         Button(action: toggleSessionTimer) {
-                            Text(timerRunning ? "Pausar sesión" : "Iniciar sesión")
+                            Text(timerRunning ? tr(api.appLanguage, "Pausar sesión", "Pause session", "Sitzung pausieren", "Mettre en pause", "Pausar sessão", "Metti in pausa") : tr(api.appLanguage, "Iniciar sesión", "Start session", "Sitzung starten", "Démarrer la séance", "Iniciar sessão", "Avvia sessione"))
                                 .font(.subheadline.bold())
                                 .frame(maxWidth: .infinity)
                                 .padding(.vertical, 11)
@@ -641,7 +642,7 @@ struct NexusProWorkspaceView: View {
                     // Escalas Psicométricas Oficiales (PHQ-9 / GAD-7)
                     VStack(alignment: .leading, spacing: 12) {
                         HStack {
-                            Text("Escalas DSM-5-TR / CIE-11")
+                            Text(tr(api.appLanguage, "Escalas DSM-5-TR / CIE-11", "DSM-5-TR / ICD-11 Scales", "DSM-5-TR / ICD-11 Skalen", "Échelles DSM-5-TR / CIM-11", "Escalas DSM-5-TR / CID-11", "Scale DSM-5-TR / ICD-11"))
                                 .font(.headline)
                                 .foregroundColor(.white)
                                 .lineLimit(1)
@@ -690,15 +691,15 @@ struct NexusProWorkspaceView: View {
                         }()
 
                         VStack(alignment: .leading, spacing: 4) {
-                            Text("Puntaje total: \(total) · Severidad: \(severity)")
+                            Text("\(tr(api.appLanguage, "Puntaje total", "Total score", "Gesamtpunktzahl", "Score total", "Pontuação total", "Punteggio totale")): \(total) · \(tr(api.appLanguage, "Severidad", "Severity", "Schweregrad", "Sévérité", "Gravidade", "Gravità")): \(severity)")
                                 .font(.subheadline.bold())
                                 .foregroundColor(.white)
                             if activeScale == 0 && phqScores[8] > 0 {
-                                Text("Alerta ética: Reactivo 9 positivo. Evaluar riesgo inmediato y activar Plan de Seguridad (Stanley-Brown).")
+                                Text(tr(api.appLanguage, "Alerta ética: Reactivo 9 positivo. Evaluar riesgo inmediato y activar Plan de Seguridad (Stanley-Brown).", "Ethical alert: Item 9 positive. Assess immediate risk and activate Safety Plan (Stanley-Brown).", "Ethischer Hinweis: Item 9 positiv. Sofortiges Risiko prüfen und Sicherheitsplan aktivieren.", "Alerte éthique : item 9 positif. Évaluer le risque immédiat et activer le Plan de sécurité.", "Alerta ético: item 9 positivo. Avaliar risco imediato e ativar Plano de Segurança.", "Allerta etica: item 9 positivo. Valutare il rischio immediato e attivare il Piano di sicurezza."))
                                     .font(.caption.bold())
                                     .foregroundColor(.red)
                             }
-                            Text("Interpretación sujeta a criterio clínico profesional. No sustituye entrevista diagnóstica.")
+                            Text(tr(api.appLanguage, "Interpretación sujeta a criterio clínico profesional. No sustituye entrevista diagnóstica.", "Interpretation subject to professional clinical judgment. Does not replace diagnostic interview.", "Interpretation unterliegt klinischer Beurteilung. Ersetzt kein diagnostisches Interview.", "Interprétation soumise au jugement clinique. Ne remplace pas l'entretien diagnostique.", "Interpretação sujeita a critério clínico profissional. Não substitui entrevista diagnóstica.", "Interpretazione soggetta a giudizio clinico. Non sostituisce il colloquio diagnostico."))
                                 .font(.caption2)
                                 .foregroundColor(.gray)
                         }
@@ -713,15 +714,15 @@ struct NexusProWorkspaceView: View {
 
                     // Generador SOAP con IA
                     VStack(alignment: .leading, spacing: 10) {
-                        Text("Redactor de Nota SOAP (IA)").font(.headline).foregroundColor(.white)
-                        TextField("Resumen breve de la sesión...", text: $soapBrief, axis: .vertical)
+                        Text(tr(api.appLanguage, "Redactor de Nota SOAP (IA)", "SOAP Note Writer (AI)", "SOAP-Notiz-Assistent (KI)", "Rédacteur de note SOAP (IA)", "Redator de Nota SOAP (IA)", "Redattore Note SOAP (IA)")).font(.headline).foregroundColor(.white)
+                        TextField(tr(api.appLanguage, "Resumen breve de la sesión...", "Brief session summary...", "Kurze Sitzungszusammenfassung...", "Bref résumé de la séance...", "Resumo breve da sessão...", "Breve riepilogo della sessione..."), text: $soapBrief, axis: .vertical)
                             .lineLimit(3...6)
                             .padding(12)
                             .background(Color(white: 0.13))
                             .cornerRadius(10)
                             .foregroundColor(.white)
                         Button(action: generateSoap) {
-                            Text(isGeneratingSoap ? "Redactando nota SOAP..." : "Generar borrador SOAP ético")
+                            Text(isGeneratingSoap ? tr(api.appLanguage, "Redactando nota SOAP...", "Drafting SOAP note...", "SOAP-Notiz wird erstellt...", "Rédaction...", "Redigindo nota SOAP...", "Redazione nota SOAP...") : tr(api.appLanguage, "Generar borrador SOAP ético", "Generate ethical SOAP draft", "Ethischen SOAP-Entwurf erstellen", "Générer un brouillon SOAP éthique", "Gerar rascunho SOAP ético", "Genera bozza SOAP etica"))
                                 .font(.subheadline.bold())
                                 .frame(maxWidth: .infinity)
                                 .padding(.vertical, 12)

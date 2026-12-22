@@ -270,7 +270,7 @@ struct NexusWellnessView: View {
                             Button(action: { showAddContact = true }) {
                                 HStack(spacing: 4) {
                                     Image(systemName: "person.crop.circle.badge.plus")
-                                    Text("Contactos")
+                                    Text(tr(api.appLanguage, "Contactos", "Contacts", "Kontakte", "Contacts", "Contatos", "Contatti"))
                                 }
                                 .font(.caption.bold())
                                 .padding(.horizontal, 12)
@@ -287,7 +287,7 @@ struct NexusWellnessView: View {
                                     .font(.caption)
                                     .foregroundColor(.gray)
                                 Button(action: { showAddContact = true }) {
-                                    Label("Elegir de mis contactos", systemImage: "person.crop.circle.badge.plus")
+                                    Label(tr(api.appLanguage, "Elegir de mis contactos", "Pick from contacts", "Aus Kontakten wählen", "Choisir dans mes contacts", "Escolher dos contatos", "Scegli dai contatti"), systemImage: "person.crop.circle.badge.plus")
                                         .font(.subheadline.bold())
                                         .frame(maxWidth: .infinity)
                                         .padding(.vertical, 10)
@@ -328,12 +328,12 @@ struct NexusWellnessView: View {
                                                 .font(.subheadline.bold())
                                                 .foregroundColor(.white)
                                                 .lineLimit(1)
-                                            Text("\(c.relation) · \(c.phone)")
+                                            Text("\(c.relation.lowercased() == "cercano" ? tr(api.appLanguage, "Cercano", "Close contact", "Vertrauensperson", "Proche", "Próximo", "Contatto vicino") : c.relation) · \(c.phone)")
                                                 .font(.caption)
                                                 .foregroundColor(.gray)
                                                 .lineLimit(1)
                                             if !c.pendingIssues.isEmpty {
-                                                Text("\(c.pendingIssues.count) pendiente(s) en terapia")
+                                                Text("\(c.pendingIssues.count) \(tr(api.appLanguage, "pendiente(s) en terapia", "pending in therapy", "offen in Therapie", "en attente", "pendente(s) em terapia", "in sospeso in terapia"))")
                                                     .font(.caption2)
                                                     .foregroundColor(.white.opacity(0.72))
                                             }
@@ -366,18 +366,18 @@ struct NexusWellnessView: View {
                                         Button {
                                             selectedTherapyContactId = c.id
                                         } label: {
-                                            Label("Terapia y pendientes", systemImage: "brain.head.profile")
+                                            Label(tr(api.appLanguage, "Terapia y pendientes", "Therapy & pending items", "Therapie & Offenes", "Thérapie et points en cours", "Terapia e pendências", "Terapia e sospesi"), systemImage: "brain.head.profile")
                                         }
                                         if let tel = URL(string: "tel://\(c.phone.filter { $0.isNumber || $0 == "+" })") {
                                             Link(destination: tel) {
-                                                Label("Llamar", systemImage: "phone.fill")
+                                                Label(tr(api.appLanguage, "Llamar", "Call", "Anrufen", "Appeler", "Ligar", "Chiama"), systemImage: "phone.fill")
                                             }
                                         }
                                         Button(role: .destructive) {
                                             contacts.removeAll { $0.id == c.id }
                                             saveContacts()
                                         } label: {
-                                            Label("Eliminar contacto", systemImage: "trash")
+                                            Label(tr(api.appLanguage, "Eliminar contacto", "Remove contact", "Kontakt entfernen", "Supprimer le contact", "Remover contato", "Elimina contatto"), systemImage: "trash")
                                         }
                                     }
 
@@ -438,12 +438,12 @@ struct NexusWellnessView: View {
                     NavigationStack {
                         ScrollView {
                             VStack(alignment: .leading, spacing: 14) {
-                                Text("Anota las situaciones que te han molestado o tienes pendientes con \(contact.name). Puedes marcarlas como resueltas o trabajarlas en terapia con Nexus.")
+                                Text(tr(api.appLanguage, "Anota las situaciones que te han molestado o tienes pendientes con \(contact.name). Puedes marcarlas como resueltas o trabajarlas en terapia con Nexus.", "Write down situations that bothered you or remain unresolved with \(contact.name). Mark them resolved or work through them in therapy with Nexus.", "Notiere Situationen, die dich bei \(contact.name) beschäftigt haben. Markiere sie als gelöst oder besprich sie mit Nexus.", "Notez les situations qui vous ont affecté(e) avec \(contact.name). Marquez-les résolues ou explorez-les avec Nexus.", "Anote situações que incomodaram ou estão pendentes com \(contact.name). Marque como resolvidas ou trabalhe com o Nexus.", "Annota le situazioni in sospeso con \(contact.name). Segnale come risolte o affrontale con Nexus."))
                                     .font(.caption)
                                     .foregroundColor(.gray)
 
                                 HStack {
-                                    TextField("Ej. Me molestó cuando...", text: $newIssueText)
+                                    TextField(tr(api.appLanguage, "Ej. Me molestó cuando...", "E.g. It bothered me when...", "Z.B. Mich hat gestört, als...", "Ex. Cela m'a gêné quand...", "Ex. Fiquei chateado quando...", "Es. Mi ha dato fastidio quando..."), text: $newIssueText)
                                         .padding(10)
                                         .background(Color(white: 0.14))
                                         .cornerRadius(10)
@@ -465,7 +465,7 @@ struct NexusWellnessView: View {
                                 }
 
                                 if contact.pendingIssues.isEmpty {
-                                    Text("Aún no tienes situaciones pendientes anotadas.")
+                                    Text(tr(api.appLanguage, "Aún no tienes situaciones pendientes anotadas.", "No pending situations noted yet.", "Noch keine offenen Situationen notiert.", "Aucune situation en attente notée.", "Nenhuma situação pendente anotada.", "Nessuna situazione in sospeso."))
                                         .font(.caption)
                                         .foregroundColor(.gray)
                                         .padding(.vertical, 8)
@@ -476,7 +476,7 @@ struct NexusWellnessView: View {
                                                 .font(.subheadline)
                                                 .foregroundColor(.white)
                                             Spacer()
-                                            Button("Resuelto") {
+                                            Button(tr(api.appLanguage, "Resuelto", "Resolved", "Gelöst", "Résolu", "Resolvido", "Risolto")) {
                                                 guard idx < contacts.count, offset < contacts[idx].pendingIssues.count else { return }
                                                 contacts[idx].pendingIssues.remove(at: offset)
                                                 saveContacts()
@@ -506,7 +506,7 @@ struct NexusWellnessView: View {
                                     selectedTherapyContactId = nil
                                     onSendToChat("__THERAPY_OPEN__:\(opening)")
                                 }) {
-                                    Text("Abrir chat de terapia con Nexus")
+                                    Text(tr(api.appLanguage, "Abrir chat de terapia con Nexus", "Open therapy chat with Nexus", "Therapie-Chat mit Nexus öffnen", "Ouvrir le chat thérapie avec Nexus", "Abrir chat de terapia com Nexus", "Apri chat di terapia con Nexus"))
                                         .font(.headline)
                                         .frame(maxWidth: .infinity)
                                         .padding(.vertical, 14)
@@ -519,10 +519,10 @@ struct NexusWellnessView: View {
                             .padding()
                         }
                         .background(Color.black)
-                        .navigationTitle("Terapia · \(contact.name)")
+                        .navigationTitle("\(tr(api.appLanguage, "Terapia", "Therapy", "Therapie", "Thérapie", "Terapia", "Terapia")) · \(contact.name)")
                         .toolbar {
                             ToolbarItem(placement: .cancellationAction) {
-                                Button("Cerrar") { selectedTherapyContactId = nil }
+                                Button(tr(api.appLanguage, "Cerrar", "Close", "Schließen", "Fermer", "Fechar", "Chiudi")) { selectedTherapyContactId = nil }
                             }
                         }
                     }

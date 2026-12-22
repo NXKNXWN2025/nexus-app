@@ -14,32 +14,32 @@ struct InformedConsentPDFView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                Text("Consentimiento Informado Clínico")
+                Text(tr(api.appLanguage, "Consentimiento Informado Clínico", "Clinical Informed Consent", "Klinische Einwilligung", "Consentement Éclairé Clinique", "Consentimento Informado Clínico", "Consenso Informato Clinico"))
                     .font(.title3.bold())
                     .foregroundColor(.white)
-                Text("Genera un documento formal en PDF listo para firmar o enviar por WhatsApp antes de iniciar el proceso terapéutico.")
+                Text(tr(api.appLanguage, "Genera un documento formal en PDF listo para firmar o enviar por WhatsApp antes de iniciar el proceso terapéutico.", "Generate a formal PDF ready to sign or send via WhatsApp before starting therapy.", "Erstelle ein PDF zum Unterschreiben oder Versenden.", "Générez un PDF prêt à signer ou envoyer.", "Gere um PDF pronto para assinar ou enviar.", "Genera un PDF pronto da firmare o inviare."))
                     .font(.caption)
                     .foregroundColor(.gray)
 
-                TextField("Nombre completo del paciente *", text: $patientName)
+                TextField(tr(api.appLanguage, "Nombre completo del paciente *", "Patient full name *", "Vollständiger Name *", "Nom complet du patient *", "Nome completo *", "Nome completo *"), text: $patientName)
                     .padding(12).background(Color(white: 0.12)).cornerRadius(10).foregroundColor(.white)
-                TextField("Cédula / Documento de identidad", text: $patientDoc)
+                TextField(tr(api.appLanguage, "Cédula / Documento de identidad", "ID / Document number", "Ausweisnummer", "Numéro d'identité", "Documento de identidade", "Documento d'identità"), text: $patientDoc)
                     .padding(12).background(Color(white: 0.12)).cornerRadius(10).foregroundColor(.white)
 
-                Picker("Modalidad", selection: $modality) {
-                    Text("Presencial").tag("Presencial")
-                    Text("Online / Telepsicología").tag("Online / Telepsicología")
-                    Text("Mixta").tag("Mixta")
+                Picker(tr(api.appLanguage, "Modalidad", "Modality", "Modus", "Modalité", "Modalidade", "Modalità"), selection: $modality) {
+                    Text(tr(api.appLanguage, "Presencial", "In-person", "Präsenz", "Présentiel", "Presencial", "In presenza")).tag("Presencial")
+                    Text(tr(api.appLanguage, "Online", "Online", "Online", "En ligne", "Online", "Online")).tag("Online / Telepsicología")
+                    Text(tr(api.appLanguage, "Mixta", "Hybrid", "Hybrid", "Hybride", "Mista", "Mista")).tag("Mixta")
                 }
                 .pickerStyle(.segmented)
 
-                TextField("Honorarios y duración de sesión", text: $feeText)
+                TextField(tr(api.appLanguage, "Honorarios y duración de sesión", "Session fee & duration", "Honorar & Dauer", "Tarif et durée", "Honorários e duração", "Tariffa e durata"), text: $feeText)
                     .padding(12).background(Color(white: 0.12)).cornerRadius(10).foregroundColor(.white)
-                TextField("Política de cancelación", text: $cancelPolicy)
+                TextField(tr(api.appLanguage, "Política de cancelación", "Cancellation policy", "Stornierungsbedingungen", "Politique d'annulation", "Política de cancelamento", "Politica di cancellazione"), text: $cancelPolicy)
                     .padding(12).background(Color(white: 0.12)).cornerRadius(10).foregroundColor(.white)
 
                 Button(action: generateConsentPDF) {
-                    Label("Generar Consentimiento PDF", systemImage: "doc.badge.plus")
+                    Label(tr(api.appLanguage, "Generar Consentimiento PDF", "Generate Consent PDF", "Einwilligungs-PDF erstellen", "Générer le PDF", "Gerar PDF", "Genera PDF"), systemImage: "doc.badge.plus")
                         .font(.subheadline.bold())
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 13)
@@ -51,7 +51,7 @@ struct InformedConsentPDFView: View {
 
                 if let url = pdfURL {
                     ShareLink(item: url) {
-                        Label("Enviar / Imprimir PDF", systemImage: "square.and.arrow.up")
+                        Label(tr(api.appLanguage, "Enviar / Imprimir PDF", "Share / Print PDF", "PDF teilen / drucken", "Partager / Imprimer", "Enviar / Imprimir", "Condividi / Stampa"), systemImage: "square.and.arrow.up")
                             .font(.subheadline.bold())
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 13)
@@ -64,7 +64,7 @@ struct InformedConsentPDFView: View {
             .padding()
         }
         .background(Color.black)
-        .navigationTitle("Consentimiento PDF")
+        .navigationTitle(tr(api.appLanguage, "Consentimiento PDF", "Consent PDF", "Einwilligung PDF", "Consentement PDF", "Consentimento PDF", "Consenso PDF"))
     }
 
     private func generateConsentPDF() {
@@ -120,6 +120,7 @@ struct InformedConsentPDFView: View {
 
 // MARK: - 2. Recetario de Tareas Terapéuticas entre Sesiones
 struct TherapeuticHomeworkView: View {
+    @EnvironmentObject var api: NexusAPIClient
     @State private var selectedTemplate = 0
     @State private var customNote = ""
 
@@ -151,10 +152,10 @@ struct TherapeuticHomeworkView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                Text("Tareas Terapéuticas entre Sesiones")
+                Text(tr(api.appLanguage, "Tareas Terapéuticas entre Sesiones", "Between-Session Homework", "Therapieaufgaben", "Devoirs Thérapeutiques", "Tarefas Terapêuticas", "Compiti Terapeutici"))
                     .font(.title3.bold())
                     .foregroundColor(.white)
-                Text("Selecciona una plantilla basada en evidencia, personalízala y envíala a tu paciente en 1 toque.")
+                Text(tr(api.appLanguage, "Selecciona una plantilla basada en evidencia, personalízala y envíala a tu paciente en 1 toque.", "Select an evidence-based template, customize it, and send it to your patient in 1 tap.", "Wähle eine Vorlage und sende sie direkt an den Patienten.", "Choisissez un modèle et envoyez-le en 1 geste.", "Escolha um modelo e envie em 1 toque.", "Scegli un modello e invialo in 1 tocco."))
                     .font(.caption)
                     .foregroundColor(.gray)
 
@@ -186,7 +187,7 @@ struct TherapeuticHomeworkView: View {
                     .background(Color(white: 0.08))
                     .cornerRadius(12)
 
-                TextField("Indicación personalizada adicional (opcional)...", text: $customNote, axis: .vertical)
+                TextField(tr(api.appLanguage, "Indicación personalizada adicional (opcional)...", "Custom note (optional)...", "Eigener Hinweis (optional)...", "Note personnalisée...", "Nota personalizada...", "Nota personalizzata..."), text: $customNote, axis: .vertical)
                     .lineLimit(2...5)
                     .padding(12)
                     .background(Color(white: 0.12))
@@ -194,7 +195,7 @@ struct TherapeuticHomeworkView: View {
                     .foregroundColor(.white)
 
                 ShareLink(item: shareText) {
-                    Label("Enviar tarea al paciente (WhatsApp / SMS)", systemImage: "paperplane.fill")
+                    Label(tr(api.appLanguage, "Enviar tarea al paciente (WhatsApp / SMS)", "Send homework to patient", "Aufgabe an Patienten senden", "Envoyer au patient", "Enviar tarefa ao paciente", "Invia compito al paziente"), systemImage: "paperplane.fill")
                         .font(.subheadline.bold())
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 13)
@@ -206,12 +207,13 @@ struct TherapeuticHomeworkView: View {
             .padding()
         }
         .background(Color.black)
-        .navigationTitle("Tareas Terapéuticas")
+        .navigationTitle(tr(api.appLanguage, "Tareas Terapéuticas", "Therapy Homework", "Therapieaufgaben", "Devoirs Thérapeutiques", "Tarefas Terapêuticas", "Compiti Terapeutici"))
     }
 }
 
 // MARK: - 3. Protocolo Rápido de Intervención en Crisis
 struct CrisisProtocolView: View {
+    @EnvironmentObject var api: NexusAPIClient
     @State private var checked: [Bool] = Array(repeating: false, count: 5)
 
     private let steps: [(String, String)] = [
@@ -225,10 +227,10 @@ struct CrisisProtocolView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                Text("Protocolo de Intervención en Crisis")
+                Text(tr(api.appLanguage, "Protocolo de Intervención en Crisis", "Crisis Intervention Protocol", "Kriseninterventionsprotokoll", "Protocole de Crise", "Protocolo de Crise", "Protocollo di Crisi"))
                     .font(.title3.bold())
                     .foregroundColor(.white)
-                Text("Guía rápida de verificación clínica paso a paso para momentos críticos en consulta.")
+                Text(tr(api.appLanguage, "Guía rápida de verificación clínica paso a paso para momentos críticos en consulta.", "Step-by-step quick clinical checklist for critical moments.", "Schritt-für-Schritt-Checkliste für Krisen.", "Guide clinique étape par étape.", "Guia clínico passo a passo.", "Guida clinica passo passo."))
                     .font(.caption)
                     .foregroundColor(.gray)
 
@@ -259,7 +261,7 @@ struct CrisisProtocolView: View {
                     }
                 }
 
-                Button("Reiniciar checklist") {
+                Button(tr(api.appLanguage, "Reiniciar checklist", "Reset checklist", "Checkliste zurücksetzen", "Réinitialiser", "Reiniciar checklist", "Reimposta checklist")) {
                     checked = Array(repeating: false, count: 5)
                 }
                 .font(.caption.bold())
@@ -270,6 +272,6 @@ struct CrisisProtocolView: View {
             .padding()
         }
         .background(Color.black)
-        .navigationTitle("Protocolo de Crisis")
+        .navigationTitle(tr(api.appLanguage, "Protocolo de Crisis", "Crisis Protocol", "Krisenprotokoll", "Protocole de Crise", "Protocolo de Crise", "Protocollo di Crisi"))
     }
 }

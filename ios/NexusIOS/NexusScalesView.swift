@@ -201,6 +201,7 @@ func evaluateScale(scale: ClinicalScaleDef, answers: [Int]) -> (score: Int, maxS
 }
 
 struct NexusScalesView: View {
+    @EnvironmentObject var api: NexusAPIClient
     @State private var selectedScale: ClinicalScaleDef = ALL_CLINICAL_SCALES[0]
     @State private var answers: [Int] = Array(repeating: 0, count: 9)
     @State private var patientName = ""
@@ -235,14 +236,14 @@ struct NexusScalesView: View {
                     Text(selectedScale.subtitle).font(.caption).foregroundColor(.gray)
                 }
 
-                TextField("Nombre del paciente / evaluado", text: $patientName)
+                TextField(tr(api.appLanguage, "Nombre del paciente / evaluado", "Patient / examinee name", "Patientenname", "Nom du patient", "Nome do paciente", "Nome del paziente"), text: $patientName)
                     .padding(12)
                     .background(Color(white: 0.12))
                     .cornerRadius(10)
                     .foregroundColor(.white)
 
                 Toggle(isOn: $consentAccepted) {
-                    Text("Consentimiento informado: el evaluado autoriza esta escala con fines orientativos/clínicos.")
+                    Text(tr(api.appLanguage, "Consentimiento informado: el evaluado autoriza esta escala con fines orientativos/clínicos.", "Informed consent: the examinee authorizes this scale for guidance/clinical purposes.", "Einwilligung: Der Patient stimmt dieser Skala zu.", "Consentement éclairé : le patient autorise cette échelle.", "Consentimento informado: o avaliado autoriza esta escala.", "Consenso informato: il paziente autorizza questa scala."))
                         .font(.caption)
                         .foregroundColor(Color(white: 0.8))
                 }
@@ -271,15 +272,15 @@ struct NexusScalesView: View {
 
                     let res = evaluateScale(scale: selectedScale, answers: answers)
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("Resultado: \(res.score) / \(res.maxScore) · \(res.severity)")
+                        Text("\(tr(api.appLanguage, "Resultado", "Result", "Ergebnis", "Résultat", "Resultado", "Risultato")): \(res.score) / \(res.maxScore) · \(res.severity)")
                             .font(.subheadline.bold())
                             .foregroundColor(.white)
                         if res.risk {
-                            Text("Alerta clínica: indicador de atención prioritaria. Revisar Plan de Seguridad (Stanley-Brown).")
+                            Text(tr(api.appLanguage, "Alerta clínica: indicador de atención prioritaria. Revisar Plan de Seguridad (Stanley-Brown).", "Clinical alert: priority attention indicator. Review Safety Plan (Stanley-Brown).", "Klinischer Hinweis: Sicherheitsplan prüfen (Stanley-Brown).", "Alerte clinique : vérifier le Plan de Sécurité.", "Alerta clínico: revisar Plano de Segurança.", "Allerta clinica: rivedere Piano di Sicurezza."))
                                 .font(.caption.bold())
                                 .foregroundColor(.red)
                         }
-                        Text("Interpretación sujeta a criterio clínico profesional (DSM-5-TR / CIE-11).")
+                        Text(tr(api.appLanguage, "Interpretación sujeta a criterio clínico profesional (DSM-5-TR / CIE-11).", "Interpretation subject to professional clinical judgment (DSM-5-TR / ICD-11).", "Interpretation unterliegt klinischer Beurteilung (DSM-5-TR / ICD-11).", "Interprétation soumise au jugement clinique.", "Interpretação sujeita a critério clínico profissional.", "Interpretazione soggetta a giudizio clinico."))
                             .font(.caption2)
                             .foregroundColor(.gray)
                     }
@@ -301,9 +302,9 @@ struct NexusScalesView: View {
                         var all = NexusClinicalStore.loadScaleResults()
                         all.insert(rec, at: 0)
                         NexusClinicalStore.saveScaleResults(all)
-                        savedBanner = "Evaluación \(selectedScale.name) guardada en el historial clínico."
+                        savedBanner = tr(api.appLanguage, "Evaluación \(selectedScale.name) guardada en el historial clínico.", "\(selectedScale.name) assessment saved to clinical history.", "\(selectedScale.name)-Auswertung gespeichert.", "Évaluation \(selectedScale.name) enregistrée.", "Avaliação \(selectedScale.name) salva.", "Valutazione \(selectedScale.name) salvata.")
                     }) {
-                        Text("Guardar evaluación en expediente")
+                        Text(tr(api.appLanguage, "Guardar evaluación en expediente", "Save assessment to record", "Auswertung in Akte speichern", "Enregistrer dans le dossier", "Salvar avaliação no prontuário", "Salva in cartella"))
                             .font(.subheadline.bold())
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 13)
@@ -320,6 +321,6 @@ struct NexusScalesView: View {
             .padding()
         }
         .background(Color.black)
-        .navigationTitle("Escalas Oficiales (7)")
+        .navigationTitle(tr(api.appLanguage, "Escalas Oficiales (7)", "Official Scales (7)", "Offizielle Skalen (7)", "Échelles Officielles (7)", "Escalas Oficiais (7)", "Scale Ufficiali (7)"))
     }
 }
