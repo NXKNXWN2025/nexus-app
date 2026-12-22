@@ -565,7 +565,7 @@ struct NexusProWorkspaceView: View {
                             ("DSM", "Verificador DSM-5-TR / CIE-11", "book.closed"),
                             ("GLOSARIO", "Glosario de Semiología Clínica", "text.book.closed"),
                             ("PLANIFICADOR", "Planificador Terapéutico", "calendar.badge.checkmark"),
-                            ("DISTORSIONES", "Detector de Distorsiones Cognitivas", "sparkles"),
+                            ("DISTORSIONES", "Detector de Distorsiones Cognitivas", "waveform.path.ecg"),
                             ("MANIOBRAS", "Maniobras ante Resistencia", "bubble.left.and.exclamationmark.bubble.right"),
                             ("CASOS", "Simulador de Casos Clínicos", "person.text.rectangle"),
                             ("FLASHCARDS", "Flashcards de Diagnóstico Diferencial", "rectangle.on.rectangle.angled")
