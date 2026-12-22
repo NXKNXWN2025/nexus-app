@@ -400,10 +400,14 @@ struct NexusChatView: View {
                                             .font(.caption2.bold())
                                             .foregroundColor(msg.isUser ? .black.opacity(0.7) : .gray)
                                     }
-                                    Text(streamingMessageId == msg.id ? "\(msg.text) ●" : msg.text)
-                                        .font(.body)
-                                        .foregroundColor(msg.isUser ? .black : .white)
-                                        .textSelection(.enabled)
+                                    if streamingMessageId == msg.id {
+                                        ChatGptFadeInStreamTextIOS(text: msg.text)
+                                    } else {
+                                        Text(msg.text)
+                                            .font(.body)
+                                            .foregroundColor(msg.isUser ? .black : .white)
+                                            .textSelection(.enabled)
+                                    }
                                 }
                                 .padding(.horizontal, 14)
                                 .padding(.vertical, 10)
@@ -665,6 +669,45 @@ struct NexusChatView: View {
                 ChatHistoryStore.save(messages)
             }
         }
+    }
+}
+
+struct ChatGptFadeInStreamTextIOS: View {
+    let text: String
+
+    private func buildFadeText() -> Text {
+        let words = text.split(separator: " ", omittingEmptySubsequences: false).map(String.init)
+        let total = words.count
+        let fadeCount = min(5, total)
+        let solidCount = max(0, total - fadeCount)
+
+        let solidPart = words.prefix(solidCount).joined(separator: " ")
+        let tailWords = Array(words.suffix(fadeCount))
+
+        var composed = Text(solidPart.isEmpty ? "" : (tailWords.isEmpty ? solidPart : solidPart + " "))
+            .foregroundColor(.white)
+
+        for (offset, word) in tailWords.enumerated() {
+            let posFromEnd = (tailWords.count - 1) - offset
+            let alpha: Double = {
+                switch posFromEnd {
+                case 0: return 0.35
+                case 1: return 0.58
+                case 2: return 0.76
+                case 3: return 0.90
+                default: return 0.96
+                }
+            }()
+            let sep = offset < tailWords.count - 1 ? " " : ""
+            composed = composed + Text(word + sep).foregroundColor(Color.white.opacity(alpha))
+        }
+        return composed
+    }
+
+    var body: some View {
+        buildFadeText()
+            .font(.body)
+            .animation(.easeOut(duration: 0.26), value: text)
     }
 }
 
