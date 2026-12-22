@@ -448,14 +448,17 @@ struct NexusWellnessView: View {
                                 }
 
                                 Button(action: {
-                                    let listText = contact.pendingIssues.isEmpty
-                                        ? "Quiero evaluar cómo me siento en mi relación con esta persona y qué límites o conversaciones necesito tener."
-                                        : contact.pendingIssues.enumerated().map { "\($0.offset + 1). \($0.element)" }.joined(separator: "\n")
-                                    let prompt = "Quiero hacer una sesión de terapia interpersonal sobre mi relación con \(contact.name) (\(contact.relation)). Estas son las situaciones pendientes o cosas que me han molestado:\n\(listText)\n\nAyúdame a analizar la situación sin juzgar, entender qué necesito y cómo abordarlo de forma sana y asertiva."
+                                    let opening: String
+                                    if contact.pendingIssues.isEmpty {
+                                        opening = "Abrí este espacio privado para hablar con calma sobre tu relación con \(contact.name) (\(contact.relation)).\n\nAquí puedes expresarte con total libertad y sin juicios. Cuéntame: ¿qué está sucediendo con \(contact.name) en este momento, qué te ha generado malestar o qué te gustaría aclarar hoy?"
+                                    } else {
+                                        let listText = contact.pendingIssues.enumerated().map { "\($0.offset + 1). \($0.element)" }.joined(separator: "\n")
+                                        opening = "Abrí este espacio privado para trabajar con calma tu relación con \(contact.name) (\(contact.relation)).\n\nVeo que tienes anotado como pendiente:\n\(listText)\n\nTómate tu tiempo, sin presión ni juicios. Cuéntame qué ha estado ocurriendo recientemente con \(contact.name) o por cuál de estos puntos prefieres que empecemos."
+                                    }
                                     selectedTherapyContactId = nil
-                                    onSendToChat(prompt)
+                                    onSendToChat("__THERAPY_OPEN__:\(opening)")
                                 }) {
-                                    Text("Evaluar y trabajar en terapia con Nexus")
+                                    Text("Abrir chat de terapia con Nexus")
                                         .font(.headline)
                                         .frame(maxWidth: .infinity)
                                         .padding(.vertical, 14)

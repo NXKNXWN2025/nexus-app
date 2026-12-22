@@ -605,9 +605,15 @@ struct NexusChatView: View {
             }
             .onChange(of: pendingPrompt) { prompt in
                 if let p = prompt, !p.isEmpty {
-                    inputText = p
                     pendingPrompt = nil
-                    send()
+                    if p.hasPrefix("__THERAPY_OPEN__:") {
+                        let opening = String(p.dropFirst("__THERAPY_OPEN__:".count))
+                        messages = [ChatBubbleItem(isUser: false, text: opening, hasImage: false)]
+                        ChatHistoryStore.save(messages)
+                    } else {
+                        inputText = p
+                        send()
+                    }
                 }
             }
         }
