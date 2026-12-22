@@ -26,6 +26,8 @@
     <string>Nexus utiliza Face ID para proteger tu privacidad y desbloquear tu espacio personal y clínico de forma segura.</string>
     <key>NSPhotoLibraryUsageDescription</key>
     <string>Nexus accede a tus fotos solo cuando adjuntas una imagen en el chat.</string>
+    <key>NSPhotoLibraryAddUsageDescription</key>
+    <string>Nexus guarda imágenes o informes solo cuando lo solicitas.</string>
     <key>NSMicrophoneUsageDescription</key>
     <string>Nexus utiliza el micrófono solo cuando grabas una nota de voz en el chat.</string>
     <key>NSContactsUsageDescription</key>
@@ -40,11 +42,8 @@
         <key>UIApplicationSupportsMultipleScenes</key>
         <false/>
     </dict>
-    <key>UILaunchScreen</key>
-    <dict>
-        <key>UIColorName</key>
-        <string>LaunchBackground</string>
-    </dict>
+    <key>UILaunchStoryboardName</key>
+    <string>LaunchScreen</string>
     <key>UIRequiresFullScreen</key>
     <true/>
     <key>UIStatusBarStyle</key>

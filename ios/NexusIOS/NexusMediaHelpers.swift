@@ -64,49 +64,109 @@ enum NexusHaptics {
 
 final class VoiceNoteRecorder: ObservableObject {
     @Published var isRecording = false
+    @Published var errorMessage: String? = nil
     private var recorder: AVAudioRecorder?
     private var fileURL: URL?
 
+    deinit {
+        recorder?.stop()
+        recorder = nil
+    }
+
     func startRecording() {
-        let session = AVAudioSession.sharedInstance()
-        let beginRecord = { [weak self] in
+        let beginRecord: () -> Void = { [weak self] in
             guard let self = self else { return }
-            try? session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .allowBluetooth])
-            try? session.setActive(true)
+            let session = AVAudioSession.sharedInstance()
+            do {
+                try session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .allowBluetooth])
+                try session.setActive(true)
 
-            let url = FileManager.default.temporaryDirectory.appendingPathComponent("nexus_voice_\(UUID().uuidString).m4a")
-            let settings: [String: Any] = [
-                AVFormatIDKey: Int(kAudioFormatMPEG4AAC),
-                AVSampleRateKey: 16000,
-                AVNumberOfChannelsKey: 1,
-                AVEncoderBitRateKey: 24000,
-                AVEncoderAudioQualityKey: AVAudioQuality.medium.rawValue
-            ]
+                let url = FileManager.default.temporaryDirectory.appendingPathComponent("nexus_voice_\(UUID().uuidString).m4a")
+                let settings: [String: Any] = [
+                    AVFormatIDKey: Int(kAudioFormatMPEG4AAC),
+                    AVSampleRateKey: 44100,
+                    AVNumberOfChannelsKey: 1,
+                    AVEncoderBitRateKey: 32000,
+                    AVEncoderAudioQualityKey: AVAudioQuality.medium.rawValue
+                ]
 
-            if let rec = try? AVAudioRecorder(url: url, settings: settings), rec.record() {
+                let rec = try AVAudioRecorder(url: url, settings: settings)
+                rec.prepareToRecord()
+                guard rec.record() else {
+                    try? FileManager.default.removeItem(at: url)
+                    try? session.setActive(false, options: .notifyOthersOnDeactivation)
+                    DispatchQueue.main.async {
+                        self.isRecording = false
+                        self.errorMessage = "No se pudo iniciar la grabación de audio en este dispositivo."
+                    }
+                    return
+                }
                 self.recorder = rec
                 self.fileURL = url
-                DispatchQueue.main.async { self.isRecording = true }
-            } else {
-                DispatchQueue.main.async { self.isRecording = false }
+                DispatchQueue.main.async {
+                    self.errorMessage = nil
+                    self.isRecording = true
+                }
+            } catch {
+                try? session.setActive(false, options: .notifyOthersOnDeactivation)
+                DispatchQueue.main.async {
+                    self.isRecording = false
+                    self.errorMessage = "Error de micrófono: \(error.localizedDescription)"
+                }
             }
         }
 
-        switch session.recordPermission {
-        case .granted:
-            beginRecord()
-        case .undetermined:
-            session.requestRecordPermission { granted in
-                if granted {
-                    DispatchQueue.main.async { beginRecord() }
-                } else {
-                    DispatchQueue.main.async { self.isRecording = false }
+        if #available(iOS 17.0, *) {
+            switch AVAudioApplication.shared.recordPermission {
+            case .granted:
+                DispatchQueue.main.async { beginRecord() }
+            case .undetermined:
+                AVAudioApplication.requestRecordPermission { granted in
+                    DispatchQueue.main.async {
+                        if granted {
+                            beginRecord()
+                        } else {
+                            self.isRecording = false
+                            self.errorMessage = "Permite el acceso al micrófono en Ajustes > Nexus para grabar notas de voz."
+                        }
+                    }
+                }
+            case .denied:
+                DispatchQueue.main.async {
+                    self.isRecording = false
+                    self.errorMessage = "Permite el acceso al micrófono en Ajustes > Nexus para grabar notas de voz."
+                }
+            @unknown default:
+                DispatchQueue.main.async {
+                    self.isRecording = false
                 }
             }
-        case .denied:
-            DispatchQueue.main.async { self.isRecording = false }
-        @unknown default:
-            DispatchQueue.main.async { self.isRecording = false }
+        } else {
+            let session = AVAudioSession.sharedInstance()
+            switch session.recordPermission {
+            case .granted:
+                DispatchQueue.main.async { beginRecord() }
+            case .undetermined:
+                session.requestRecordPermission { granted in
+                    DispatchQueue.main.async {
+                        if granted {
+                            beginRecord()
+                        } else {
+                            self.isRecording = false
+                            self.errorMessage = "Permite el acceso al micrófono en Ajustes > Nexus para grabar notas de voz."
+                        }
+                    }
+                }
+            case .denied:
+                DispatchQueue.main.async {
+                    self.isRecording = false
+                    self.errorMessage = "Permite el acceso al micrófono en Ajustes > Nexus para grabar notas de voz."
+                }
+            @unknown default:
+                DispatchQueue.main.async {
+                    self.isRecording = false
+                }
+            }
         }
     }
 
@@ -115,9 +175,23 @@ final class VoiceNoteRecorder: ObservableObject {
         recorder = nil
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
         DispatchQueue.main.async { self.isRecording = false }
-        guard let url = fileURL, let data = try? Data(contentsOf: url), !data.isEmpty else { return nil }
-        try? FileManager.default.removeItem(at: url)
-        fileURL = nil
+        guard let url = fileURL else { return nil }
+        defer {
+            try? FileManager.default.removeItem(at: url)
+            fileURL = nil
+        }
+        guard let attrs = try? FileManager.default.attributesOfItem(atPath: url.path),
+              let fileSize = attrs[.size] as? Int,
+              fileSize > 0 else {
+            return nil
+        }
+        if fileSize > 10 * 1024 * 1024 {
+            DispatchQueue.main.async {
+                self.errorMessage = "La nota de voz supera el límite de 10 MB."
+            }
+            return nil
+        }
+        guard let data = try? Data(contentsOf: url), !data.isEmpty else { return nil }
         return data.base64EncodedString()
     }
 }

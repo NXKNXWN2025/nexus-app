@@ -383,8 +383,8 @@ struct PatientDetailView: View {
                             VStack(alignment: .leading, spacing: 6) {
                                 Text("Curva evolutiva (%)").font(.caption2).foregroundColor(.gray)
                                 GeometryReader { geo in
-                                    let w = geo.size.width - 24
-                                    let h = geo.size.height - 20
+                                    let w = max(1, geo.size.width - 24)
+                                    let h = max(1, geo.size.height - 20)
                                     let stepX = chartItems.count > 1 ? w / CGFloat(chartItems.count - 1) : 0
                                     ZStack {
                                         // Guías horizontales 0%, 50%, 100%
@@ -532,6 +532,7 @@ struct PatientDetailView: View {
 
                         HStack(spacing: 8) {
                             Button(ap.attendance) {
+                                guard idx < patient.appointments.count else { return }
                                 let next = ap.attendance == "Programada" ? "Asistió" : (ap.attendance == "Asistió" ? "Cancelada" : "Programada")
                                 patient.appointments[idx].attendance = next
                                 onUpdate(patient)
@@ -545,6 +546,7 @@ struct PatientDetailView: View {
                             .cornerRadius(6)
 
                             Button(ap.paid ? "Pagada" : "Pendiente pago") {
+                                guard idx < patient.appointments.count else { return }
                                 patient.appointments[idx].paid.toggle()
                                 onUpdate(patient)
                                 NexusHaptics.light()

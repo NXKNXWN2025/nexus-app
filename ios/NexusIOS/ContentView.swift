@@ -271,6 +271,13 @@ struct FaceIDLockView: View {
             }
             .padding(.horizontal, 32)
 
+            Button(action: { faceID.authenticateWithPasscode() }) {
+                Text("Usar código del iPhone")
+                    .font(.subheadline)
+                    .foregroundColor(.gray)
+            }
+            .padding(.top, 4)
+
             Spacer()
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -298,6 +305,7 @@ struct NexusChatView: View {
     @State private var showFileImporter = false
     @State private var showClearConfirm = false
     @State private var showAttachmentLimitAlert = false
+    @State private var mediaErrorMessage: String? = nil
     @State private var attachedBase64: String? = nil
     @State private var attachedMime: String = "image/jpeg"
     @State private var attachedLabel: String = ""
@@ -537,7 +545,7 @@ struct NexusChatView: View {
                     .foregroundColor(.white)
                     .cornerRadius(22)
 
-                    if inputText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && attachedBase64 == nil {
+                    if voiceRecorder.isRecording || (inputText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && attachedBase64 == nil) {
                         Button(action: {
                             if voiceRecorder.isRecording {
                                 if let b64 = voiceRecorder.stopAndGetBase64() {
@@ -589,20 +597,65 @@ struct NexusChatView: View {
                         }
                     }
                 }
-                .fileImporter(isPresented: $showFileImporter, allowedContentTypes: [.pdf, .plainText, .image]) { result in
-                    if case .success(let url) = result {
+            }
+            .fileImporter(isPresented: $showFileImporter, allowedContentTypes: [.pdf, .plainText, .image, .audio]) { result in
+                if case .success(let url) = result {
+                    Task.detached(priority: .userInitiated) {
                         let granted = url.startAccessingSecurityScopedResource()
                         defer { if granted { url.stopAccessingSecurityScopedResource() } }
-                        if let data = try? Data(contentsOf: url) {
-                            let ext = url.pathExtension.lowercased()
-                            if ["jpg", "jpeg", "png", "heic", "webp"].contains(ext) {
-                                attachedBase64 = nexusCompressImageToBase64(data)
-                                attachedMime = "image/jpeg"
-                            } else {
-                                attachedBase64 = data.base64EncodedString()
-                                attachedMime = ext == "pdf" ? "application/pdf" : "text/plain"
+                        do {
+                            let values = try url.resourceValues(forKeys: [.fileSizeKey])
+                            if let size = values.fileSize, size > 10 * 1024 * 1024 {
+                                await MainActor.run {
+                                    mediaErrorMessage = "El archivo supera el límite de 10 MB."
+                                }
+                                return
                             }
-                            attachedLabel = url.lastPathComponent
+                            let data = try Data(contentsOf: url, options: .mappedIfSafe)
+                            if data.count > 10 * 1024 * 1024 {
+                                await MainActor.run {
+                                    mediaErrorMessage = "El archivo supera el límite de 10 MB."
+                                }
+                                return
+                            }
+                            let ext = url.pathExtension.lowercased()
+                            let encoded: String
+                            let mime: String
+                            if ["jpg", "jpeg", "png", "heic", "webp"].contains(ext) {
+                                encoded = nexusCompressImageToBase64(data)
+                                mime = "image/jpeg"
+                            } else if ext == "m4a" || ext == "mp4" {
+                                encoded = data.base64EncodedString()
+                                mime = "audio/mp4"
+                            } else if ext == "mp3" {
+                                encoded = data.base64EncodedString()
+                                mime = "audio/mpeg"
+                            } else if ext == "wav" {
+                                encoded = data.base64EncodedString()
+                                mime = "audio/wav"
+                            } else if ext == "aac" {
+                                encoded = data.base64EncodedString()
+                                mime = "audio/aac"
+                            } else if ext == "ogg" {
+                                encoded = data.base64EncodedString()
+                                mime = "audio/ogg"
+                            } else if ext == "pdf" {
+                                encoded = data.base64EncodedString()
+                                mime = "application/pdf"
+                            } else {
+                                encoded = data.base64EncodedString()
+                                mime = "text/plain"
+                            }
+                            let fileName = url.lastPathComponent
+                            await MainActor.run {
+                                attachedBase64 = encoded
+                                attachedMime = mime
+                                attachedLabel = fileName
+                            }
+                        } catch {
+                            await MainActor.run {
+                                mediaErrorMessage = "No se pudo leer el archivo seleccionado."
+                            }
                         }
                     }
                 }
@@ -633,6 +686,22 @@ struct NexusChatView: View {
                 Button(tr(api.appLanguage, "Cerrar", "Close", "Schließen", "Fermer", "Fechar", "Chiudi"), role: .cancel) {}
             } message: {
                 Text(tr(api.appLanguage, "Has usado \(api.monthlyAttachmentsUsed)/\(api.monthlyAttachmentLimit) archivos adjuntos este mes (fotos, PDFs y notas de voz). Activa el Plan Profesional para tener hasta 100 al mes.", "You've used \(api.monthlyAttachmentsUsed)/\(api.monthlyAttachmentLimit) attachments this month (photos, PDFs & voice notes). Activate the Professional Plan for up to 100/month."))
+            }
+            .onChange(of: voiceRecorder.errorMessage) { err in
+                if let msg = err, !msg.isEmpty {
+                    mediaErrorMessage = msg
+                    voiceRecorder.errorMessage = nil
+                }
+            }
+            .alert(tr(api.appLanguage, "Aviso de archivo o micrófono", "File or microphone notice"), isPresented: Binding(
+                get: { mediaErrorMessage != nil },
+                set: { if !$0 { mediaErrorMessage = nil } }
+            )) {
+                Button(tr(api.appLanguage, "Entendido", "OK"), role: .cancel) {
+                    mediaErrorMessage = nil
+                }
+            } message: {
+                Text(mediaErrorMessage ?? "")
             }
             .onAppear {
                 if messages.isEmpty {
@@ -1095,7 +1164,9 @@ struct NexusAuthView: View {
                         resetStatus = ""
                         resetVerified = false
                         showResetSheet = true
-                        authenticateFaceIDForReset()
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+                            authenticateFaceIDForReset()
+                        }
                     }) {
                         Label("¿Olvidaste tu contraseña? Cambiar con Face ID", systemImage: "faceid")
                             .font(.caption)

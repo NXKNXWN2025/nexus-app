@@ -49,8 +49,27 @@ final class FaceIDManager: ObservableObject {
                 }
             }
         } else {
-            authenticateWithPasscodeFallback(reason: reason)
+            if let laErr = error as? LAError {
+                switch laErr.code {
+                case .biometryLockout:
+                    authenticateWithPasscodeFallback(reason: reason)
+                case .biometryNotAvailable:
+                    DispatchQueue.main.async {
+                        self.isAuthenticating = false
+                        self.errorMessage = "Face ID está desactivado para Nexus. Actívalo en Ajustes > Nexus > Face ID o usa tu código del iPhone."
+                    }
+                default:
+                    authenticateWithPasscodeFallback(reason: reason)
+                }
+            } else {
+                authenticateWithPasscodeFallback(reason: reason)
+            }
         }
+    }
+
+    func authenticateWithPasscode() {
+        guard !isAuthenticating, !isUnlocked else { return }
+        authenticateWithPasscodeFallback(reason: "Desbloquea Nexus con el código de tu iPhone.")
     }
 
     private func authenticateWithPasscodeFallback(reason: String) {

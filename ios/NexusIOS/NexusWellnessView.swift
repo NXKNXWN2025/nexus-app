@@ -450,7 +450,7 @@ struct NexusWellnessView: View {
                                         .foregroundColor(.white)
                                     Button(action: {
                                         let clean = newIssueText.trimmingCharacters(in: .whitespacesAndNewlines)
-                                        guard !clean.isEmpty else { return }
+                                        guard !clean.isEmpty, idx < contacts.count else { return }
                                         contacts[idx].pendingIssues.append(clean)
                                         saveContacts()
                                         newIssueText = ""
@@ -477,6 +477,7 @@ struct NexusWellnessView: View {
                                                 .foregroundColor(.white)
                                             Spacer()
                                             Button("Resuelto") {
+                                                guard idx < contacts.count, offset < contacts[idx].pendingIssues.count else { return }
                                                 contacts[idx].pendingIssues.remove(at: offset)
                                                 saveContacts()
                                                 NexusHaptics.success()
@@ -599,7 +600,8 @@ struct NexusProgressView: View {
 
     private var predominantMood: String {
         let grouped = Dictionary(grouping: weeklyEntries, by: { $0.mood })
-        return grouped.max(by: { $0.value.count < $1.value.count })?.key ?? "Sin registros"
+        return grouped.max(by: { $0.value.count < $1.value.count })?.key
+            ?? tr(api.appLanguage, "Sin registros", "No entries", "Keine Einträge", "Aucune entrée", "Sem registros", "Nessuna voce")
     }
 
     var body: some View {
@@ -661,24 +663,24 @@ struct NexusProgressView: View {
                                 .foregroundColor(.gray)
                             HStack {
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text("Registros").font(.caption2).foregroundColor(.gray)
+                                    Text(tr(api.appLanguage, "Registros", "Entries", "Einträge", "Entrées", "Registros", "Voci")).font(.caption2).foregroundColor(.gray)
                                     Text("\(weeklyEntries.count)").font(.headline).foregroundColor(.white)
                                 }
                                 Spacer()
                                 VStack(alignment: .trailing, spacing: 2) {
-                                    Text("Estado predominante").font(.caption2).foregroundColor(.gray)
+                                    Text(tr(api.appLanguage, "Estado predominante", "Most frequent mood", "Häufigste Stimmung", "Humeur dominante", "Humor predominante", "Umore predominante")).font(.caption2).foregroundColor(.gray)
                                     Text(predominantMood).font(.headline).foregroundColor(.white)
                                 }
                             }
                             if stressedDaysCount >= 3 {
                                 Divider().background(Color(white: 0.2))
-                                Text("Has registrado varios momentos de tensión o cansancio esta semana. Hablarlo o hacer una pausa de respiración puede ayudarte.")
+                                Text(tr(api.appLanguage, "Has registrado varios momentos de tensión o cansancio esta semana. Hablarlo o hacer una pausa de respiración puede ayudarte.", "You've logged several moments of tension or fatigue this week. Talking it through or taking a breathing break may help.", "Du hast diese Woche mehrfach Anspannung oder Müdigkeit eingetragen. Darüber zu sprechen oder eine Atemübung zu machen kann helfen.", "Vous avez enregistré plusieurs moments de tension ou de fatigue cette semaine. En parler ou faire une pause respiratoire peut vous aider.", "Você registrou vários momentos de tensão ou cansaço esta semana. Conversar ou fazer uma pausa de respiração pode ajudar.", "Hai registrato diversi momenti di tensione o stanchezza questa settimana. Parlarne o fare una pausa di respirazione può aiutarti."))
                                     .font(.caption)
                                     .foregroundColor(Color(white: 0.85))
                                 Button(action: {
                                     onSendToChat("Esta semana me he sentido con bastante cansancio o ansiedad (\(stressedDaysCount) registros). ¿Podemos hablarlo con calma?")
                                 }) {
-                                    Text("Hablarlo con Nexus")
+                                    Text(tr(api.appLanguage, "Hablarlo con Nexus", "Talk it through with Nexus", "Mit Nexus besprechen", "En parler avec Nexus", "Conversar com o Nexus", "Parlane con Nexus"))
                                         .font(.caption.bold())
                                         .frame(maxWidth: .infinity)
                                         .padding(.vertical, 9)
