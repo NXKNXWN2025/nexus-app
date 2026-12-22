@@ -77,6 +77,7 @@ final class VoiceNoteRecorder: ObservableObject {
             AVFormatIDKey: Int(kAudioFormatMPEG4AAC),
             AVSampleRateKey: 16000,
             AVNumberOfChannelsKey: 1,
+            AVEncoderBitRateKey: 24000,
             AVEncoderAudioQualityKey: AVAudioQuality.medium.rawValue
         ]
 
@@ -97,4 +98,20 @@ final class VoiceNoteRecorder: ObservableObject {
         fileURL = nil
         return data.base64EncodedString()
     }
+}
+
+func nexusCompressImageToBase64(_ rawData: Data, maxDimension: CGFloat = 1024, quality: CGFloat = 0.72) -> String {
+    guard let image = UIImage(data: rawData) else {
+        return rawData.base64EncodedString()
+    }
+    let size = image.size
+    let maxSide = max(size.width, size.height)
+    let scale = maxSide > maxDimension ? (maxDimension / maxSide) : 1.0
+    let targetSize = CGSize(width: floor(size.width * scale), height: floor(size.height * scale))
+    let renderer = UIGraphicsImageRenderer(size: targetSize)
+    let resized = renderer.image { _ in
+        image.draw(in: CGRect(origin: .zero, size: targetSize))
+    }
+    let jpeg = resized.jpegData(compressionQuality: quality) ?? rawData
+    return jpeg.base64EncodedString()
 }

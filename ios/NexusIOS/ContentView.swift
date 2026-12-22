@@ -540,8 +540,9 @@ struct NexusChatView: View {
                 .onChange(of: selectedPhotoItem) { newItem in
                     Task {
                         if let data = try? await newItem?.loadTransferable(type: Data.self) {
+                            let compressed = nexusCompressImageToBase64(data)
                             await MainActor.run {
-                                attachedBase64 = data.base64EncodedString()
+                                attachedBase64 = compressed
                                 attachedMime = "image/jpeg"
                                 attachedLabel = "Foto lista para analizar"
                             }
@@ -553,8 +554,14 @@ struct NexusChatView: View {
                         let granted = url.startAccessingSecurityScopedResource()
                         defer { if granted { url.stopAccessingSecurityScopedResource() } }
                         if let data = try? Data(contentsOf: url) {
-                            attachedBase64 = data.base64EncodedString()
-                            attachedMime = url.pathExtension.lowercased() == "pdf" ? "application/pdf" : "text/plain"
+                            let ext = url.pathExtension.lowercased()
+                            if ["jpg", "jpeg", "png", "heic", "webp"].contains(ext) {
+                                attachedBase64 = nexusCompressImageToBase64(data)
+                                attachedMime = "image/jpeg"
+                            } else {
+                                attachedBase64 = data.base64EncodedString()
+                                attachedMime = ext == "pdf" ? "application/pdf" : "text/plain"
+                            }
                             attachedLabel = url.lastPathComponent
                         }
                     }

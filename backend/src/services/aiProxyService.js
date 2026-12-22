@@ -105,6 +105,7 @@ async function generateMultimodalReply({
     generationConfig: {
       temperature: 0.7,
       maxOutputTokens: 2048,
+      thinkingConfig: { thinkingLevel: 'minimal' },
     },
   };
 
@@ -206,7 +207,11 @@ async function streamMultimodalReply({
 
   const payload = {
     contents,
-    generationConfig: { temperature: 0.7, maxOutputTokens: 2048 },
+    generationConfig: {
+      temperature: 0.7,
+      maxOutputTokens: 2048,
+      thinkingConfig: { thinkingLevel: 'minimal' },
+    },
   };
   if (systemPrompt && String(systemPrompt).trim().length > 0) {
     payload.systemInstruction = { parts: [{ text: String(systemPrompt) }] };
