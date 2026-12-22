@@ -141,6 +141,44 @@ router.post('/login', async (req, res) => {
   }
 });
 
+router.post('/reset-password', async (req, res) => {
+  try {
+    const email = String(req.body?.email || '').trim().toLowerCase();
+    const newPassword = String(req.body?.newPassword || '');
+
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      return res.status(400).json({ success: false, error: 'Correo electrónico inválido' });
+    }
+    if (newPassword.length < 6) {
+      return res.status(400).json({ success: false, error: 'La nueva contraseña debe tener al menos 6 caracteres' });
+    }
+
+    const user = await prisma.user.findUnique({ where: { email } });
+    if (!user) {
+      return res.status(404).json({ success: false, error: 'No existe una cuenta registrada con ese correo' });
+    }
+
+    const updated = await prisma.user.update({
+      where: { email },
+      data: { password_hash: hashPassword(newPassword) },
+    });
+
+    const token = signToken({ sub: updated.id, email: updated.email });
+    const subscription = await getSubscriptionSummary(updated.email);
+
+    return res.status(200).json({
+      success: true,
+      message: 'Contraseña actualizada correctamente',
+      token,
+      user: { id: updated.id, email: updated.email, name: updated.name, role: updated.role },
+      subscription,
+    });
+  } catch (err) {
+    console.error('[Auth] reset-password error:', err);
+    return res.status(500).json({ success: false, error: 'Error al actualizar la contraseña' });
+  }
+});
+
 router.get('/me', async (req, res) => {
   try {
     const authHeader = String(req.headers.authorization || '');

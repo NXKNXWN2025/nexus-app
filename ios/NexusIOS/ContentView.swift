@@ -1,6 +1,7 @@
 import SwiftUI
 import PhotosUI
 import UniformTypeIdentifiers
+import LocalAuthentication
 
 struct ChatBubbleItem: Identifiable, Codable {
     let id: UUID
@@ -396,17 +397,23 @@ struct NexusChatView: View {
                                 if msg.isUser { Spacer(minLength: 40) }
                                 VStack(alignment: .leading, spacing: 4) {
                                     if msg.hasImage {
-                                        Label(msg.attachmentTag ?? tr(api.appLanguage, "Archivo adjunto", "Attachment", "Anhang", "Pièce jointe", "Anexo", "Allegato"), systemImage: "paperclip")
-                                            .font(.caption2.bold())
-                                            .foregroundColor(msg.isUser ? .black.opacity(0.7) : .gray)
+                                        let isVoice = (msg.attachmentTag ?? "").lowercased().contains("voz")
+                                        Label(msg.attachmentTag ?? tr(api.appLanguage, "Archivo adjunto", "Attachment", "Anhang", "Pièce jointe", "Anexo", "Allegato"), systemImage: isVoice ? "waveform" : "paperclip")
+                                            .font(.caption.bold())
+                                            .foregroundColor(msg.isUser ? .black.opacity(0.8) : .gray)
                                     }
-                                    if streamingMessageId == msg.id {
-                                        ChatGptFadeInStreamTextIOS(text: msg.text)
-                                    } else {
-                                        Text(msg.text)
-                                            .font(.body)
-                                            .foregroundColor(msg.isUser ? .black : .white)
-                                            .textSelection(.enabled)
+                                    let isRedundantVoiceText = msg.isUser && msg.hasImage &&
+                                        (msg.attachmentTag ?? "").lowercased().contains("voz") &&
+                                        (msg.text.hasPrefix("Escucha esta nota de voz") || msg.text == "Nota de voz")
+                                    if !isRedundantVoiceText {
+                                        if streamingMessageId == msg.id {
+                                            ChatGptFadeInStreamTextIOS(text: msg.text)
+                                        } else {
+                                            Text(msg.text)
+                                                .font(.body)
+                                                .foregroundColor(msg.isUser ? .black : .white)
+                                                .textSelection(.enabled)
+                                        }
                                     }
                                 }
                                 .padding(.horizontal, 14)
@@ -976,6 +983,30 @@ struct NexusAuthView: View {
     @State private var password = ""
     @State private var status = ""
     @State private var isLoading = false
+    @State private var showResetSheet = false
+    @State private var resetVerified = false
+    @State private var resetEmail = ""
+    @State private var resetNewPassword = ""
+    @State private var resetStatus = ""
+
+    private func authenticateFaceIDForReset() {
+        let context = LAContext()
+        var err: NSError?
+        if context.canEvaluatePolicy(.deviceOwnerAuthentication, error: &err) {
+            context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: "Confirma con Face ID o tu código del iPhone para cambiar tu contraseña de Nexus.") { success, _ in
+                DispatchQueue.main.async {
+                    if success {
+                        resetVerified = true
+                        resetStatus = ""
+                    } else {
+                        resetStatus = "No se pudo verificar con Face ID. Intenta nuevamente."
+                    }
+                }
+            }
+        } else {
+            resetStatus = "Activa Face ID o un código en tu iPhone para cambiar tu contraseña."
+        }
+    }
 
     var body: some View {
         NavigationStack {
@@ -993,6 +1024,21 @@ struct NexusAuthView: View {
                     .keyboardType(.emailAddress)
                     .autocapitalization(.none)
                 SecureField("Contraseña", text: $password)
+
+                if !isRegister {
+                    Button(action: {
+                        resetEmail = email
+                        resetNewPassword = ""
+                        resetStatus = ""
+                        resetVerified = false
+                        showResetSheet = true
+                        authenticateFaceIDForReset()
+                    }) {
+                        Label("¿Olvidaste tu contraseña? Cambiar con Face ID", systemImage: "faceid")
+                            .font(.caption)
+                            .foregroundColor(.gray)
+                    }
+                }
 
                 if !status.isEmpty {
                     Text(status).foregroundColor(.red).font(.caption)
@@ -1017,6 +1063,52 @@ struct NexusAuthView: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cerrar") { dismiss() }
+                }
+            }
+            .sheet(isPresented: $showResetSheet) {
+                NavigationStack {
+                    Form {
+                        if !resetVerified {
+                            Text("Verifica tu identidad con Face ID o el código de tu iPhone para cambiar tu contraseña.")
+                                .font(.caption)
+                                .foregroundColor(.gray)
+                            Button(action: authenticateFaceIDForReset) {
+                                Label("Verificar con Face ID", systemImage: "faceid")
+                                    .fontWeight(.bold)
+                            }
+                        } else {
+                            TextField("Correo electrónico", text: $resetEmail)
+                                .keyboardType(.emailAddress)
+                                .autocapitalization(.none)
+                            SecureField("Nueva contraseña (mín. 6 caracteres)", text: $resetNewPassword)
+                            Button("Guardar nueva contraseña") {
+                                isLoading = true
+                                Task {
+                                    let res = await api.resetPassword(email: resetEmail, newPassword: resetNewPassword)
+                                    await MainActor.run {
+                                        isLoading = false
+                                        if res.0 {
+                                            showResetSheet = false
+                                            dismiss()
+                                        } else {
+                                            resetStatus = res.1
+                                        }
+                                    }
+                                }
+                            }
+                            .disabled(isLoading)
+                            .fontWeight(.bold)
+                        }
+                        if !resetStatus.isEmpty {
+                            Text(resetStatus).font(.caption).foregroundColor(.red)
+                        }
+                    }
+                    .navigationTitle("Cambiar contraseña")
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button("Cancelar") { showResetSheet = false }
+                        }
+                    }
                 }
             }
         }

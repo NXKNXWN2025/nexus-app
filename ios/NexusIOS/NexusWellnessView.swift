@@ -281,87 +281,94 @@ struct NexusWellnessView: View {
                                 }
                             }
                         } else {
-                            ForEach(contacts) { c in
-                                VStack(spacing: 10) {
-                                    HStack(spacing: 10) {
-                                        // Foto de perfil o iniciales
+                            VStack(spacing: 0) {
+                                ForEach(Array(contacts.enumerated()), id: \.element.id) { idx, c in
+                                    HStack(spacing: 12) {
+                                        // Avatar circular exacto estilo WhatsApp (46x46)
                                         if let b64 = c.photoBase64, let data = Data(base64Encoded: b64), let uiImg = UIImage(data: data) {
                                             Image(uiImage: uiImg)
                                                 .resizable()
                                                 .scaledToFill()
-                                                .frame(width: 40, height: 40)
+                                                .frame(width: 46, height: 46)
                                                 .clipShape(Circle())
                                         } else {
                                             let initials = c.name.split(separator: " ").prefix(2).compactMap { $0.first.map(String.init) }.joined().uppercased()
                                             Text(initials.isEmpty ? "C" : initials)
-                                                .font(.caption.bold())
-                                                .frame(width: 40, height: 40)
-                                                .background(Color(white: 0.22))
+                                                .font(.subheadline.bold())
+                                                .frame(width: 46, height: 46)
+                                                .background(Color(white: 0.18))
                                                 .foregroundColor(.white)
                                                 .clipShape(Circle())
                                         }
 
                                         VStack(alignment: .leading, spacing: 2) {
-                                            Text(c.name).font(.subheadline.bold()).foregroundColor(.white)
-                                            Text("\(c.relation) · \(c.phone)").font(.caption).foregroundColor(.gray)
+                                            Text(c.name)
+                                                .font(.subheadline.bold())
+                                                .foregroundColor(.white)
+                                                .lineLimit(1)
+                                            Text("\(c.relation) · \(c.phone)")
+                                                .font(.caption)
+                                                .foregroundColor(.gray)
+                                                .lineLimit(1)
+                                            if !c.pendingIssues.isEmpty {
+                                                Text("\(c.pendingIssues.count) pendiente(s) en terapia")
+                                                    .font(.caption2)
+                                                    .foregroundColor(.white.opacity(0.72))
+                                            }
                                         }
                                         Spacer()
+                                        Button(action: { selectedTherapyContactId = c.id }) {
+                                            Image(systemName: "brain.head.profile")
+                                                .font(.system(size: 14, weight: .semibold))
+                                                .frame(width: 34, height: 34)
+                                                .background(Color.white)
+                                                .foregroundColor(.black)
+                                                .clipShape(Circle())
+                                        }
                                         if let wa = URL(string: "https://wa.me/\(c.phone.filter { $0.isNumber })") {
                                             Link(destination: wa) {
                                                 Image(systemName: "bubble.left.fill")
-                                                    .padding(8)
+                                                    .font(.system(size: 14))
+                                                    .frame(width: 34, height: 34)
                                                     .background(Color(white: 0.18))
                                                     .foregroundColor(.white)
                                                     .clipShape(Circle())
                                             }
+                                        }
+                                    }
+                                    .padding(.horizontal, 12)
+                                    .padding(.vertical, 11)
+                                    .contentShape(Rectangle())
+                                    .onTapGesture { selectedTherapyContactId = c.id }
+                                    .contextMenu {
+                                        Button {
+                                            selectedTherapyContactId = c.id
+                                        } label: {
+                                            Label("Terapia y pendientes", systemImage: "brain.head.profile")
                                         }
                                         if let tel = URL(string: "tel://\(c.phone.filter { $0.isNumber || $0 == "+" })") {
                                             Link(destination: tel) {
-                                                Image(systemName: "phone.fill")
-                                                    .padding(8)
-                                                    .background(Color.white)
-                                                    .foregroundColor(.black)
-                                                    .clipShape(Circle())
+                                                Label("Llamar", systemImage: "phone.fill")
                                             }
                                         }
-                                        if let sms = URL(string: "sms://\(c.phone.filter { $0.isNumber || $0 == "+" })") {
-                                            Link(destination: sms) {
-                                                Image(systemName: "message.fill")
-                                                    .padding(8)
-                                                    .background(Color(white: 0.18))
-                                                    .foregroundColor(.white)
-                                                    .clipShape(Circle())
-                                            }
+                                        Button(role: .destructive) {
+                                            contacts.removeAll { $0.id == c.id }
+                                            saveContacts()
+                                        } label: {
+                                            Label("Eliminar contacto", systemImage: "trash")
                                         }
                                     }
 
-                                    Button(action: { selectedTherapyContactId = c.id }) {
-                                        HStack {
-                                            Image(systemName: "brain.head.profile")
-                                            Text(c.pendingIssues.isEmpty ? "Trabajar relación o situación en terapia" : "Terapia · \(c.pendingIssues.count) pendiente(s) por resolver")
-                                                .font(.caption.bold())
-                                            Spacer()
-                                            Image(systemName: "chevron.right").foregroundColor(.gray)
-                                        }
-                                        .foregroundColor(.white)
-                                        .padding(.horizontal, 10)
-                                        .padding(.vertical, 8)
-                                        .background(Color(white: 0.08))
-                                        .cornerRadius(9)
-                                    }
-                                }
-                                .padding(10)
-                                .background(Color(white: 0.12))
-                                .cornerRadius(12)
-                                .contextMenu {
-                                    Button(role: .destructive) {
-                                        contacts.removeAll { $0.id == c.id }
-                                        saveContacts()
-                                    } label: {
-                                        Label("Eliminar contacto", systemImage: "trash")
+                                    if idx < contacts.count - 1 {
+                                        Divider()
+                                            .background(Color(white: 0.16))
+                                            .padding(.leading, 70)
                                     }
                                 }
                             }
+                            .background(Color(white: 0.06))
+                            .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color(white: 0.16), lineWidth: 1))
+                            .cornerRadius(14)
                         }
                     }
                     .padding(16)

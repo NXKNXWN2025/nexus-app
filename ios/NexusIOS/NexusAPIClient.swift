@@ -191,6 +191,10 @@ final class NexusAPIClient: ObservableObject {
         await authRequest(path: "/api/auth/register", body: ["name": name, "email": email, "password": password, "role": role])
     }
 
+    func resetPassword(email: String, newPassword: String) async -> (Bool, String) {
+        await authRequest(path: "/api/auth/reset-password", body: ["email": email, "newPassword": newPassword])
+    }
+
     private func authRequest(path: String, body: [String: String]) async -> (Bool, String) {
         guard let url = URL(string: backendURL.trimmingCharacters(in: CharacterSet(charactersIn: "/")) + path) else {
             return (false, "URL del servidor inválida")
