@@ -2,6 +2,7 @@
 
 const { PrismaClient } = require('@prisma/client');
 const paymentService = require('../services/PaymentService');
+const chatHistoryService = require('../services/ChatHistoryService');
 
 const prisma = new PrismaClient();
 
@@ -73,6 +74,63 @@ class AdminController {
     } catch (error) {
       console.error('[Admin] getPayment:', error);
       res.status(500).json({ success: false, error: 'Error al obtener pago' });
+    }
+  }
+
+  async listConversations(req, res) {
+    try {
+      const users = await chatHistoryService.listUsersWithHistory();
+      res.status(200).json({
+        success: true,
+        retentionDays: chatHistoryService.RETENTION_DAYS,
+        users,
+      });
+    } catch (error) {
+      console.error('[Admin] listConversations:', error);
+      res.status(500).json({ success: false, error: 'Error al listar conversaciones' });
+    }
+  }
+
+  async getConversationHistory(req, res) {
+    try {
+      const userId = decodeURIComponent(req.params.userId || '').trim();
+      const messages = await chatHistoryService.getUserHistory(userId);
+      res.status(200).json({
+        success: true,
+        userId,
+        retentionDays: chatHistoryService.RETENTION_DAYS,
+        count: messages.length,
+        messages,
+      });
+    } catch (error) {
+      console.error('[Admin] getConversationHistory:', error);
+      res.status(500).json({ success: false, error: 'Error al obtener historial' });
+    }
+  }
+
+  async exportConversationHistory(req, res) {
+    try {
+      const userId = decodeURIComponent(req.params.userId || '').trim();
+      const messages = await chatHistoryService.getUserHistory(userId);
+      const safeFile = userId.replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 60) || 'usuario';
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.setHeader('Content-Disposition', `attachment; filename="nexus-historial-${safeFile}.json"`);
+      res.status(200).send(
+        JSON.stringify(
+          {
+            exportedAt: new Date().toISOString(),
+            userId,
+            retentionDays: chatHistoryService.RETENTION_DAYS,
+            count: messages.length,
+            messages,
+          },
+          null,
+          2
+        )
+      );
+    } catch (error) {
+      console.error('[Admin] exportConversationHistory:', error);
+      res.status(500).json({ success: false, error: 'Error al exportar historial' });
     }
   }
 }

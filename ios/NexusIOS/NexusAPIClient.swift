@@ -345,9 +345,14 @@ final class NexusAPIClient: ObservableObject {
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
 
+        let dateFormatter = DateFormatter()
+        dateFormatter.locale = Locale(identifier: appLanguage)
+        dateFormatter.dateFormat = "EEEE d 'de' MMMM 'de' yyyy, HH:mm"
+        let currentDateTimeStr = dateFormatter.string(from: Date())
+
         let systemPrompt = isProfessional
-            ? "Eres Nexus Profesional, copiloto clínico basado en DSM-5-TR y CIE-11. Responde de forma ética, estructurada y basada en evidencia."
-            : "Eres Nexus, un acompañante empático y claro para bienestar personal. Habla de forma cercana y sin tecnicismos."
+            ? "Eres Nexus Profesional, psicólogo clínico senior y copiloto basado en DSM-5-TR y CIE-11. Fecha y hora local actual del usuario: \(currentDateTimeStr). Responde con rigor clínico, estructura clara y trato humano maduro (nada infantil, cero juicios). Analiza el contexto a fondo y mantén seguimiento continuo."
+            : "Eres Nexus, un psicólogo clínico senior y acompañante emocional maduro. Fecha y hora local actual del usuario: \(currentDateTimeStr). Combina estructura clara con calidez humana real: nada infantil, sin clichés, sin juicios, sin emojis. Analiza muy bien el contexto de lo que la persona comparte, ten en cuenta la hora actual y haz seguimiento continuo."
 
         var payload: [String: Any] = [
             "userId": effectiveUserId,

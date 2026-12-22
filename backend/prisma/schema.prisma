@@ -72,3 +72,17 @@ model User {
   created_at    DateTime @default(now())
   updated_at    DateTime @updatedAt
 }
+
+model ChatLog {
+  id              String   @id @default(uuid())
+  user_id         String
+  role            String   // 'user' | 'assistant'
+  content         String
+  attachment_mime String?
+  attachment_name String?
+  created_at      DateTime @default(now())
+  expires_at      DateTime // Retención automática de 6 meses (180 días)
+
+  @@index([user_id, created_at])
+  @@index([expires_at])
+}

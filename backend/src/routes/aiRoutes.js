@@ -2,6 +2,7 @@
 
 const express = require('express');
 const aiProxyService = require('../services/aiProxyService');
+const chatHistoryService = require('../services/ChatHistoryService');
 const env = require('../config/env');
 
 const router = express.Router();
@@ -60,6 +61,19 @@ router.post('/chat', async (req, res, next) => {
 
     const quotaAfter = aiProxyService.consumeQuota(cleanUserId, Boolean(isPremium));
 
+    // Guardar historial en la nube (retención automática de 6 meses / 180 días)
+    const lastUserMsg = Array.isArray(messages)
+      ? [...messages].reverse().find((m) => m && m.role === 'user')?.content || ''
+      : '';
+    chatHistoryService
+      .recordTurn({
+        userId: cleanUserId,
+        userMessage: lastUserMsg,
+        assistantReply: result.reply,
+        attachment,
+      })
+      .catch(() => {});
+
     return res.status(200).json({
       reply: result.reply,
       model: result.model,
@@ -107,16 +121,30 @@ router.post('/stream', async (req, res) => {
   res.flushHeaders?.();
 
   try {
+    let streamedFullReply = '';
     await aiProxyService.streamMultimodalReply({
       systemPrompt,
       messages,
       attachment,
       onChunk: (textChunk) => {
+        streamedFullReply += textChunk;
         res.write(`data: ${JSON.stringify({ text: textChunk })}\n\n`);
       },
     });
 
     aiProxyService.consumeQuota(cleanUserId, Boolean(isPremium));
+    const lastUserMsg = Array.isArray(messages)
+      ? [...messages].reverse().find((m) => m && m.role === 'user')?.content || ''
+      : '';
+    chatHistoryService
+      .recordTurn({
+        userId: cleanUserId,
+        userMessage: lastUserMsg,
+        assistantReply: streamedFullReply,
+        attachment,
+      })
+      .catch(() => {});
+
     res.write('data: [DONE]\n\n');
     res.end();
   } catch (err) {
