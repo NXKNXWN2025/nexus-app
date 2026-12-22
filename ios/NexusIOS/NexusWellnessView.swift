@@ -1,4 +1,36 @@
 import SwiftUI
+import ContactsUI
+
+struct IOSContactPickerSheet: UIViewControllerRepresentable {
+    var onSelect: (String, String) -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator(onSelect: onSelect) }
+
+    func makeUIViewController(context: Context) -> CNContactPickerViewController {
+        let picker = CNContactPickerViewController()
+        picker.displayedPropertyKeys = [CNContactPhoneNumbersKey, CNContactGivenNameKey, CNContactFamilyNameKey]
+        picker.delegate = context.coordinator
+        return picker
+    }
+
+    func updateUIViewController(_ uiViewController: CNContactPickerViewController, context: Context) {}
+
+    final class Coordinator: NSObject, CNContactPickerDelegate {
+        let onSelect: (String, String) -> Void
+        init(onSelect: @escaping (String, String) -> Void) { self.onSelect = onSelect }
+
+        func contactPicker(_ picker: CNContactPickerViewController, didSelect contact: CNContact) {
+            let fullName = [contact.givenName, contact.familyName]
+                .map { $0.trimmingCharacters(in: .whitespaces) }
+                .filter { !$0.isEmpty }
+                .joined(separator: " ")
+            let phone = contact.phoneNumbers.first?.value.stringValue.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            if !phone.isEmpty {
+                onSelect(fullName.isEmpty ? phone : fullName, phone)
+            }
+        }
+    }
+}
 
 struct SupportContactItem: Identifiable, Codable {
     let id: UUID
@@ -196,20 +228,34 @@ struct NexusWellnessView: View {
                             }
                             Spacer()
                             Button(action: { showAddContact = true }) {
-                                Text("+ Agregar")
-                                    .font(.caption.bold())
-                                    .padding(.horizontal, 12)
-                                    .padding(.vertical, 7)
-                                    .background(Color.white)
-                                    .foregroundColor(.black)
-                                    .cornerRadius(10)
+                                HStack(spacing: 4) {
+                                    Image(systemName: "person.crop.circle.badge.plus")
+                                    Text("Contactos")
+                                }
+                                .font(.caption.bold())
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 7)
+                                .background(Color.white)
+                                .foregroundColor(.black)
+                                .cornerRadius(10)
                             }
                         }
 
                         if contacts.isEmpty {
-                            Text(tr(api.appLanguage, "Agrega tus contactos de confianza para llamarlos o escribirles en un toque.", "Add trusted people to call or message in one tap."))
-                                .font(.caption)
-                                .foregroundColor(.gray)
+                            VStack(spacing: 10) {
+                                Text(tr(api.appLanguage, "Elige personas de tu lista de contactos para llamarlas o escribirles por WhatsApp en un toque.", "Pick people from your contacts list to call or message them in one tap."))
+                                    .font(.caption)
+                                    .foregroundColor(.gray)
+                                Button(action: { showAddContact = true }) {
+                                    Label("Elegir de mis contactos", systemImage: "person.crop.circle.badge.plus")
+                                        .font(.subheadline.bold())
+                                        .frame(maxWidth: .infinity)
+                                        .padding(.vertical, 10)
+                                        .background(Color.white)
+                                        .foregroundColor(.black)
+                                        .cornerRadius(10)
+                                }
+                            }
                         } else {
                             ForEach(contacts) { c in
                                 HStack {
@@ -218,6 +264,15 @@ struct NexusWellnessView: View {
                                         Text("\(c.relation) · \(c.phone)").font(.caption).foregroundColor(.gray)
                                     }
                                     Spacer()
+                                    if let wa = URL(string: "https://wa.me/\(c.phone.filter { $0.isNumber })") {
+                                        Link(destination: wa) {
+                                            Image(systemName: "bubble.left.fill")
+                                                .padding(8)
+                                                .background(Color(white: 0.18))
+                                                .foregroundColor(.white)
+                                                .clipShape(Circle())
+                                        }
+                                    }
                                     if let tel = URL(string: "tel://\(c.phone.filter { $0.isNumber || $0 == "+" })") {
                                         Link(destination: tel) {
                                             Image(systemName: "phone.fill")
@@ -240,6 +295,14 @@ struct NexusWellnessView: View {
                                 .padding(10)
                                 .background(Color(white: 0.12))
                                 .cornerRadius(12)
+                                .contextMenu {
+                                    Button(role: .destructive) {
+                                        contacts.removeAll { $0.id == c.id }
+                                        saveContacts()
+                                    } label: {
+                                        Label("Eliminar contacto", systemImage: "trash")
+                                    }
+                                }
                             }
                         }
                     }
@@ -255,31 +318,10 @@ struct NexusWellnessView: View {
             .onAppear(perform: loadContacts)
             .onDisappear { breathTask?.cancel() }
             .sheet(isPresented: $showAddContact) {
-                NavigationStack {
-                    Form {
-                        TextField("Nombre", text: $newName)
-                        Picker("Relación", selection: $newRelation) {
-                            ForEach(["Psicólogo/a", "Pareja", "Familiar", "Amigo/a", "Médico/a"], id: \.self) { Text($0) }
-                        }
-                        TextField("Teléfono", text: $newPhone)
-                            .keyboardType(.phonePad)
-                    }
-                    .navigationTitle("Agregar contacto")
-                    .toolbar {
-                        ToolbarItem(placement: .cancellationAction) {
-                            Button("Cancelar") { showAddContact = false }
-                        }
-                        ToolbarItem(placement: .confirmationAction) {
-                            Button("Guardar") {
-                                guard !newName.isEmpty, !newPhone.isEmpty else { return }
-                                contacts.append(SupportContactItem(name: newName, relation: newRelation, phone: newPhone))
-                                saveContacts()
-                                newName = ""
-                                newPhone = ""
-                                showAddContact = false
-                            }
-                        }
-                    }
+                IOSContactPickerSheet { pickedName, pickedPhone in
+                    contacts.append(SupportContactItem(name: pickedName, relation: "Cercano", phone: pickedPhone))
+                    saveContacts()
+                    NexusHaptics.success()
                 }
             }
         }

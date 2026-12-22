@@ -283,6 +283,7 @@ struct NexusChatView: View {
     @State private var messages: [ChatBubbleItem] = ChatHistoryStore.load()
     @State private var inputText: String = ""
     @State private var isSending: Bool = false
+    @State private var streamingMessageId: UUID? = nil
     @State private var selectedPhotoItem: PhotosPickerItem? = nil
     @State private var showPhotoPicker = false
     @State private var showFileImporter = false
@@ -399,7 +400,7 @@ struct NexusChatView: View {
                                             .font(.caption2.bold())
                                             .foregroundColor(msg.isUser ? .black.opacity(0.7) : .gray)
                                     }
-                                    Text(msg.text)
+                                    Text(streamingMessageId == msg.id ? "\(msg.text) ●" : msg.text)
                                         .font(.body)
                                         .foregroundColor(msg.isUser ? .black : .white)
                                         .textSelection(.enabled)
@@ -625,10 +626,36 @@ struct NexusChatView: View {
         isSending = true
         Task {
             let reply = await api.sendChatMessage(userText, isProfessional: isProfessional, imageBase64: b64, attachmentMimeType: mime)
+            let newItem = ChatBubbleItem(isUser: false, text: "", hasImage: false)
             await MainActor.run {
-                messages.append(ChatBubbleItem(isUser: false, text: reply, hasImage: false))
-                ChatHistoryStore.save(messages)
                 isSending = false
+                streamingMessageId = newItem.id
+                messages.append(newItem)
+            }
+            // ChatGPT-style smooth word-by-word streaming without locking user scroll
+            let words = reply.split(separator: " ", omittingEmptySubsequences: false).map(String.init)
+            var built = ""
+            let step = words.count > 160 ? 3 : 2
+            var idx = 0
+            while idx < words.count {
+                let end = min(idx + step, words.count)
+                let slice = words[idx..<end].joined(separator: " ")
+                built = built.isEmpty ? slice : "\(built) \(slice)"
+                idx = end
+                let snapshot = built
+                await MainActor.run {
+                    if let pos = messages.firstIndex(where: { $0.id == newItem.id }) {
+                        messages[pos] = ChatBubbleItem(id: newItem.id, isUser: false, text: snapshot, hasImage: false)
+                    }
+                }
+                try? await Task.sleep(nanoseconds: 28_000_000)
+            }
+            await MainActor.run {
+                if let pos = messages.firstIndex(where: { $0.id == newItem.id }) {
+                    messages[pos] = ChatBubbleItem(id: newItem.id, isUser: false, text: reply, hasImage: false)
+                }
+                streamingMessageId = nil
+                ChatHistoryStore.save(messages)
             }
         }
     }
