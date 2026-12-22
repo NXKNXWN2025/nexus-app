@@ -24,7 +24,7 @@ function createApp() {
     ...paymentRoutes.binanceWebhookHandler
   );
 
-  app.use(express.json({ limit: '25mb' }));
+  app.use(express.json({ limit: '45mb' }));
 
   app.use('/api/payments', paymentRoutes);
   app.use('/api/admin', adminRoutes);

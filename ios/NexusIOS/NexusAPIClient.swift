@@ -377,7 +377,14 @@ final class NexusAPIClient: ObservableObject {
         }
     }
 
-    func sendChatMessage(_ text: String, history: [[String: String]] = [], isProfessional: Bool, imageBase64: String? = nil, attachmentMimeType: String = "image/jpeg") async -> String {
+    func sendChatMessage(
+        _ text: String,
+        history: [[String: String]] = [],
+        isProfessional: Bool,
+        imageBase64: String? = nil,
+        attachmentMimeType: String = "image/jpeg",
+        attachments: [(mimeType: String, data: String, name: String)] = []
+    ) async -> String {
         guard let url = URL(string: backendURL.trimmingCharacters(in: CharacterSet(charactersIn: "/")) + "/api/ai/chat") else {
             return "Configura la URL del servidor en Ajustes."
         }
@@ -403,11 +410,28 @@ final class NexusAPIClient: ObservableObject {
             "systemPrompt": systemPrompt,
             "messages": apiMessages
         ]
-        if let b64 = imageBase64, !b64.isEmpty {
+        let validAttachments: [(mimeType: String, data: String, name: String)] = {
+            let filtered = attachments.filter { !$0.data.isEmpty }
+            if !filtered.isEmpty { return Array(filtered.prefix(15)) }
+            if let b64 = imageBase64, !b64.isEmpty {
+                return [(mimeType: attachmentMimeType, data: b64, name: "")]
+            }
+            return []
+        }()
+        if let first = validAttachments.first {
             payload["attachment"] = [
-                "mimeType": attachmentMimeType,
-                "data": b64
+                "mimeType": first.mimeType,
+                "data": first.data
             ]
+        }
+        if validAttachments.count > 1 {
+            payload["attachments"] = validAttachments.map { item in
+                [
+                    "mimeType": item.mimeType,
+                    "data": item.data,
+                    "name": item.name
+                ]
+            }
         }
         request.httpBody = try? JSONSerialization.data(withJSONObject: payload)
 
@@ -423,6 +447,53 @@ final class NexusAPIClient: ObservableObject {
             return decoded.reply ?? decoded.error ?? "Sin respuesta del servidor."
         } catch {
             return "No se pudo conectar con el servidor de Nexus."
+        }
+    }
+
+    func requestLiveVoiceToken() async -> (wsUrl: String, setupMessage: String?, error: String?) {
+        guard let url = URL(string: backendURL.trimmingCharacters(in: CharacterSet(charactersIn: "/")) + "/api/ai/live-token") else {
+            return ("", nil, "Configura la URL del servidor en Ajustes.")
+        }
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+
+        let payload: [String: Any] = [
+            "userId": effectiveUserId,
+            "isPremium": isPremium,
+            "language": appLanguage,
+            "userName": currentUserName
+        ]
+        request.httpBody = try? JSONSerialization.data(withJSONObject: payload)
+
+        do {
+            let (data, response) = try await session.data(for: request)
+            let httpStatus = (response as? HTTPURLResponse)?.statusCode ?? 0
+            guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+                return ("", nil, "Respuesta inválida del servidor de voz.")
+            }
+            if httpStatus >= 400 {
+                let errMsg = (json["error"] as? String) ?? "No se pudo iniciar la sesión de voz."
+                return ("", nil, errMsg)
+            }
+            if let quota = json["quota"] as? [String: Any] {
+                await MainActor.run {
+                    if let u = quota["used"] as? Int { self.dailyUsed = u }
+                    if let l = quota["limit"] as? Int, l > 0 { self.dailyLimit = l }
+                }
+            }
+            guard let wsUrl = json["wsUrl"] as? String, !wsUrl.isEmpty else {
+                return ("", nil, (json["error"] as? String) ?? "El servidor no devolvió una dirección de voz.")
+            }
+            var setupMessage: String? = nil
+            if let setupObj = json["setupPayload"] as? [String: Any],
+               let setupData = try? JSONSerialization.data(withJSONObject: setupObj),
+               let setupStr = String(data: setupData, encoding: .utf8) {
+                setupMessage = setupStr
+            }
+            return (wsUrl, setupMessage, nil)
+        } catch {
+            return ("", nil, "No se pudo conectar con Áurea. Verifica tu conexión.")
         }
     }
 }

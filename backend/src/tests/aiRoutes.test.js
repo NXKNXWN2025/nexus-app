@@ -105,4 +105,63 @@ describe('AI Proxy Routes (/api/ai)', () => {
     expect(res.status).toBe(503);
     expect(res.body.code).toBe('AI_NOT_CONFIGURED');
   });
+
+  test('POST /api/ai/chat acepta hasta 15 archivos adjuntos simultáneos', async () => {
+    axios.post.mockResolvedValueOnce({
+      data: {
+        candidates: [{ content: { parts: [{ text: 'Recibí tus 15 imágenes.' }] } }],
+      },
+    });
+
+    const sixteenAttachments = Array.from({ length: 16 }, (_, idx) => ({
+      mimeType: 'image/jpeg',
+      data: `BASE64_IMG_${idx}`,
+      name: `foto_${idx}.jpg`,
+    }));
+
+    const res = await request(app)
+      .post('/api/ai/chat')
+      .send({
+        userId: 'user-15-files',
+        messages: [{ role: 'user', content: 'Analiza estas fotos.' }],
+        attachments: sixteenAttachments,
+      });
+
+    expect(res.status).toBe(200);
+    const sentBody = axios.post.mock.calls[0][1];
+    const inlineParts = sentBody.contents[0].parts.filter((p) => p.inlineData);
+    expect(inlineParts).toHaveLength(15);
+  });
+
+  test('POST /api/ai/live-token emite token efímero para Áurea (voz Aoede)', async () => {
+    axios.post.mockResolvedValueOnce({
+      data: {
+        name: 'authTokens/ephemeral-aurea-123',
+      },
+    });
+
+    const res = await request(app)
+      .post('/api/ai/live-token')
+      .send({
+        userId: 'user-aurea-1',
+        language: 'es',
+        userName: 'Jhon',
+      });
+
+    expect(res.status).toBe(200);
+    expect(res.body.persona).toBe('Áurea');
+    expect(res.body.voiceName).toBe('Aoede');
+    expect(res.body.model).toBe('models/gemini-4-live');
+    expect(res.body.wsUrl).toContain('BidiGenerateContentConstrained?access_token=');
+    expect(res.body.quota.used).toBe(1);
+
+    expect(axios.post).toHaveBeenCalledTimes(1);
+    const [url, sentBody] = axios.post.mock.calls[0];
+    expect(url).toBe('https://generativelanguage.googleapis.com/v1beta/auth_tokens');
+    expect(sentBody.bidiGenerateContentSetup.model).toBe('models/gemini-4-live');
+    expect(
+      sentBody.bidiGenerateContentSetup.generationConfig.speechConfig.voiceConfig.prebuiltVoiceConfig.voiceName
+    ).toBe('Aoede');
+    expect(sentBody.bidiGenerateContentSetup.systemInstruction.parts[0].text).toContain('Áurea');
+  });
 });

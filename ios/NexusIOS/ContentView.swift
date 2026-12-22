@@ -3,21 +3,69 @@ import PhotosUI
 import UniformTypeIdentifiers
 import LocalAuthentication
 
+struct PendingAttachment: Identifiable {
+    let id: UUID
+    let base64: String
+    let mimeType: String
+    let label: String
+    let thumbnailData: Data?
+
+    init(id: UUID = UUID(), base64: String, mimeType: String, label: String, thumbnailData: Data? = nil) {
+        self.id = id
+        self.base64 = base64
+        self.mimeType = mimeType
+        self.label = label
+        self.thumbnailData = thumbnailData
+    }
+
+    var isImage: Bool { mimeType.lowercased().hasPrefix("image/") }
+    var isAudio: Bool { mimeType.lowercased().hasPrefix("audio/") }
+}
+
 struct ChatBubbleItem: Identifiable, Codable {
     let id: UUID
     let isUser: Bool
     let text: String
     let hasImage: Bool
     let attachmentTag: String?
+    let attachmentThumbnails: [Data]?
+    let attachmentMimeType: String?
     let timestamp: Date
 
-    init(id: UUID = UUID(), isUser: Bool, text: String, hasImage: Bool, attachmentTag: String? = nil, timestamp: Date = Date()) {
+    enum CodingKeys: String, CodingKey {
+        case id, isUser, text, hasImage, attachmentTag, attachmentThumbnails, attachmentMimeType, timestamp
+    }
+
+    init(
+        id: UUID = UUID(),
+        isUser: Bool,
+        text: String,
+        hasImage: Bool,
+        attachmentTag: String? = nil,
+        attachmentThumbnails: [Data]? = nil,
+        attachmentMimeType: String? = nil,
+        timestamp: Date = Date()
+    ) {
         self.id = id
         self.isUser = isUser
         self.text = text
         self.hasImage = hasImage
         self.attachmentTag = attachmentTag
+        self.attachmentThumbnails = attachmentThumbnails
+        self.attachmentMimeType = attachmentMimeType
         self.timestamp = timestamp
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        self.isUser = try c.decode(Bool.self, forKey: .isUser)
+        self.text = try c.decode(String.self, forKey: .text)
+        self.hasImage = try c.decodeIfPresent(Bool.self, forKey: .hasImage) ?? false
+        self.attachmentTag = try c.decodeIfPresent(String.self, forKey: .attachmentTag)
+        self.attachmentThumbnails = try c.decodeIfPresent([Data].self, forKey: .attachmentThumbnails)
+        self.attachmentMimeType = try c.decodeIfPresent(String.self, forKey: .attachmentMimeType)
+        self.timestamp = try c.decodeIfPresent(Date.self, forKey: .timestamp) ?? Date()
     }
 }
 
@@ -36,7 +84,23 @@ enum ChatHistoryStore {
 
     static func save(_ items: [ChatBubbleItem]) {
         let trimmed = Array(items.suffix(120))
-        if let data = try? JSONEncoder().encode(trimmed) {
+        let cutoff = max(0, trimmed.count - 20)
+        let compact: [ChatBubbleItem] = trimmed.enumerated().map { index, item in
+            if index < cutoff, item.attachmentThumbnails != nil {
+                return ChatBubbleItem(
+                    id: item.id,
+                    isUser: item.isUser,
+                    text: item.text,
+                    hasImage: item.hasImage,
+                    attachmentTag: item.attachmentTag,
+                    attachmentThumbnails: nil,
+                    attachmentMimeType: item.attachmentMimeType,
+                    timestamp: item.timestamp
+                )
+            }
+            return item
+        }
+        if let data = try? JSONEncoder().encode(compact) {
             UserDefaults.standard.set(data, forKey: key)
         }
     }
@@ -126,6 +190,20 @@ struct ContentView: View {
                     .tag(3)
                 }
                 .tint(.white)
+                .simultaneousGesture(
+                    DragGesture(minimumDistance: 24, coordinateSpace: .local)
+                        .onEnded { value in
+                            if selectedTab > 0 &&
+                                value.startLocation.x < 44 &&
+                                value.translation.width > 70 &&
+                                abs(value.translation.height) < 55 {
+                                NexusHaptics.light()
+                                withAnimation(.interactiveSpring()) {
+                                    selectedTab = 0
+                                }
+                            }
+                        }
+                )
                 .sheet(isPresented: $showAuthSheet) {
                     NexusAuthView()
                 }
@@ -233,60 +311,71 @@ struct NexusSplashView: View {
 struct FaceIDLockView: View {
     @EnvironmentObject var faceID: FaceIDManager
 
+    private var biometrySymbol: String {
+        faceID.biometryLabel.lowercased().contains("touch") ? "touchid" : "faceid"
+    }
+
     var body: some View {
-        VStack(spacing: 24) {
+        VStack(spacing: 0) {
             Spacer()
-            Image(systemName: "faceid")
-                .font(.system(size: 56, weight: .light))
+
+            Text("NEXUS")
+                .font(.system(size: 26, weight: .semibold))
+                .tracking(8)
                 .foregroundColor(.white)
 
-            Text("Nexus")
-                .font(.system(size: 32, weight: .bold))
-                .foregroundColor(.white)
+            Spacer()
 
-            Text("Tus datos están cifrados y protegidos en este iPhone.")
-                .font(.subheadline)
-                .foregroundColor(.gray)
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, 36)
+            VStack(spacing: 16) {
+                Button(action: {
+                    NexusHaptics.light()
+                    faceID.authenticate()
+                }) {
+                    ZStack {
+                        Circle()
+                            .fill(Color(white: 0.12))
+                            .frame(width: 92, height: 92)
+                        Circle()
+                            .stroke(Color.white.opacity(0.24), lineWidth: 1)
+                            .frame(width: 92, height: 92)
+                        Image(systemName: biometrySymbol)
+                            .font(.system(size: 42, weight: .thin))
+                            .foregroundColor(.white)
+                    }
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Desbloquear con \(faceID.biometryLabel)")
 
-            if let err = faceID.errorMessage {
-                Text(err)
-                    .font(.caption)
-                    .foregroundColor(.red)
+                Text(faceID.biometryLabel)
+                    .font(.footnote.weight(.medium))
+                    .foregroundColor(.white.opacity(0.75))
+
+                if let err = faceID.errorMessage, !err.isEmpty {
+                    Text(err)
+                        .font(.caption)
+                        .foregroundColor(.red.opacity(0.9))
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal, 36)
+                        .padding(.top, 4)
+                }
+            }
+
+            Spacer()
+
+            Button(action: {
+                NexusHaptics.light()
+                faceID.authenticateWithPasscode()
+            }) {
+                Text("Usar código")
+                    .font(.footnote.weight(.medium))
+                    .foregroundColor(.gray)
+                    .padding(.vertical, 12)
                     .padding(.horizontal, 24)
             }
-
-            Button(action: { faceID.authenticate() }) {
-                HStack(spacing: 10) {
-                    Image(systemName: "faceid")
-                    Text("Desbloquear con \(faceID.biometryLabel)")
-                        .fontWeight(.semibold)
-                }
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 15)
-                .background(Color.white)
-                .foregroundColor(.black)
-                .cornerRadius(14)
-            }
-            .padding(.horizontal, 32)
-
-            Button(action: { faceID.authenticateWithPasscode() }) {
-                Text("Usar código del iPhone")
-                    .font(.subheadline)
-                    .foregroundColor(.gray)
-            }
-            .padding(.top, 4)
-
-            Spacer()
+            .padding(.bottom, 32)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color.black.ignoresSafeArea())
-        .onAppear {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-                faceID.authenticate()
-            }
-        }
     }
 }
 
@@ -300,15 +389,15 @@ struct NexusChatView: View {
     @State private var inputText: String = ""
     @State private var isSending: Bool = false
     @State private var streamingMessageId: UUID? = nil
-    @State private var selectedPhotoItem: PhotosPickerItem? = nil
+    @State private var selectedPhotoItems: [PhotosPickerItem] = []
     @State private var showPhotoPicker = false
     @State private var showFileImporter = false
     @State private var showClearConfirm = false
     @State private var showAttachmentLimitAlert = false
+    @State private var showAureaVoice = false
     @State private var mediaErrorMessage: String? = nil
-    @State private var attachedBase64: String? = nil
-    @State private var attachedMime: String = "image/jpeg"
-    @State private var attachedLabel: String = ""
+    @State private var pendingAttachments: [PendingAttachment] = []
+    @FocusState private var isInputFocused: Bool
     @StateObject private var voiceRecorder = VoiceNoteRecorder()
 
     private var quickPrompts: [String] {
@@ -420,17 +509,70 @@ struct NexusChatView: View {
                         ForEach(messages) { msg in
                             HStack {
                                 if msg.isUser { Spacer(minLength: 40) }
-                                VStack(alignment: .leading, spacing: 4) {
-                                    if msg.hasImage {
-                                        let isVoice = (msg.attachmentTag ?? "").lowercased().contains("voz")
-                                        Label(msg.attachmentTag ?? tr(api.appLanguage, "Archivo adjunto", "Attachment", "Anhang", "Pièce jointe", "Anexo", "Allegato"), systemImage: isVoice ? "waveform" : "paperclip")
-                                            .font(.caption.bold())
-                                            .foregroundColor(msg.isUser ? .black.opacity(0.8) : .gray)
+                                VStack(alignment: .leading, spacing: 6) {
+                                    if let thumbs = msg.attachmentThumbnails, !thumbs.isEmpty {
+                                        if thumbs.count == 1, let uiImg = UIImage(data: thumbs[0]) {
+                                            Image(uiImage: uiImg)
+                                                .resizable()
+                                                .scaledToFit()
+                                                .frame(maxWidth: 240, maxHeight: 240)
+                                                .cornerRadius(12)
+                                        } else if thumbs.count >= 5 {
+                                            LazyVGrid(
+                                                columns: [
+                                                    GridItem(.fixed(76), spacing: 5),
+                                                    GridItem(.fixed(76), spacing: 5),
+                                                    GridItem(.fixed(76), spacing: 5)
+                                                ],
+                                                spacing: 5
+                                            ) {
+                                                ForEach(Array(thumbs.enumerated()), id: \.offset) { _, data in
+                                                    if let uiImg = UIImage(data: data) {
+                                                        Image(uiImage: uiImg)
+                                                            .resizable()
+                                                            .scaledToFill()
+                                                            .frame(width: 76, height: 76)
+                                                            .clipped()
+                                                            .cornerRadius(8)
+                                                    }
+                                                }
+                                            }
+                                        } else {
+                                            LazyVGrid(
+                                                columns: [GridItem(.fixed(110), spacing: 6), GridItem(.fixed(110), spacing: 6)],
+                                                spacing: 6
+                                            ) {
+                                                ForEach(Array(thumbs.enumerated()), id: \.offset) { _, data in
+                                                    if let uiImg = UIImage(data: data) {
+                                                        Image(uiImage: uiImg)
+                                                            .resizable()
+                                                            .scaledToFill()
+                                                            .frame(width: 110, height: 110)
+                                                            .clipped()
+                                                            .cornerRadius(10)
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    } else if msg.hasImage {
+                                        let lowerTag = (msg.attachmentTag ?? "").lowercased()
+                                        let lowerMime = (msg.attachmentMimeType ?? "").lowercased()
+                                        let isVoice = lowerTag.contains("voz") || lowerMime.hasPrefix("audio/")
+                                        let isDoc = lowerMime == "application/pdf" || lowerTag.hasSuffix(".pdf") || lowerTag.hasSuffix(".txt")
+                                        Label(
+                                            msg.attachmentTag ?? tr(api.appLanguage, "Archivo adjunto", "Attachment", "Anhang", "Pièce jointe", "Anexo", "Allegato"),
+                                            systemImage: isVoice ? "waveform" : (isDoc ? "doc.fill" : "paperclip")
+                                        )
+                                        .font(.caption.bold())
+                                        .foregroundColor(msg.isUser ? .black.opacity(0.8) : .gray)
                                     }
-                                    let isRedundantVoiceText = msg.isUser && msg.hasImage &&
-                                        (msg.attachmentTag ?? "").lowercased().contains("voz") &&
-                                        (msg.text.hasPrefix("Escucha esta nota de voz") || msg.text == "Nota de voz")
-                                    if !isRedundantVoiceText {
+                                    let isRedundantCaption = msg.isUser && msg.hasImage && (
+                                        msg.text == "Analiza esta imagen." ||
+                                        msg.text == "Analiza estas imágenes." ||
+                                        msg.text == "Nota de voz" ||
+                                        msg.text.hasPrefix("Escucha esta nota de voz")
+                                    )
+                                    if !isRedundantCaption {
                                         if streamingMessageId == msg.id {
                                             ChatGptFadeInStreamTextIOS(text: msg.text)
                                         } else {
@@ -486,7 +628,12 @@ struct NexusChatView: View {
                             .id("chat_bottom")
                     }
                     .padding()
+                    .contentShape(Rectangle())
+                    .onTapGesture {
+                        isInputFocused = false
+                    }
                 }
+                .scrollDismissesKeyboard(.interactively)
                 .onChange(of: messages.count) { _ in
                     if messages.last?.isUser == true {
                         withAnimation(.easeOut(duration: 0.2)) {
@@ -496,81 +643,120 @@ struct NexusChatView: View {
                 }
                 }
 
-                if attachedBase64 != nil {
-                    HStack {
-                        Label(attachedLabel.isEmpty ? "Archivo listo para analizar" : attachedLabel, systemImage: "paperclip")
-                            .font(.caption)
-                            .foregroundColor(.white)
-                        Spacer()
-                        Button("Quitar") {
-                            attachedBase64 = nil
-                            attachedLabel = ""
-                            selectedPhotoItem = nil
+                if !pendingAttachments.isEmpty && !voiceRecorder.isRecording {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 10) {
+                            ForEach(pendingAttachments) { item in
+                                ZStack(alignment: .topTrailing) {
+                                    if let thumbData = item.thumbnailData, let uiImg = UIImage(data: thumbData) {
+                                        Image(uiImage: uiImg)
+                                            .resizable()
+                                            .scaledToFill()
+                                            .frame(width: 64, height: 64)
+                                            .clipped()
+                                            .cornerRadius(12)
+                                            .overlay(
+                                                RoundedRectangle(cornerRadius: 12)
+                                                    .stroke(Color.white.opacity(0.18), lineWidth: 1)
+                                            )
+                                    } else {
+                                        VStack(alignment: .leading, spacing: 6) {
+                                            Image(systemName: item.isAudio ? "waveform" : "doc.fill")
+                                                .font(.system(size: 18, weight: .medium))
+                                                .foregroundColor(.white)
+                                            Text(item.label)
+                                                .font(.caption2)
+                                                .foregroundColor(.white.opacity(0.85))
+                                                .lineLimit(1)
+                                                .truncationMode(.middle)
+                                        }
+                                        .padding(.horizontal, 10)
+                                        .padding(.vertical, 8)
+                                        .frame(width: 118, height: 64, alignment: .leading)
+                                        .background(Color(white: 0.14))
+                                        .cornerRadius(12)
+                                        .overlay(
+                                            RoundedRectangle(cornerRadius: 12)
+                                                .stroke(Color.white.opacity(0.18), lineWidth: 1)
+                                        )
+                                    }
+
+                                    Button(action: {
+                                        NexusHaptics.light()
+                                        pendingAttachments.removeAll { $0.id == item.id }
+                                    }) {
+                                        Image(systemName: "xmark")
+                                            .font(.system(size: 9, weight: .bold))
+                                            .foregroundColor(.white)
+                                            .frame(width: 20, height: 20)
+                                            .background(Color.black.opacity(0.85))
+                                            .clipShape(Circle())
+                                            .overlay(Circle().stroke(Color.white.opacity(0.35), lineWidth: 0.8))
+                                    }
+                                    .offset(x: 5, y: -5)
+                                }
+                                .padding(.top, 6)
+                                .padding(.trailing, 5)
+                            }
                         }
-                        .font(.caption.bold())
-                        .foregroundColor(.gray)
+                        .padding(.horizontal)
+                        .padding(.vertical, 6)
                     }
-                    .padding(.horizontal)
-                    .padding(.vertical, 6)
-                    .background(Color(white: 0.12))
+                    .background(Color.black)
                 }
 
-                HStack(spacing: 8) {
-                    Menu {
+                if voiceRecorder.isRecording {
+                    HStack(spacing: 12) {
                         Button(action: {
-                            if api.canSendAttachment { showPhotoPicker = true } else { showAttachmentLimitAlert = true }
+                            NexusHaptics.light()
+                            voiceRecorder.cancelRecording()
                         }) {
-                            Label(tr(api.appLanguage, "Fotos y galería", "Photos & gallery", "Fotos & Galerie", "Photos & galerie", "Fotos e galeria", "Foto e galleria"), systemImage: "photo")
-                        }
-                        Button(action: {
-                            if api.canSendAttachment { showFileImporter = true } else { showAttachmentLimitAlert = true }
-                        }) {
-                            Label(tr(api.appLanguage, "Documentos PDF y archivos", "PDF documents & files", "PDF-Dokumente & Dateien", "Documents PDF et fichiers", "Documentos PDF e arquivos", "Documenti PDF e file"), systemImage: "doc.fill")
-                        }
-                    } label: {
-                        Image(systemName: "plus")
-                            .font(.system(size: 16, weight: .bold))
-                            .frame(width: 38, height: 38)
-                            .background(Color(white: 0.14))
-                            .foregroundColor(.white)
-                            .clipShape(Circle())
-                    }
-
-                    TextField(
-                        voiceRecorder.isRecording ? tr(api.appLanguage, "Grabando nota de voz...", "Recording voice note...", "Sprachnotiz läuft...", "Enregistrement vocal...", "Gravando nota de voz...", "Registrazione vocale...") : tr(api.appLanguage, "Escribe un mensaje a Nexus...", "Message Nexus...", "Nachricht an Nexus...", "Écrivez à Nexus...", "Escreva para o Nexus...", "Scrivi a Nexus..."),
-                        text: $inputText
-                    )
-                    .padding(11)
-                    .background(Color(white: 0.12))
-                    .foregroundColor(.white)
-                    .cornerRadius(22)
-
-                    if voiceRecorder.isRecording || (inputText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && attachedBase64 == nil) {
-                        Button(action: {
-                            if voiceRecorder.isRecording {
-                                if let b64 = voiceRecorder.stopAndGetBase64() {
-                                    attachedBase64 = b64
-                                    attachedMime = "audio/mp4"
-                                    attachedLabel = tr(api.appLanguage, "Nota de voz", "Voice note", "Sprachnotiz", "Note vocale", "Nota de voz", "Nota vocale")
-                                    send()
-                                }
-                            } else {
-                                if api.canSendAttachment {
-                                    voiceRecorder.startRecording()
-                                } else {
-                                    showAttachmentLimitAlert = true
-                                }
-                            }
-                        }) {
-                            Image(systemName: voiceRecorder.isRecording ? "stop.fill" : "waveform")
-                                .font(.system(size: 15, weight: .bold))
+                            Image(systemName: "trash")
+                                .font(.system(size: 15, weight: .medium))
                                 .frame(width: 38, height: 38)
-                                .background(voiceRecorder.isRecording ? Color.red : Color.white)
-                                .foregroundColor(voiceRecorder.isRecording ? .white : .black)
+                                .background(Color(white: 0.14))
+                                .foregroundColor(.white)
                                 .clipShape(Circle())
                         }
-                    } else {
-                        Button(action: send) {
+
+                        HStack(spacing: 8) {
+                            HStack(spacing: 2.5) {
+                                ForEach(Array(voiceRecorder.meteringLevels.enumerated()), id: \.offset) { _, level in
+                                    Capsule()
+                                        .fill(Color.white)
+                                        .frame(width: 2.5, height: max(4, level * 26))
+                                }
+                            }
+                            .frame(maxWidth: .infinity, minHeight: 28, maxHeight: 28, alignment: .center)
+                            .animation(.easeOut(duration: 0.08), value: voiceRecorder.meteringLevels)
+
+                            Text(String(format: "%d:%02d", voiceRecorder.recordingDuration / 60, voiceRecorder.recordingDuration % 60))
+                                .font(.caption.monospacedDigit())
+                                .foregroundColor(.white.opacity(0.9))
+                                .frame(minWidth: 36, alignment: .trailing)
+                        }
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 6)
+                        .background(Color(white: 0.12))
+                        .overlay(
+                            Capsule()
+                                .stroke(Color.white.opacity(0.16), lineWidth: 1)
+                        )
+                        .clipShape(Capsule())
+
+                        Button(action: {
+                            NexusHaptics.medium()
+                            if let b64 = voiceRecorder.stopAndGetBase64() {
+                                let voiceItem = PendingAttachment(
+                                    base64: b64,
+                                    mimeType: "audio/mp4",
+                                    label: tr(api.appLanguage, "Nota de voz", "Voice note", "Sprachnotiz", "Note vocale", "Nota de voz", "Nota vocale"),
+                                    thumbnailData: nil
+                                )
+                                pendingAttachments = [voiceItem]
+                                send()
+                            }
+                        }) {
                             Image(systemName: "arrow.up")
                                 .font(.system(size: 16, weight: .bold))
                                 .frame(width: 38, height: 38)
@@ -578,22 +764,126 @@ struct NexusChatView: View {
                                 .foregroundColor(.black)
                                 .clipShape(Circle())
                         }
-                        .disabled(isSending)
                     }
-                }
-                .padding(.horizontal)
-                .padding(.vertical, 10)
-                .background(Color.black)
-                .photosPicker(isPresented: $showPhotoPicker, selection: $selectedPhotoItem, matching: .images)
-                .onChange(of: selectedPhotoItem) { newItem in
-                    Task {
-                        if let data = try? await newItem?.loadTransferable(type: Data.self) {
-                            let compressed = nexusCompressImageToBase64(data)
-                            await MainActor.run {
-                                attachedBase64 = compressed
-                                attachedMime = "image/jpeg"
-                                attachedLabel = "Foto lista para analizar"
+                    .padding(.horizontal)
+                    .padding(.vertical, 10)
+                    .background(Color.black)
+                } else {
+                    HStack(spacing: 8) {
+                        Menu {
+                            Button(action: {
+                                if api.canSendAttachment {
+                                    isInputFocused = false
+                                    showPhotoPicker = true
+                                } else {
+                                    showAttachmentLimitAlert = true
+                                }
+                            }) {
+                                Label(tr(api.appLanguage, "Fotos y galería", "Photos & gallery", "Fotos & Galerie", "Photos & galerie", "Fotos e galeria", "Foto e galleria"), systemImage: "photo")
                             }
+                            Button(action: {
+                                if api.canSendAttachment {
+                                    isInputFocused = false
+                                    showFileImporter = true
+                                } else {
+                                    showAttachmentLimitAlert = true
+                                }
+                            }) {
+                                Label(tr(api.appLanguage, "Documentos PDF y archivos", "PDF documents & files", "PDF-Dokumente & Dateien", "Documents PDF et fichiers", "Documentos PDF e arquivos", "Documenti PDF e file"), systemImage: "doc.fill")
+                            }
+                        } label: {
+                            Image(systemName: "plus")
+                                .font(.system(size: 16, weight: .bold))
+                                .frame(width: 38, height: 38)
+                                .background(Color(white: 0.14))
+                                .foregroundColor(.white)
+                                .clipShape(Circle())
+                        }
+
+                        TextField(
+                            tr(api.appLanguage, "Escribe un mensaje a Nexus...", "Message Nexus...", "Nachricht an Nexus...", "Écrivez à Nexus...", "Escreva para o Nexus...", "Scrivi a Nexus..."),
+                            text: $inputText
+                        )
+                        .focused($isInputFocused)
+                        .padding(11)
+                        .background(Color(white: 0.12))
+                        .foregroundColor(.white)
+                        .cornerRadius(22)
+
+                        if inputText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && pendingAttachments.isEmpty {
+                            Button(action: {
+                                isInputFocused = false
+                                if api.canSendAttachment {
+                                    NexusHaptics.light()
+                                    voiceRecorder.startRecording()
+                                } else {
+                                    showAttachmentLimitAlert = true
+                                }
+                            }) {
+                                Image(systemName: "waveform")
+                                    .font(.system(size: 15, weight: .bold))
+                                    .frame(width: 38, height: 38)
+                                    .background(Color.white)
+                                    .foregroundColor(.black)
+                                    .clipShape(Circle())
+                            }
+                        } else {
+                            Button(action: send) {
+                                Image(systemName: "arrow.up")
+                                    .font(.system(size: 16, weight: .bold))
+                                    .frame(width: 38, height: 38)
+                                    .background(Color.white)
+                                    .foregroundColor(.black)
+                                    .clipShape(Circle())
+                            }
+                            .disabled(isSending)
+                        }
+                    }
+                    .padding(.horizontal)
+                    .padding(.vertical, 10)
+                    .background(Color.black)
+                }
+            }
+            .photosPicker(
+                isPresented: $showPhotoPicker,
+                selection: $selectedPhotoItems,
+                maxSelectionCount: max(1, 15 - pendingAttachments.count),
+                matching: .images
+            )
+            .onChange(of: selectedPhotoItems) { newItems in
+                guard !newItems.isEmpty else { return }
+                let itemsToLoad = newItems
+                let existingCount = pendingAttachments.count
+                let totalAfter = existingCount + itemsToLoad.count
+                let apiMaxDim: CGFloat = totalAfter > 4 ? 800 : 1024
+                let apiQuality: CGFloat = totalAfter > 4 ? 0.65 : 0.72
+                selectedPhotoItems = []
+                Task {
+                    var loaded: [PendingAttachment] = []
+                    for (idx, item) in itemsToLoad.enumerated() {
+                        if let data = try? await item.loadTransferable(type: Data.self) {
+                            if data.count > 10 * 1024 * 1024 {
+                                await MainActor.run {
+                                    mediaErrorMessage = "Una imagen supera el límite de 10 MB."
+                                }
+                                continue
+                            }
+                            let thumbData = nexusCompressImageToData(data, maxDimension: 360, quality: 0.70)
+                            let compressed = nexusCompressImageToBase64(data, maxDimension: apiMaxDim, quality: apiQuality)
+                            loaded.append(
+                                PendingAttachment(
+                                    base64: compressed,
+                                    mimeType: "image/jpeg",
+                                    label: "Foto \(existingCount + idx + 1)",
+                                    thumbnailData: thumbData
+                                )
+                            )
+                        }
+                    }
+                    if !loaded.isEmpty {
+                        await MainActor.run {
+                            let remaining = max(0, 15 - pendingAttachments.count)
+                            pendingAttachments.append(contentsOf: loaded.prefix(remaining))
                         }
                     }
                 }
@@ -621,8 +911,10 @@ struct NexusChatView: View {
                             let ext = url.pathExtension.lowercased()
                             let encoded: String
                             let mime: String
+                            var thumb: Data? = nil
                             if ["jpg", "jpeg", "png", "heic", "webp"].contains(ext) {
-                                encoded = nexusCompressImageToBase64(data)
+                                thumb = nexusCompressImageToData(data, maxDimension: 360, quality: 0.72)
+                                encoded = nexusCompressImageToBase64(data, maxDimension: 1024, quality: 0.72)
                                 mime = "image/jpeg"
                             } else if ext == "m4a" || ext == "mp4" {
                                 encoded = data.base64EncodedString()
@@ -647,10 +939,13 @@ struct NexusChatView: View {
                                 mime = "text/plain"
                             }
                             let fileName = url.lastPathComponent
+                            let newAttachment = PendingAttachment(base64: encoded, mimeType: mime, label: fileName, thumbnailData: thumb)
                             await MainActor.run {
-                                attachedBase64 = encoded
-                                attachedMime = mime
-                                attachedLabel = fileName
+                                if pendingAttachments.count >= 15 {
+                                    mediaErrorMessage = "Puedes adjuntar hasta 15 archivos por mensaje."
+                                } else {
+                                    pendingAttachments.append(newAttachment)
+                                }
                             }
                         } catch {
                             await MainActor.run {
@@ -664,6 +959,22 @@ struct NexusChatView: View {
             .navigationTitle(isProfessional ? "Nexus Profesional" : "Nexus")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button(action: {
+                        isInputFocused = false
+                        NexusHaptics.light()
+                        showAureaVoice = true
+                    }) {
+                        HStack(spacing: 4) {
+                            Image(systemName: "waveform.circle")
+                                .font(.system(size: 16, weight: .medium))
+                            Text("Áurea")
+                                .font(.caption.weight(.semibold))
+                        }
+                        .foregroundColor(.white)
+                    }
+                    .accessibilityLabel("Hablar con Áurea")
+                }
                 if !messages.isEmpty {
                     ToolbarItem(placement: .topBarTrailing) {
                         Button(action: { showClearConfirm = true }) {
@@ -671,6 +982,16 @@ struct NexusChatView: View {
                         }
                     }
                 }
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button(action: { isInputFocused = false }) {
+                        Image(systemName: "keyboard.chevron.compact.down")
+                            .foregroundColor(.white)
+                    }
+                }
+            }
+            .fullScreenCover(isPresented: $showAureaVoice) {
+                AureaLiveVoiceView()
             }
             .alert(tr(api.appLanguage, "¿Nueva conversación?", "Start new chat?", "Neuer Chat?", "Nouvelle discussion ?", "Nova conversa?", "Nuova chat?"), isPresented: $showClearConfirm) {
                 Button(tr(api.appLanguage, "Borrar chat actual", "Clear current chat", "Chat löschen", "Effacer le chat", "Limpar chat", "Cancella chat"), role: .destructive) {
@@ -730,33 +1051,75 @@ struct NexusChatView: View {
 
     private func send() {
         let trimmed = inputText.trimmingCharacters(in: .whitespacesAndNewlines)
-        let b64 = attachedBase64
-        let mime = attachedMime
-        let lbl = attachedLabel
-        guard !trimmed.isEmpty || b64 != nil else { return }
-        if b64 != nil {
+        let currentAttachments = pendingAttachments
+        guard !trimmed.isEmpty || !currentAttachments.isEmpty else { return }
+        if !currentAttachments.isEmpty {
             if !api.canSendAttachment {
                 showAttachmentLimitAlert = true
                 return
             }
-            api.recordAttachmentSent()
+            for _ in currentAttachments {
+                api.recordAttachmentSent()
+            }
         }
-        let fallbackText = mime.hasPrefix("audio") ? "Escucha esta nota de voz y respóndeme con claridad." : (mime == "application/pdf" ? "Analiza este documento PDF: \(lbl)" : "Analiza esta imagen.")
+        isInputFocused = false
+
+        let primary = currentAttachments.first
+        let allImages = !currentAttachments.isEmpty && currentAttachments.allSatisfy { $0.isImage }
+        let fallbackText: String = {
+            guard let first = primary else { return "" }
+            if first.isAudio {
+                return "Escucha esta nota de voz y respóndeme con claridad."
+            }
+            if first.mimeType == "application/pdf" {
+                return "Analiza este documento PDF: \(first.label)"
+            }
+            if allImages && currentAttachments.count > 1 {
+                return "Analiza estas imágenes."
+            }
+            if first.isImage {
+                return "Analiza esta imagen."
+            }
+            return "Analiza este archivo: \(first.label)"
+        }()
         let userText = trimmed.isEmpty ? fallbackText : trimmed
         let priorHistory: [[String: String]] = messages
             .filter { !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
             .suffix(12)
             .map { ["role": $0.isUser ? "user" : "assistant", "content": $0.text] }
 
-        messages.append(ChatBubbleItem(isUser: true, text: userText, hasImage: b64 != nil, attachmentTag: lbl.isEmpty ? nil : lbl))
+        let thumbs = currentAttachments.compactMap { $0.thumbnailData }
+        let displayTag: String? = {
+            if currentAttachments.isEmpty { return nil }
+            if currentAttachments.count == 1 { return primary?.label }
+            return "\(currentAttachments.count) archivos adjuntos"
+        }()
+
+        messages.append(
+            ChatBubbleItem(
+                isUser: true,
+                text: userText,
+                hasImage: !currentAttachments.isEmpty,
+                attachmentTag: displayTag,
+                attachmentThumbnails: thumbs.isEmpty ? nil : thumbs,
+                attachmentMimeType: primary?.mimeType
+            )
+        )
         ChatHistoryStore.save(messages)
         inputText = ""
-        attachedBase64 = nil
-        attachedLabel = ""
-        selectedPhotoItem = nil
+        pendingAttachments = []
+        selectedPhotoItems = []
         isSending = true
+        let apiAttachments = currentAttachments.map { (mimeType: $0.mimeType, data: $0.base64, name: $0.label) }
         Task {
-            let reply = await api.sendChatMessage(userText, history: priorHistory, isProfessional: isProfessional, imageBase64: b64, attachmentMimeType: mime)
+            let reply = await api.sendChatMessage(
+                userText,
+                history: priorHistory,
+                isProfessional: isProfessional,
+                imageBase64: primary?.base64,
+                attachmentMimeType: primary?.mimeType ?? "image/jpeg",
+                attachments: apiAttachments
+            )
             let newItem = ChatBubbleItem(isUser: false, text: "", hasImage: false)
             await MainActor.run {
                 isSending = false

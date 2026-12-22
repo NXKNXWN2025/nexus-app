@@ -65,12 +65,49 @@ enum NexusHaptics {
 final class VoiceNoteRecorder: ObservableObject {
     @Published var isRecording = false
     @Published var errorMessage: String? = nil
+    @Published var meteringLevels: [CGFloat] = Array(repeating: 0.12, count: 24)
+    @Published var recordingDuration: Int = 0
     private var recorder: AVAudioRecorder?
     private var fileURL: URL?
+    private var meterTimer: Timer?
+    private var recordingStartDate: Date?
 
     deinit {
+        meterTimer?.invalidate()
+        meterTimer = nil
         recorder?.stop()
         recorder = nil
+    }
+
+    private func stopMeteringTimer() {
+        meterTimer?.invalidate()
+        meterTimer = nil
+        recordingStartDate = nil
+    }
+
+    private func startMeteringTimer() {
+        stopMeteringTimer()
+        recordingStartDate = Date()
+        meteringLevels = Array(repeating: 0.10, count: 24)
+        recordingDuration = 0
+        meterTimer = Timer.scheduledTimer(withTimeInterval: 0.06, repeats: true) { [weak self] _ in
+            guard let self = self, let rec = self.recorder, rec.isRecording else { return }
+            rec.updateMeters()
+            let power = rec.averagePower(forChannel: 0) // -160...0 dB
+            let clamped = max(-55.0, min(0.0, Double(power)))
+            let normalized = CGFloat((clamped + 55.0) / 55.0)
+            let level = max(0.08, min(1.0, normalized * normalized * 0.55 + normalized * 0.45))
+            let elapsed = self.recordingStartDate.map { Int(Date().timeIntervalSince($0)) } ?? 0
+            DispatchQueue.main.async {
+                var next = self.meteringLevels
+                next.append(level)
+                if next.count > 24 {
+                    next.removeFirst(next.count - 24)
+                }
+                self.meteringLevels = next
+                self.recordingDuration = elapsed
+            }
+        }
     }
 
     func startRecording() {
@@ -91,6 +128,7 @@ final class VoiceNoteRecorder: ObservableObject {
                 ]
 
                 let rec = try AVAudioRecorder(url: url, settings: settings)
+                rec.isMeteringEnabled = true
                 rec.prepareToRecord()
                 guard rec.record() else {
                     try? FileManager.default.removeItem(at: url)
@@ -106,6 +144,7 @@ final class VoiceNoteRecorder: ObservableObject {
                 DispatchQueue.main.async {
                     self.errorMessage = nil
                     self.isRecording = true
+                    self.startMeteringTimer()
                 }
             } catch {
                 try? session.setActive(false, options: .notifyOthersOnDeactivation)
@@ -170,11 +209,32 @@ final class VoiceNoteRecorder: ObservableObject {
         }
     }
 
+    func cancelRecording() {
+        stopMeteringTimer()
+        recorder?.stop()
+        recorder = nil
+        if let url = fileURL {
+            try? FileManager.default.removeItem(at: url)
+            fileURL = nil
+        }
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        DispatchQueue.main.async {
+            self.isRecording = false
+            self.recordingDuration = 0
+            self.meteringLevels = Array(repeating: 0.12, count: 24)
+        }
+    }
+
     func stopAndGetBase64() -> String? {
+        stopMeteringTimer()
         recorder?.stop()
         recorder = nil
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
-        DispatchQueue.main.async { self.isRecording = false }
+        DispatchQueue.main.async {
+            self.isRecording = false
+            self.recordingDuration = 0
+            self.meteringLevels = Array(repeating: 0.12, count: 24)
+        }
         guard let url = fileURL else { return nil }
         defer {
             try? FileManager.default.removeItem(at: url)
@@ -196,18 +256,21 @@ final class VoiceNoteRecorder: ObservableObject {
     }
 }
 
-func nexusCompressImageToBase64(_ rawData: Data, maxDimension: CGFloat = 1024, quality: CGFloat = 0.72) -> String {
+func nexusCompressImageToData(_ rawData: Data, maxDimension: CGFloat = 360, quality: CGFloat = 0.72) -> Data {
     guard let image = UIImage(data: rawData) else {
-        return rawData.base64EncodedString()
+        return rawData
     }
     let size = image.size
     let maxSide = max(size.width, size.height)
     let scale = maxSide > maxDimension ? (maxDimension / maxSide) : 1.0
-    let targetSize = CGSize(width: floor(size.width * scale), height: floor(size.height * scale))
+    let targetSize = CGSize(width: max(1, floor(size.width * scale)), height: max(1, floor(size.height * scale)))
     let renderer = UIGraphicsImageRenderer(size: targetSize)
     let resized = renderer.image { _ in
         image.draw(in: CGRect(origin: .zero, size: targetSize))
     }
-    let jpeg = resized.jpegData(compressionQuality: quality) ?? rawData
-    return jpeg.base64EncodedString()
+    return resized.jpegData(compressionQuality: quality) ?? rawData
+}
+
+func nexusCompressImageToBase64(_ rawData: Data, maxDimension: CGFloat = 1024, quality: CGFloat = 0.72) -> String {
+    return nexusCompressImageToData(rawData, maxDimension: maxDimension, quality: quality).base64EncodedString()
 }

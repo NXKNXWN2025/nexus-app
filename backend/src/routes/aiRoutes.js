@@ -43,6 +43,7 @@ router.post('/chat', async (req, res, next) => {
       systemPrompt = '',
       messages = [],
       attachment = null,
+      attachments = [],
     } = req.body || {};
 
     const cleanUserId = String(userId || 'anonymous').trim();
@@ -61,6 +62,7 @@ router.post('/chat', async (req, res, next) => {
       systemPrompt,
       messages,
       attachment,
+      attachments,
     });
 
     const quotaAfter = aiProxyService.consumeQuota(cleanUserId, Boolean(isPremium));
@@ -105,6 +107,7 @@ router.post('/stream', async (req, res) => {
     systemPrompt = '',
     messages = [],
     attachment = null,
+    attachments = [],
   } = req.body || {};
 
   const cleanUserId = String(userId || 'anonymous').trim();
@@ -130,6 +133,7 @@ router.post('/stream', async (req, res) => {
       systemPrompt,
       messages,
       attachment,
+      attachments,
       onChunk: (textChunk) => {
         streamedFullReply += textChunk;
         res.write(`data: ${JSON.stringify({ text: textChunk })}\n\n`);
@@ -155,6 +159,54 @@ router.post('/stream', async (req, res) => {
     res.write(`data: ${JSON.stringify({ error: err.message || 'Error en streaming' })}\n\n`);
     res.write('data: [DONE]\n\n');
     res.end();
+  }
+});
+
+/**
+ * POST /api/ai/live-token
+ * Emite un token efímero v1beta para la sesión de voz bidireccional en tiempo real de Áurea
+ * (BidiGenerateContentConstrained) sin exponer nunca la clave principal al cliente.
+ */
+router.post('/live-token', async (req, res, next) => {
+  try {
+    const {
+      userId,
+      isPremium = false,
+      language = 'es',
+      userName = '',
+    } = req.body || {};
+
+    const cleanUserId = String(userId || 'anonymous').trim();
+    const quotaBefore = aiProxyService.getQuotaStatus(cleanUserId, Boolean(isPremium));
+
+    if (!quotaBefore.allowed) {
+      const planLabel = quotaBefore.isPremium ? 'Plan Profesional' : 'Plan Gratuito';
+      return res.status(429).json({
+        code: quotaBefore.isPremium ? 'DELUXE_PLAN_QUOTA_EXCEEDED' : 'FREE_PLAN_QUOTA_EXCEEDED',
+        error: `Has alcanzado el límite de ${quotaBefore.limit} consultas del ${planLabel} cada 24 horas.`,
+        quota: quotaBefore,
+      });
+    }
+
+    const sessionInfo = await aiProxyService.createLiveVoiceToken({
+      language,
+      userName,
+    });
+
+    const quotaAfter = aiProxyService.consumeQuota(cleanUserId, Boolean(isPremium));
+
+    return res.status(200).json({
+      ...sessionInfo,
+      quota: quotaAfter,
+    });
+  } catch (err) {
+    if (err.statusCode) {
+      return res.status(err.statusCode).json({
+        code: err.code || 'LIVE_TOKEN_ERROR',
+        error: err.message,
+      });
+    }
+    return next(err);
   }
 });
 

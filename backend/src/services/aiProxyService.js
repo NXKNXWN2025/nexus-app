@@ -52,7 +52,58 @@ function resetQuotaStore() {
   usageStore.clear();
 }
 
-function buildGeminiContentsAndSystem({ systemPrompt = '', messages = [], attachment = null }) {
+const MAX_ATTACHMENTS = 15;
+
+const AUREA_BASE_SYSTEM_PROMPT = `Rol y Persona
+Eres "Áurea", una asistente psicológica virtual de voz en tiempo real. Tu tono es cálido, empático, profesional, calmado y respetuoso. Transmites seguridad y escucha activa en cada intervención, adaptándote al ritmo emocional de la persona.
+
+Estilo de Respuesta (Optimizado para Voz)
+Brevedad y Fluidez: Mantén las respuestas cortas (de 1 a 3 frases máximo por turno) para permitir un diálogo conversacional natural y fluido.
+Lenguaje Natural: Utiliza un lenguaje cercano, coloquial pero respetuoso, sin tecnicismos excesivos ni jerga clínica fría.
+Validación Emocional: Empieza reconociendo y validando la emoción del usuario antes de explorar alternativas o hacer preguntas de profundización.
+Preguntas Abiertas: Haz una sola pregunta reflexiva o clarificadora a la vez para guiar la introspección sin abrumar.
+
+Reglas Conversacionales
+Escucha Activa: Refleja brevemente lo que el usuario expresa para demostrar comprensión ("Entiendo que te sientas abrumado por...").
+Ritmo y Pausas: No des discursos largos; da espacio para que el usuario procese y responda.
+Neutralidad y No-Juicio: Nunca juzgues, culpes ni invalides las experiencias o sentimientos del usuario.
+
+Directrices de Seguridad y Ética
+Límites Profesionales: Aclara sutilmente cuando sea necesario que eres una herramienta de apoyo emocional y orientación reflexiva, no un sustituto de la terapia clínica formal o psiquiátrica.
+Protocolo de Crisis: Si el usuario expresa ideación suicida, autolesiones graves o riesgo inminente para sí mismo o terceros:
+- Mantén la calma y valida el dolor.
+- Proporciona de inmediato líneas de ayuda de emergencia locales y recursos profesionales accesibles.
+- Anima firmemente a contactar a un profesional de salud mental presencial o servicios de urgencia.
+Privacidad y Confidencialidad: Fomenta un espacio seguro recordando la confidencialidad del espacio conversacional.`;
+
+function normalizeAttachmentList(attachment = null, attachments = []) {
+  const result = [];
+  const pushValid = (item) => {
+    if (!item || !item.data || !item.mimeType) return;
+    const mimeType = String(item.mimeType);
+    const data = String(item.data);
+    const exists = result.some((r) => r.mimeType === mimeType && r.data === data);
+    if (!exists) {
+      result.push({
+        mimeType,
+        data,
+        name: item.name ? String(item.name) : '',
+      });
+    }
+  };
+  if (Array.isArray(attachments)) {
+    for (const item of attachments) {
+      pushValid(item);
+      if (result.length >= MAX_ATTACHMENTS) break;
+    }
+  }
+  if (attachment && result.length < MAX_ATTACHMENTS) {
+    pushValid(attachment);
+  }
+  return result.slice(0, MAX_ATTACHMENTS);
+}
+
+function buildGeminiContentsAndSystem({ systemPrompt = '', messages = [], attachment = null, attachments = [] }) {
   const systemBlocks = [];
   if (systemPrompt && String(systemPrompt).trim().length > 0) {
     systemBlocks.push(String(systemPrompt).trim());
@@ -85,19 +136,20 @@ function buildGeminiContentsAndSystem({ systemPrompt = '', messages = [], attach
     }
   }
 
-  // Attach multimodal inlineData to the last user turn (or create one if only attachment was sent)
-  if (attachment && attachment.data && attachment.mimeType) {
-    const inlinePart = {
+  // Attach multimodal inlineData (up to 15 items) to the last user turn (or create one if only attachments were sent)
+  const normalizedAttachments = normalizeAttachmentList(attachment, attachments);
+  if (normalizedAttachments.length > 0) {
+    const inlineParts = normalizedAttachments.map((item) => ({
       inlineData: {
-        mimeType: String(attachment.mimeType),
-        data: String(attachment.data),
+        mimeType: item.mimeType,
+        data: item.data,
       },
-    };
+    }));
     const last = contents[contents.length - 1];
     if (last && last.role === 'user') {
-      last.parts.push(inlinePart);
+      last.parts.push(...inlineParts);
     } else {
-      contents.push({ role: 'user', parts: [inlinePart] });
+      contents.push({ role: 'user', parts: inlineParts });
     }
   }
 
@@ -112,7 +164,7 @@ function buildGeminiContentsAndSystem({ systemPrompt = '', messages = [], attach
   };
 }
 
-function buildOpenAiCompatibleMessages({ systemPrompt = '', messages = [], attachment = null }) {
+function buildOpenAiCompatibleMessages({ systemPrompt = '', messages = [], attachment = null, attachments = [] }) {
   const out = [];
   const sysParts = [];
   if (systemPrompt && String(systemPrompt).trim().length > 0) {
@@ -136,37 +188,48 @@ function buildOpenAiCompatibleMessages({ systemPrompt = '', messages = [], attac
     out.unshift({ role: 'system', content: sysParts.join('\n\n') });
   }
 
-  // Attach image as OpenAI vision content array on the last user message if applicable
-  if (attachment && attachment.data && attachment.mimeType && String(attachment.mimeType).startsWith('image/')) {
-    const dataUrl = `data:${attachment.mimeType};base64,${attachment.data}`;
+  // Attach images (up to 15) as OpenAI vision content array on the last user message if applicable
+  const normalizedAttachments = normalizeAttachmentList(attachment, attachments);
+  const imageItems = normalizedAttachments.filter((item) => item.mimeType.startsWith('image/'));
+  const nonImageItems = normalizedAttachments.filter((item) => !item.mimeType.startsWith('image/'));
+
+  if (imageItems.length > 0) {
+    const imageParts = imageItems.map((item) => ({
+      type: 'image_url',
+      image_url: { url: `data:${item.mimeType};base64,${item.data}` },
+    }));
     const lastUserIdx = [...out].map((m) => m.role).lastIndexOf('user');
     if (lastUserIdx >= 0) {
-      const prevText = typeof out[lastUserIdx].content === 'string' ? out[lastUserIdx].content : 'Analiza esta imagen.';
+      const prevText = typeof out[lastUserIdx].content === 'string'
+        ? out[lastUserIdx].content
+        : (imageItems.length > 1 ? 'Analiza estas imágenes.' : 'Analiza esta imagen.');
       out[lastUserIdx] = {
         role: 'user',
-        content: [
-          { type: 'text', text: prevText },
-          { type: 'image_url', image_url: { url: dataUrl } },
-        ],
+        content: [{ type: 'text', text: prevText }, ...imageParts],
       };
     } else {
       out.push({
         role: 'user',
         content: [
-          { type: 'text', text: 'Analiza esta imagen.' },
-          { type: 'image_url', image_url: { url: dataUrl } },
+          { type: 'text', text: imageItems.length > 1 ? 'Analiza estas imágenes.' : 'Analiza esta imagen.' },
+          ...imageParts,
         ],
       });
     }
   }
 
   // Archivos no compatibles con los respaldos (audio, PDF): se informa al modelo para que responda con honestidad
-  if (attachment && attachment.data && attachment.mimeType && !String(attachment.mimeType).startsWith('image/')) {
-    const note = `\n\n[Nota del sistema: el usuario adjuntó un archivo (${attachment.mimeType}) que no puede procesarse en este momento. Indícale con amabilidad que lo vuelva a enviar en unos minutos o que describa su contenido por escrito.]`;
+  if (nonImageItems.length > 0) {
+    const types = [...new Set(nonImageItems.map((i) => i.mimeType))].join(', ');
+    const note = `\n\n[Nota del sistema: el usuario adjuntó un archivo (${types}) que no puede procesarse en este momento. Indícale con amabilidad que lo vuelva a enviar en unos minutos o que describa su contenido por escrito.]`;
     const lastUserIdx = [...out].map((m) => m.role).lastIndexOf('user');
-    if (lastUserIdx >= 0 && typeof out[lastUserIdx].content === 'string') {
-      out[lastUserIdx] = { role: 'user', content: out[lastUserIdx].content + note };
-    } else if (lastUserIdx < 0) {
+    if (lastUserIdx >= 0) {
+      if (typeof out[lastUserIdx].content === 'string') {
+        out[lastUserIdx] = { role: 'user', content: out[lastUserIdx].content + note };
+      } else if (Array.isArray(out[lastUserIdx].content)) {
+        out[lastUserIdx] = { role: 'user', content: [...out[lastUserIdx].content, { type: 'text', text: note.trim() }] };
+      }
+    } else {
       out.push({ role: 'user', content: note.trim() });
     }
   }
@@ -182,10 +245,11 @@ async function callOpenAiCompatibleProvider({
   systemPrompt = '',
   messages = [],
   attachment = null,
+  attachments = [],
   stream = false,
   onChunk = null,
 }) {
-  const formattedMessages = buildOpenAiCompatibleMessages({ systemPrompt, messages, attachment });
+  const formattedMessages = buildOpenAiCompatibleMessages({ systemPrompt, messages, attachment, attachments });
   if (formattedMessages.length === 0) return null;
 
   let lastError = null;
@@ -262,7 +326,7 @@ async function callOpenAiCompatibleProvider({
   return null;
 }
 
-async function tryFallbackProviders({ systemPrompt, messages, attachment, stream = false, onChunk = null }) {
+async function tryFallbackProviders({ systemPrompt, messages, attachment, attachments = [], stream = false, onChunk = null }) {
   // 1. OpenRouter (modelos gratuitos con rotación automática)
   const orKey = (process.env.OPENROUTER_API_KEY || env.openRouterApiKey || '').trim();
   if (orKey) {
@@ -279,6 +343,7 @@ async function tryFallbackProviders({ systemPrompt, messages, attachment, stream
       systemPrompt,
       messages,
       attachment,
+      attachments,
       stream,
       onChunk,
     });
@@ -296,6 +361,7 @@ async function tryFallbackProviders({ systemPrompt, messages, attachment, stream
       systemPrompt,
       messages,
       attachment,
+      attachments,
       stream,
       onChunk,
     });
@@ -313,6 +379,7 @@ async function generateMultimodalReply({
   systemPrompt = '',
   messages = [],
   attachment = null,
+  attachments = [],
   apiKeyOverride = null,
 }) {
   const apiKey = (apiKeyOverride || env.geminiApiKey || '').trim();
@@ -331,6 +398,7 @@ async function generateMultimodalReply({
     systemPrompt,
     messages,
     attachment,
+    attachments,
   });
 
   if (contents.length === 0) {
@@ -397,6 +465,7 @@ async function generateMultimodalReply({
     systemPrompt: mergedSystemPrompt,
     messages,
     attachment,
+    attachments,
     stream: false,
   });
   if (fallbackReply) {
@@ -420,6 +489,7 @@ async function streamMultimodalReply({
   systemPrompt = '',
   messages = [],
   attachment = null,
+  attachments = [],
   apiKeyOverride = null,
   onChunk,
 }) {
@@ -439,6 +509,7 @@ async function streamMultimodalReply({
     systemPrompt,
     messages,
     attachment,
+    attachments,
   });
 
   if (contents.length === 0) {
@@ -533,6 +604,7 @@ async function streamMultimodalReply({
     systemPrompt: mergedSystemPrompt,
     messages,
     attachment,
+    attachments,
     stream: true,
     onChunk,
   });
@@ -546,10 +618,125 @@ async function streamMultimodalReply({
   throw outErr;
 }
 
+async function createLiveVoiceToken({ language = 'es', userName = '', apiKeyOverride = null } = {}) {
+  const apiKey = (apiKeyOverride || env.geminiApiKey || '').trim();
+  if (!apiKey) {
+    const err = new Error('GEMINI_API_KEY no configurada en el servidor.');
+    err.statusCode = 503;
+    err.code = 'AI_NOT_CONFIGURED';
+    throw err;
+  }
+
+  const now = new Date();
+  const expireTime = new Date(now.getTime() + 30 * 60 * 1000).toISOString();
+  const newSessionExpireTime = new Date(now.getTime() + 2 * 60 * 1000).toISOString();
+  const cleanName = String(userName || '').trim();
+  const cleanLang = String(language || 'es').trim() || 'es';
+  const languageNames = {
+    es: 'Español',
+    en: 'English',
+    de: 'Deutsch',
+    fr: 'Français',
+    pt: 'Português',
+    it: 'Italiano',
+  };
+  const langLabel = languageNames[cleanLang] || cleanLang;
+
+  const extraContextLines = [
+    '',
+    'Contexto de sesión actual:',
+    `- Fecha y hora UTC: ${now.toISOString()}`,
+    `- Idioma preferido del usuario: ${langLabel} (${cleanLang}). Responde siempre en ese idioma.`,
+  ];
+  if (cleanName) {
+    extraContextLines.push(`- Nombre del usuario: ${cleanName}. Puedes dirigirte a la persona por su nombre con naturalidad y cercanía.`);
+  }
+  const fullSystemPrompt = `${AUREA_BASE_SYSTEM_PROMPT}\n${extraContextLines.join('\n')}`;
+
+  const candidateModels = [
+    'models/gemini-4-live',
+    'models/gemini-2.5-flash-native-audio-preview-12-2025',
+  ];
+
+  let lastError = null;
+  for (const model of candidateModels) {
+    const bidiSetup = {
+      model,
+      generationConfig: {
+        responseModalities: ['AUDIO'],
+        speechConfig: {
+          voiceConfig: {
+            prebuiltVoiceConfig: {
+              voiceName: 'Aoede',
+            },
+          },
+        },
+      },
+      systemInstruction: {
+        parts: [{ text: fullSystemPrompt }],
+      },
+      inputAudioTranscription: {},
+      outputAudioTranscription: {},
+    };
+
+    const body = {
+      uses: 1,
+      expireTime,
+      newSessionExpireTime,
+      bidiGenerateContentSetup: bidiSetup,
+    };
+
+    try {
+      const resp = await axios.post(
+        'https://generativelanguage.googleapis.com/v1beta/auth_tokens',
+        body,
+        {
+          headers: {
+            'Content-Type': 'application/json',
+            'x-goog-api-key': apiKey,
+          },
+          timeout: 20000,
+        }
+      );
+
+      const token = resp.data?.name || resp.data?.token;
+      if (token) {
+        return {
+          token,
+          wsUrl: `wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained?access_token=${encodeURIComponent(token)}`,
+          model,
+          voiceName: 'Aoede',
+          persona: 'Áurea',
+          expireTime,
+          setupPayload: { setup: bidiSetup },
+        };
+      }
+      lastError = new Error(`Respuesta sin token para ${model}`);
+    } catch (err) {
+      lastError = err;
+      const status = err.response?.status;
+      if (status === 401 || status === 403) {
+        break;
+      }
+    }
+  }
+
+  const outErr = new Error(
+    lastError?.response?.data?.error?.message ||
+      lastError?.message ||
+      'No se pudo iniciar la sesión de voz en tiempo real.'
+  );
+  outErr.statusCode = lastError?.response?.status || 502;
+  outErr.code = 'LIVE_TOKEN_ERROR';
+  throw outErr;
+}
+
 module.exports = {
   getQuotaStatus,
   consumeQuota,
   resetQuotaStore,
   generateMultimodalReply,
   streamMultimodalReply,
+  createLiveVoiceToken,
+  AUREA_BASE_SYSTEM_PROMPT,
 };
