@@ -396,6 +396,62 @@ async function tryFallbackProviders({ systemPrompt, messages, attachment, attach
   return null;
 }
 
+function buildRealtimeWorldContext(clientContext = null, language = 'es') {
+  const ctx = clientContext && typeof clientContext === 'object' ? clientContext : {};
+  const tz = typeof ctx.timezone === 'string' && ctx.timezone.trim() ? ctx.timezone.trim() : 'UTC';
+  const locale = language === 'en' ? 'en-US' : 'es-ES';
+  const now = new Date();
+
+  let formattedDate = typeof ctx.localDate === 'string' && ctx.localDate.trim() ? ctx.localDate.trim() : '';
+  let formattedTime = typeof ctx.localTime === 'string' && ctx.localTime.trim() ? ctx.localTime.trim() : '';
+  if (!formattedDate) {
+    try {
+      formattedDate = new Intl.DateTimeFormat(locale, {
+        weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', timeZone: tz,
+      }).format(now);
+    } catch {
+      formattedDate = now.toISOString().slice(0, 10);
+    }
+  }
+  if (!formattedTime) {
+    try {
+      formattedTime = new Intl.DateTimeFormat(locale, {
+        hour: '2-digit', minute: '2-digit', hour12: true, timeZone: tz,
+      }).format(now);
+    } catch {
+      formattedTime = now.toISOString().slice(11, 16) + ' UTC';
+    }
+  }
+
+  const locationParts = [ctx.city, ctx.region, ctx.country]
+    .map((v) => (typeof v === 'string' ? v.trim() : ''))
+    .filter(Boolean);
+  const locationLine = locationParts.length > 0
+    ? `- Ubicación aproximada del usuario: ${locationParts.join(', ')}`
+    : '- Ubicación del usuario: no compartida explícitamente (usa la zona horaria como referencia si aplica)';
+
+  return [
+    '[CONTEXTO EN TIEMPO REAL DEL USUARIO]',
+    `- Fecha actual exacta: ${formattedDate}`,
+    `- Hora local actual: ${formattedTime} (Zona horaria: ${tz})`,
+    locationLine,
+    '- Regla obligatoria: Esta fecha, hora y ubicación son reales y actuales. Úsalas con precisión cuando te pregunten qué día u hora es, dónde está el usuario, clima, noticias o hechos actuales. Cuando necesites datos actuales de internet (noticias, tasas de cambio, eventos, clima, tecnología), usa la herramienta de búsqueda web en tiempo real automáticamente sin decir que estás desactualizado.',
+  ].join('\n');
+}
+
+function shouldAttachWebSearch(systemPrompt = '', attachment = null, attachments = []) {
+  const sys = String(systemPrompt || '').toLowerCase();
+  if (sys.includes('transcribe literalmente') || sys.includes('devuelve solo la transcripción')) {
+    return false;
+  }
+  const normalized = normalizeAttachmentList(attachment, attachments);
+  // Evita interferencias cuando el turno es solo audio de voz o PDF pesado
+  if (normalized.some((a) => a.mimeType.startsWith('audio/'))) {
+    return false;
+  }
+  return true;
+}
+
 /**
  * Llama al proveedor principal con soporte multimodal nativo y failover automático
  * a OpenRouter (:free) y Groq si el proveedor principal falla o llega a cuota.
@@ -410,6 +466,7 @@ async function generateMultimodalReply({
   socraticMirror = false,
   relationshipGraph = '',
   language = 'es',
+  clientContext = null,
   apiKeyOverride = null,
 }) {
   const apiKey = (apiKeyOverride || env.geminiApiKey || '').trim();
@@ -425,6 +482,7 @@ async function generateMultimodalReply({
     throw err;
   }
 
+  const realtimeBlock = buildRealtimeWorldContext(clientContext, language);
   const clinicalBlock = clinicalBrain.buildDeepClinicalEnhancement({
     isProfessional,
     socraticMirror,
@@ -432,8 +490,8 @@ async function generateMultimodalReply({
     language,
   });
   const enrichedSystemPrompt = systemPrompt && String(systemPrompt).trim().length > 0
-    ? `${String(systemPrompt).trim()}\n\n${clinicalBlock}`
-    : clinicalBlock;
+    ? `${realtimeBlock}\n\n${String(systemPrompt).trim()}\n\n${clinicalBlock}`
+    : `${realtimeBlock}\n\n${clinicalBlock}`;
 
   const { contents, mergedSystemPrompt } = buildGeminiContentsAndSystem({
     systemPrompt: enrichedSystemPrompt,
@@ -459,46 +517,63 @@ async function generateMultimodalReply({
   const candidateModels = [...new Set([env.geminiModel || 'gemini-3-flash-preview', 'gemini-3-flash-preview', 'gemini-3.1-flash-lite-preview', 'gemini-flash-latest'])];
   let lastError = null;
 
+  const useWebSearch = shouldAttachWebSearch(systemPrompt, attachment, attachments);
+
   if (apiKey) {
     for (const model of candidateModels) {
-      try {
-        const payload = {
-          contents,
-          generationConfig: model.startsWith('gemini-3')
-            ? { ...baseGenerationConfig, thinkingConfig: { thinkingLevel } }
-            : baseGenerationConfig,
-        };
-        if (mergedSystemPrompt.length > 0) {
-          payload.systemInstruction = {
-            parts: [{ text: mergedSystemPrompt }],
+      const attemptSearchFlags = useWebSearch ? [true, false] : [false];
+      for (const withSearch of attemptSearchFlags) {
+        try {
+          const payload = {
+            contents,
+            generationConfig: model.startsWith('gemini-3')
+              ? { ...baseGenerationConfig, thinkingConfig: { thinkingLevel } }
+              : baseGenerationConfig,
           };
-        }
-        const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
-        const response = await axios.post(url, payload, {
-          headers: {
-            'Content-Type': 'application/json',
-            'x-goog-api-key': apiKey,
-          },
-          timeout: 45000,
-        });
+          if (mergedSystemPrompt.length > 0) {
+            payload.systemInstruction = {
+              parts: [{ text: mergedSystemPrompt }],
+            };
+          }
+          if (withSearch) {
+            payload.tools = [{ googleSearch: {} }];
+          }
+          const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
+          const response = await axios.post(url, payload, {
+            headers: {
+              'Content-Type': 'application/json',
+              'x-goog-api-key': apiKey,
+            },
+            timeout: 45000,
+          });
 
-        const parts = response.data?.candidates?.[0]?.content?.parts || [];
-        const replyText = parts
-          .map((p) => (typeof p.text === 'string' ? p.text : ''))
-          .join('')
-          .trim();
+          const parts = response.data?.candidates?.[0]?.content?.parts || [];
+          const replyText = parts
+            .map((p) => (typeof p.text === 'string' ? p.text : ''))
+            .join('')
+            .trim();
 
-        if (replyText) {
-          return { reply: replyText, model, reasoningMode: complexity };
-        }
-        lastError = new Error(`Respuesta vacía del modelo ${model}`);
-      } catch (err) {
-        lastError = err;
-        const status = err.response?.status;
-        // Si es error de cuota o clave inválida de Gemini, pasar directo a respaldo
-        if (status === 401 || status === 403 || status === 429) {
+          if (replyText) {
+            return { reply: replyText, model, reasoningMode: complexity };
+          }
+          lastError = new Error(`Respuesta vacía del modelo ${model}`);
+          break;
+        } catch (err) {
+          lastError = err;
+          const status = err.response?.status;
+          // Si falló con 400 usando Google Search tool, reintenta el mismo modelo sin tools
+          if (withSearch && status === 400) {
+            continue;
+          }
+          if (status === 401 || status === 403 || status === 429) {
+            break;
+          }
           break;
         }
+      }
+      const status = lastError?.response?.status;
+      if (status === 401 || status === 403 || status === 429) {
+        break;
       }
     }
   }
@@ -538,6 +613,7 @@ async function streamMultimodalReply({
   socraticMirror = false,
   relationshipGraph = '',
   language = 'es',
+  clientContext = null,
   apiKeyOverride = null,
   onChunk,
 }) {
@@ -554,6 +630,7 @@ async function streamMultimodalReply({
     throw err;
   }
 
+  const realtimeBlock = buildRealtimeWorldContext(clientContext, language);
   const clinicalBlock = clinicalBrain.buildDeepClinicalEnhancement({
     isProfessional,
     socraticMirror,
@@ -561,8 +638,8 @@ async function streamMultimodalReply({
     language,
   });
   const enrichedSystemPrompt = systemPrompt && String(systemPrompt).trim().length > 0
-    ? `${String(systemPrompt).trim()}\n\n${clinicalBlock}`
-    : clinicalBlock;
+    ? `${realtimeBlock}\n\n${String(systemPrompt).trim()}\n\n${clinicalBlock}`
+    : `${realtimeBlock}\n\n${clinicalBlock}`;
 
   const { contents, mergedSystemPrompt } = buildGeminiContentsAndSystem({
     systemPrompt: enrichedSystemPrompt,
@@ -594,67 +671,82 @@ async function streamMultimodalReply({
     if (typeof onChunk === 'function') onChunk(text);
   };
 
+  const useWebSearch = shouldAttachWebSearch(systemPrompt, attachment, attachments);
+
   if (apiKey) {
     for (const model of candidateModels) {
-    if (streamedSoFar.length > 0) break;
-    try {
-      const payload = {
-        contents,
-        generationConfig: model.startsWith('gemini-3')
-          ? { ...baseGenerationConfig, thinkingConfig: { thinkingLevel } }
-          : baseGenerationConfig,
-      };
-      if (mergedSystemPrompt.length > 0) {
-        payload.systemInstruction = { parts: [{ text: mergedSystemPrompt }] };
-      }
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:streamGenerateContent?alt=sse`;
-      const response = await axios.post(url, payload, {
-        headers: {
-          'Content-Type': 'application/json',
-          'x-goog-api-key': apiKey,
-        },
-        responseType: 'stream',
-        timeout: 45000,
-      });
-
-      let fullText = '';
-      let buffer = '';
-
-      await new Promise((resolve, reject) => {
-        response.data.on('data', (chunk) => {
-          buffer += chunk.toString('utf8');
-          const lines = buffer.split('\n');
-          buffer = lines.pop() || '';
-          for (const rawLine of lines) {
-            const line = rawLine.trim();
-            if (!line.startsWith('data:')) continue;
-            const jsonStr = line.slice(5).trim();
-            if (!jsonStr || jsonStr === '[DONE]') continue;
-            try {
-              const parsed = JSON.parse(jsonStr);
-              const parts = parsed?.candidates?.[0]?.content?.parts || [];
-              for (const p of parts) {
-                if (typeof p.text === 'string' && p.text.length > 0) {
-                  fullText += p.text;
-                  trackedOnChunk(p.text);
-                }
-              }
-            } catch (_) {}
+      if (streamedSoFar.length > 0) break;
+      const attemptSearchFlags = useWebSearch ? [true, false] : [false];
+      for (const withSearch of attemptSearchFlags) {
+        if (streamedSoFar.length > 0) break;
+        try {
+          const payload = {
+            contents,
+            generationConfig: model.startsWith('gemini-3')
+              ? { ...baseGenerationConfig, thinkingConfig: { thinkingLevel } }
+              : baseGenerationConfig,
+          };
+          if (mergedSystemPrompt.length > 0) {
+            payload.systemInstruction = { parts: [{ text: mergedSystemPrompt }] };
           }
-        });
-        response.data.on('end', resolve);
-        response.data.on('error', reject);
-      });
+          if (withSearch) {
+            payload.tools = [{ googleSearch: {} }];
+          }
+          const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:streamGenerateContent?alt=sse`;
+          const response = await axios.post(url, payload, {
+            headers: {
+              'Content-Type': 'application/json',
+              'x-goog-api-key': apiKey,
+            },
+            responseType: 'stream',
+            timeout: 45000,
+          });
 
-      if (fullText.trim().length > 0) {
-        return { reply: fullText, model };
+          let fullText = '';
+          let buffer = '';
+
+          await new Promise((resolve, reject) => {
+            response.data.on('data', (chunk) => {
+              buffer += chunk.toString('utf8');
+              const lines = buffer.split('\n');
+              buffer = lines.pop() || '';
+              for (const rawLine of lines) {
+                const line = rawLine.trim();
+                if (!line.startsWith('data:')) continue;
+                const jsonStr = line.slice(5).trim();
+                if (!jsonStr || jsonStr === '[DONE]') continue;
+                try {
+                  const parsed = JSON.parse(jsonStr);
+                  const parts = parsed?.candidates?.[0]?.content?.parts || [];
+                  for (const p of parts) {
+                    if (typeof p.text === 'string' && p.text.length > 0) {
+                      fullText += p.text;
+                      trackedOnChunk(p.text);
+                    }
+                  }
+                } catch (_) {}
+              }
+            });
+            response.data.on('end', resolve);
+            response.data.on('error', reject);
+          });
+
+          if (fullText.trim().length > 0) {
+            return { reply: fullText, model };
+          }
+          lastError = new Error(`Stream vacío de ${model}`);
+          break;
+        } catch (err) {
+          lastError = err;
+          const status = err.response?.status;
+          if (withSearch && status === 400 && streamedSoFar.length === 0) {
+            continue;
+          }
+          break;
+        }
       }
-      lastError = new Error(`Stream vacío de ${model}`);
-    } catch (err) {
-      lastError = err;
-      const status = err.response?.status;
+      const status = lastError?.response?.status;
       if (status === 401 || status === 403 || status === 429) break;
-    }
     }
   }
 

@@ -537,6 +537,7 @@ async function executeAiCompletion(session, aiMsg, attachments) {
     reasoningMode: state.reasoningMode || 'auto',
     socraticMirror: state.socraticMirror,
     relationshipGraph: relGraph,
+    clientContext: buildClientContext(),
     attachments: attachments.map((a) => ({ name: a.name, mimeType: a.mimeType, data: a.base64 })),
   };
 
@@ -637,7 +638,6 @@ function stopAudioPlayback() {
     state.currentAudio = null;
   }
   state.speakingMsgId = null;
-  $('audioReadBar')?.classList.add('hidden');
   renderMessages();
 }
 
@@ -721,9 +721,6 @@ async function playStudioVoice(text, msgId = null) {
             t += 0.32;
             state.liveEnergy = 0.42 + Math.abs(Math.sin(t * 1.7) * Math.cos(t * 0.9)) * 0.55;
           }, 45);
-        } else if ($('audioReadBar')) {
-          $('audioReadBar').classList.remove('hidden');
-          $('audioReadLabel').textContent = 'Leyendo';
         }
 
         const finish = () => {
@@ -739,7 +736,6 @@ async function playStudioVoice(text, msgId = null) {
     if (myToken === ttsPlaybackToken) {
       state.currentAudio = null;
       state.speakingMsgId = null;
-      $('audioReadBar')?.classList.add('hidden');
       if (state.liveOpen) {
         $('liveStatusText').textContent = 'Escuchando';
         state.liveEnergy = 0.16;
@@ -749,7 +745,6 @@ async function playStudioVoice(text, msgId = null) {
   } catch (err) {
     if (myToken === ttsPlaybackToken) {
       state.speakingMsgId = null;
-      $('audioReadBar')?.classList.add('hidden');
       showToast(err.message || 'No se pudo reproducir el audio');
       renderMessages();
     }
@@ -1433,6 +1428,7 @@ async function flushLiveVoiceTurn(force = false) {
         systemPrompt: `Eres ${state.assistantName || 'Nexus'}, asistente de voz en tiempo real.${state.userName ? ` Hablas con ${state.userName}.` : ''} NUNCA menciones nombres internos del sistema como "NEXUS CLINICAL CORE" ni tecnicismos robóticos. Escucha el audio real, valida brevemente la emoción y responde en 1 a 3 frases humanas, cálidas y directas.`,
         messages: turnMessages,
         attachments: [{ name: 'live_voice.wav', mimeType: 'audio/wav', data: wavBase64 }],
+        clientContext: buildClientContext(),
         language: state.language || 'es',
       }),
     });
@@ -1580,6 +1576,7 @@ async function handleLiveTurn(userSpeech) {
         isPremium: state.isPremium,
         systemPrompt: `Eres ${state.assistantName || 'NEXUS'}, asistente de voz en tiempo real de Nexus Studios. Responde en 1 a 3 frases cálidas y naturales.`,
         messages: [{ role: 'user', content: medPrefix + userSpeech }],
+        clientContext: buildClientContext(),
         language: state.language || 'es',
       }),
     });
@@ -2054,8 +2051,6 @@ function bindEvents() {
   if ($('btnToggleAddLink')) {
     $('btnToggleAddLink').onclick = () => $('addLinkDrawer')?.classList.toggle('hidden');
   }
-
-  if ($('btnStopReadAloud')) $('btnStopReadAloud').onclick = stopAudioPlayback;
 
   $('btnAddContact').onclick = () => {
     const name = $('contactNameInput').value.trim();
@@ -2567,6 +2562,60 @@ function bindEvents() {
   };
 }
 
+// Real-time user timezone & approximate location (city/country) for live AI context
+let cachedUserGeo = (() => {
+  try { return JSON.parse(sessionStorage.getItem('nexus_geo_ctx') || 'null'); } catch { return null; }
+})();
+
+async function detectUserLocation() {
+  if (cachedUserGeo && cachedUserGeo.country) return;
+  try {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 4500);
+    const res = await fetch('https://get.geojs.io/v1/ip/geo.json', { signal: ctrl.signal });
+    clearTimeout(timer);
+    if (!res.ok) return;
+    const g = await res.json();
+    cachedUserGeo = {
+      city: g.city || '',
+      region: g.region || '',
+      country: g.country || '',
+      countryCode: g.country_code || '',
+      timezone: g.timezone || '',
+    };
+    sessionStorage.setItem('nexus_geo_ctx', JSON.stringify(cachedUserGeo));
+  } catch {}
+}
+
+function buildClientContext() {
+  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || cachedUserGeo?.timezone || 'UTC';
+  const locale = navigator.language || state.language || 'es';
+  const now = new Date();
+  let localDate = '';
+  let localTime = '';
+  try {
+    localDate = new Intl.DateTimeFormat(locale, {
+      weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', timeZone: tz,
+    }).format(now);
+    localTime = new Intl.DateTimeFormat(locale, {
+      hour: '2-digit', minute: '2-digit', hour12: true, timeZone: tz,
+    }).format(now);
+  } catch {
+    localDate = now.toISOString().slice(0, 10);
+    localTime = now.toTimeString().slice(0, 5);
+  }
+  return {
+    isoNow: now.toISOString(),
+    localDate,
+    localTime,
+    timezone: tz,
+    locale,
+    city: cachedUserGeo?.city || '',
+    region: cachedUserGeo?.region || '',
+    country: cachedUserGeo?.country || '',
+  };
+}
+
 // Init
 if (state.sessions.length > 0) state.activeSessionId = state.sessions[0].id;
 bindEvents();
@@ -2577,3 +2626,4 @@ updateAccountUI();
 renderChatList();
 renderMessages();
 syncSubscriptionAndQuota();
+detectUserLocation();

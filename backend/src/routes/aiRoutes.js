@@ -50,7 +50,15 @@ router.post('/chat', async (req, res, next) => {
       socraticMirror = false,
       relationshipGraph = '',
       language = 'es',
+      clientContext = null,
     } = req.body || {};
+
+    const mergedClientContext = {
+      ...(clientContext && typeof clientContext === 'object' ? clientContext : {}),
+      ...(req.headers['cf-ipcountry'] && !(clientContext && clientContext.country)
+        ? { country: String(req.headers['cf-ipcountry']) }
+        : {}),
+    };
 
     const cleanUserId = String(userId || 'anonymous').trim();
     const quotaBefore = aiProxyService.getQuotaStatus(cleanUserId, Boolean(isPremium));
@@ -74,6 +82,7 @@ router.post('/chat', async (req, res, next) => {
       socraticMirror: Boolean(socraticMirror),
       relationshipGraph,
       language,
+      clientContext: mergedClientContext,
     });
 
     const quotaAfter = aiProxyService.consumeQuota(cleanUserId, Boolean(isPremium));
@@ -125,7 +134,15 @@ router.post('/stream', async (req, res) => {
     socraticMirror = false,
     relationshipGraph = '',
     language = 'es',
+    clientContext = null,
   } = req.body || {};
+
+  const mergedClientContext = {
+    ...(clientContext && typeof clientContext === 'object' ? clientContext : {}),
+    ...(req.headers['cf-ipcountry'] && !(clientContext && clientContext.country)
+      ? { country: String(req.headers['cf-ipcountry']) }
+      : {}),
+  };
 
   const cleanUserId = String(userId || 'anonymous').trim();
   const quotaBefore = aiProxyService.getQuotaStatus(cleanUserId, Boolean(isPremium));
@@ -156,6 +173,7 @@ router.post('/stream', async (req, res) => {
       socraticMirror: Boolean(socraticMirror),
       relationshipGraph,
       language,
+      clientContext: mergedClientContext,
       onChunk: (textChunk) => {
         streamedFullReply += textChunk;
         res.write(`data: ${JSON.stringify({ text: textChunk })}\n\n`);
