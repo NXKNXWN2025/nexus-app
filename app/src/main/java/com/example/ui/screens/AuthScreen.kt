@@ -174,7 +174,7 @@ fun AuthScreen(
                     val intent = android.content.Intent(android.content.Intent.ACTION_VIEW, uri)
                     context.startActivity(intent)
                 } catch (_: Exception) {
-                    errorMessage = "No se pudo abrir el navegador para iniciar con Google."
+                    errorMsg = "No se pudo abrir el navegador para iniciar con Google."
                 }
             },
             modifier = Modifier
