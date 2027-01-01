@@ -2501,9 +2501,38 @@ function bindEvents() {
     );
   };
 
-  // Auth Modal (Login + Register + OTP)
+  // Auth Modal (Google OAuth + Login + Register + OTP)
   $('btnOpenAuth').onclick = () => $('authModal').classList.remove('hidden');
   $('btnCloseAuth').onclick = () => $('authModal').classList.add('hidden');
+  if ($('btnGoogleAuth')) {
+    $('btnGoogleAuth').onclick = () => {
+      $('authError').classList.add('hidden');
+      $('authOk').classList.add('hidden');
+      const w = 480, h = 640;
+      const left = Math.max(0, Math.round((window.screen.width - w) / 2));
+      const top = Math.max(0, Math.round((window.screen.height - h) / 2));
+      window.open(
+        `${API_BASE}/api/auth/google/start?platform=desktop`,
+        'nexus_google_oauth',
+        `width=${w},height=${h},left=${left},top=${top},menubar=no,toolbar=no,status=no`
+      );
+    };
+  }
+  window.addEventListener('message', async (ev) => {
+    if (!ev.data || ev.data.type !== 'nexus_google_auth') return;
+    const p = ev.data.payload || {};
+    if (p.token && p.user?.email) {
+      state.token = p.token;
+      state.email = p.user.email;
+      state.userName = p.user.name || p.user.email.split('@')[0];
+      state.isPremium = Boolean(p.subscription?.isPremium);
+      persistState();
+      updateAccountUI();
+      await syncSubscriptionAndQuota();
+      $('authModal').classList.add('hidden');
+      showToast(`Bienvenido, ${state.userName}`);
+    }
+  });
   $('authTabLogin').onclick = () => {
     state.authMode = 'login';
     $('authTabLogin').classList.add('active'); $('authTabRegister').classList.remove('active');

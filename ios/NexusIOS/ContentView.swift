@@ -3383,6 +3383,27 @@ struct NexusAuthView: View {
         NavigationStack {
             Form {
                 Section {
+                    Button(action: startGoogleSignIn) {
+                        HStack(spacing: 10) {
+                            Spacer()
+                            Image(systemName: "g.circle.fill")
+                                .font(.system(size: 19, weight: .semibold))
+                            Text(tr(api.appLanguage, "Continuar con Google", "Continue with Google", "Mit Google fortfahren", "Continuer avec Google", "Continuar com o Google", "Continua con Google"))
+                                .font(.system(size: 15.5, weight: .semibold))
+                            Spacer()
+                        }
+                        .foregroundColor(.black)
+                        .padding(.vertical, 6)
+                    }
+                    .disabled(isLoading)
+                    .listRowBackground(Color.white)
+                } footer: {
+                    Text(tr(api.appLanguage, "Crea tu cuenta o inicia sesión al instante con Google, o usa tu correo manualmente abajo.", "Create or sign in instantly with Google, or use email manually below."))
+                        .font(.caption2)
+                        .foregroundColor(.white.opacity(0.45))
+                }
+
+                Section {
                 Picker(tr(api.appLanguage, "Modo", "Mode", "Modus", "Mode", "Modo", "Modalità"), selection: $isRegister) {
                     Text(tr(api.appLanguage, "Iniciar sesión", "Sign in", "Anmelden", "Connexion", "Entrar", "Accedi")).tag(false)
                     Text(tr(api.appLanguage, "Crear cuenta", "Create account", "Konto erstellen", "Créer un compte", "Criar conta", "Crea account")).tag(true)

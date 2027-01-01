@@ -164,7 +164,41 @@ fun AuthScreen(
             textAlign = TextAlign.Center
         )
 
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(20.dp))
+
+        // Continuar con Google (OAuth 2.0 oficial vía servidor Nexus)
+        Button(
+            onClick = {
+                try {
+                    val uri = android.net.Uri.parse(authManager.googleOAuthStartUrl())
+                    val intent = android.content.Intent(android.content.Intent.ACTION_VIEW, uri)
+                    context.startActivity(intent)
+                } catch (_: Exception) {
+                    errorMessage = "No se pudo abrir el navegador para iniciar con Google."
+                }
+            },
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(50.dp),
+            shape = RoundedCornerShape(14.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color.Black)
+        ) {
+            Text(
+                text = tr(
+                    lang,
+                    es = "G   Continuar con Google",
+                    en = "G   Continue with Google",
+                    de = "G   Mit Google fortfahren",
+                    fr = "G   Continuer avec Google",
+                    pt = "G   Continuar com o Google",
+                    it = "G   Continua con Google"
+                ),
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+        }
+
+        Spacer(Modifier.height(14.dp))
 
         // Selector Iniciar sesión / Crear cuenta
         Row(

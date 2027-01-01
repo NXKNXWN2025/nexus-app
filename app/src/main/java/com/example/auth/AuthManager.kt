@@ -43,6 +43,30 @@ class AuthManager(private val context: Context) {
             .apply()
     }
 
+    fun googleOAuthStartUrl(): String = "${backendBase()}/api/auth/google/start?platform=android"
+
+    fun applyGoogleCallbackUri(uri: android.net.Uri): AuthResult {
+        val err = uri.getQueryParameter("error").orEmpty()
+        if (err.isNotBlank()) return AuthResult(false, err)
+        val token = uri.getQueryParameter("token").orEmpty()
+        val email = uri.getQueryParameter("email").orEmpty().trim().lowercase()
+        val name = uri.getQueryParameter("name").orEmpty().ifBlank { email.substringBefore("@").ifBlank { "Usuario" } }
+        val isPremium = uri.getQueryParameter("isPremium") == "1"
+        if (token.isBlank() || email.isBlank()) {
+            return AuthResult(false, "No se recibió sesión válida de Google.")
+        }
+        prefs.edit()
+            .putString("auth_token", token)
+            .putString("auth_email", email)
+            .putString("user_id", email)
+            .putString("user_name", name)
+            .putBoolean("auth_logged_in", true)
+            .putBoolean("auth_choice_done", true)
+            .putBoolean("is_premium", isPremium)
+            .apply()
+        return AuthResult(true, "Bienvenido, $name", email = email, name = name, isPremium = isPremium)
+    }
+
     fun logout() {
         prefs.edit()
             .remove("auth_token")

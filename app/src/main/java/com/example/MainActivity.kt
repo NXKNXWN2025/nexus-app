@@ -45,6 +45,7 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         com.example.utils.CrashReporter.install(this)
+        handleGoogleAuthIntent(intent)
 
         settingsPrefs = getSharedPreferences("NexusSettings", Context.MODE_PRIVATE)
         settingsPrefs.registerOnSharedPreferenceChangeListener(securityPreferenceListener)
@@ -142,6 +143,24 @@ class MainActivity : AppCompatActivity() {
                     }
                     Toast.makeText(this@MainActivity, "NEXUS: Entorno inseguro detectado ($reason). Modo Sigilo Forzado.", Toast.LENGTH_LONG).show()
                 }
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleGoogleAuthIntent(intent)
+    }
+
+    private fun handleGoogleAuthIntent(intent: android.content.Intent?) {
+        val data = intent?.data ?: return
+        if (data.scheme == "nexusstudios" && data.host == "auth-callback") {
+            val res = com.example.auth.AuthManager(this).applyGoogleCallbackUri(data)
+            if (res.success) {
+                Toast.makeText(this, res.message, Toast.LENGTH_SHORT).show()
+            } else if (res.message.isNotBlank()) {
+                Toast.makeText(this, res.message, Toast.LENGTH_LONG).show()
             }
         }
     }
