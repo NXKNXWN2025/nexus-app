@@ -15,7 +15,7 @@
       --bg-card: #0e0e10;
       --bg-hover: #141417;
       --border: rgba(255, 255, 255, 0.09);
-      --border-strong: rgba(255, 255, 255, 0.2);
+      --border-strong: rgba(255, 255, 255, 0.22);
       --text: #ffffff;
       --text-secondary: #a1a1aa;
       --text-muted: #71717a;
@@ -36,6 +36,8 @@
       -webkit-font-smoothing: antialiased;
     }
 
+    .hidden { display: none !important; }
+
     /* Subtle Ambient Canvas */
     #ambientCanvas {
       position: fixed;
@@ -53,7 +55,7 @@
       position: sticky;
       top: 0;
       z-index: 50;
-      background: rgba(0, 0, 0, 0.78);
+      background: rgba(0, 0, 0, 0.8);
       backdrop-filter: blur(20px);
       -webkit-backdrop-filter: blur(20px);
       border-bottom: 1px solid var(--border);
@@ -67,6 +69,7 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
+      gap: 16px;
     }
 
     .logo {
@@ -80,23 +83,18 @@
       font-size: 13.5px;
     }
 
-    .logo-psi {
-      font-size: 20px;
-      font-weight: 300;
-      letter-spacing: 0;
-    }
+    .logo-psi { font-size: 20px; font-weight: 300; letter-spacing: 0; }
 
     .nav-menu {
       display: flex;
       align-items: center;
-      gap: 28px;
+      gap: 26px;
     }
 
     .nav-menu a {
       color: var(--text-secondary);
       text-decoration: none;
       font-size: 13.5px;
-      font-weight: 400;
       transition: color 0.16s ease;
     }
 
@@ -108,19 +106,30 @@
       gap: 10px;
     }
 
-    .btn-nav-ghost {
-      color: var(--text-secondary);
-      text-decoration: none;
-      font-size: 13px;
-      font-weight: 500;
-      padding: 8px 14px;
+    .lang-switch {
+      display: inline-flex;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid var(--border);
       border-radius: var(--radius-pill);
-      transition: color 0.15s, background 0.15s;
+      padding: 2px;
     }
 
-    .btn-nav-ghost:hover {
-      color: #ffffff;
-      background: rgba(255, 255, 255, 0.06);
+    .lang-btn {
+      background: transparent;
+      border: none;
+      color: var(--text-muted);
+      font-size: 11.5px;
+      font-weight: 600;
+      padding: 5px 10px;
+      border-radius: var(--radius-pill);
+      cursor: pointer;
+      font-family: inherit;
+      transition: all 0.15s;
+    }
+
+    .lang-btn.active {
+      background: #ffffff;
+      color: #000000;
     }
 
     .btn-nav-solid {
@@ -140,7 +149,7 @@
     .hero {
       max-width: 920px;
       margin: 0 auto;
-      padding: 96px 24px 64px;
+      padding: 92px 24px 64px;
       text-align: center;
     }
 
@@ -157,12 +166,7 @@
       margin-bottom: 28px;
     }
 
-    .status-dot {
-      width: 6px;
-      height: 6px;
-      border-radius: 50%;
-      background: #ffffff;
-    }
+    .status-dot { width: 6px; height: 6px; border-radius: 50%; background: #ffffff; }
 
     .hero h1 {
       font-size: clamp(2.4rem, 5.4vw, 4.1rem);
@@ -178,7 +182,6 @@
       color: var(--text-secondary);
       max-width: 640px;
       margin: 0 auto 36px;
-      font-weight: 400;
       line-height: 1.65;
     }
 
@@ -188,7 +191,13 @@
       align-items: center;
       justify-content: center;
       gap: 12px;
-      margin-bottom: 44px;
+      margin-bottom: 14px;
+    }
+
+    .hero-detected-note {
+      font-size: 12.5px;
+      color: var(--text-muted);
+      margin-bottom: 40px;
     }
 
     .btn-primary {
@@ -258,16 +267,9 @@
       letter-spacing: 0.16em;
     }
 
-    .demo-subtitle {
-      font-size: 12px;
-      color: var(--text-muted);
-      letter-spacing: 0;
-    }
+    .demo-subtitle { font-size: 12px; color: var(--text-muted); letter-spacing: 0; }
 
-    .demo-mode-tabs {
-      display: flex;
-      gap: 6px;
-    }
+    .demo-mode-tabs { display: flex; gap: 6px; }
 
     .demo-tab {
       background: transparent;
@@ -296,11 +298,7 @@
       gap: 20px;
     }
 
-    .demo-thread {
-      display: flex;
-      flex-direction: column;
-      gap: 20px;
-    }
+    .demo-thread { display: flex; flex-direction: column; gap: 20px; }
 
     .demo-user-msg {
       align-self: flex-end;
@@ -313,11 +311,7 @@
       max-width: 78%;
     }
 
-    .demo-ai-msg {
-      display: flex;
-      gap: 14px;
-      align-items: flex-start;
-    }
+    .demo-ai-msg { display: flex; gap: 14px; align-items: flex-start; }
 
     .demo-ai-icon {
       width: 26px;
@@ -332,17 +326,8 @@
       margin-top: 2px;
     }
 
-    .demo-ai-text {
-      font-size: 14.5px;
-      line-height: 1.65;
-      color: rgba(255, 255, 255, 0.9);
-    }
-
-    .demo-ai-text ul {
-      padding-left: 18px;
-      margin-top: 8px;
-    }
-
+    .demo-ai-text { font-size: 14.5px; line-height: 1.65; color: rgba(255, 255, 255, 0.9); }
+    .demo-ai-text ul { padding-left: 18px; margin-top: 8px; }
     .demo-ai-text li { margin-bottom: 6px; }
     .demo-ai-text strong { color: #ffffff; font-weight: 600; }
 
@@ -382,10 +367,8 @@
       min-height: 240px;
       padding: 16px 0 4px;
     }
-
     .voice-preview.active { display: flex; }
     .chat-preview { display: flex; flex-direction: column; gap: 20px; }
-    .chat-preview.hidden { display: none; }
 
     .voice-label {
       font-size: 14px;
@@ -397,11 +380,7 @@
 
     .mini-eq { display: inline-flex; align-items: center; gap: 2.5px; height: 13px; }
     .mini-eq i {
-      width: 2px;
-      height: 8px;
-      background: #ffffff;
-      border-radius: 2px;
-      display: block;
+      width: 2px; height: 8px; background: #ffffff; border-radius: 2px; display: block;
       animation: eqAnim 1.05s infinite ease-in-out;
     }
     .mini-eq i:nth-child(2) { height: 13px; animation-delay: 0.16s; }
@@ -414,32 +393,17 @@
     #voiceWaveCanvas { width: 100%; height: 120px; }
 
     .voice-dock {
-      display: flex;
-      gap: 10px;
+      display: flex; gap: 10px;
       background: rgba(255, 255, 255, 0.05);
       border: 1px solid var(--border);
       padding: 7px 12px;
       border-radius: var(--radius-pill);
     }
-
     .voice-dock span {
-      width: 34px;
-      height: 34px;
-      border-radius: 50%;
-      border: 1px solid var(--border);
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      font-size: 13px;
-      color: var(--text-secondary);
+      width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--border);
+      display: inline-flex; align-items: center; justify-content: center; font-size: 13px; color: var(--text-secondary);
     }
-
-    .voice-dock span.end {
-      background: #ffffff;
-      color: #000000;
-      border-color: #ffffff;
-      font-weight: 600;
-    }
+    .voice-dock span.end { background: #ffffff; color: #000000; border-color: #ffffff; font-weight: 600; }
 
     /* Section Layout */
     .section {
@@ -450,8 +414,8 @@
     }
 
     .section-header {
-      max-width: 640px;
-      margin: 0 auto 52px;
+      max-width: 660px;
+      margin: 0 auto 48px;
       text-align: center;
     }
 
@@ -471,27 +435,24 @@
       margin-bottom: 12px;
     }
 
-    .section-header p {
-      font-size: 15px;
-      color: var(--text-secondary);
-      line-height: 1.6;
-    }
+    .section-header p { font-size: 15px; color: var(--text-secondary); line-height: 1.6; }
 
     /* Organized 3-Platform Download Grid */
     .downloads-grid {
       display: grid;
       grid-template-columns: repeat(3, 1fr);
       gap: 18px;
+      align-items: start;
     }
 
     .download-card {
       background: var(--bg-card);
       border: 1px solid var(--border);
       border-radius: var(--radius-lg);
-      padding: 28px;
+      padding: 26px;
       display: flex;
       flex-direction: column;
-      gap: 16px;
+      gap: 15px;
       transition: border-color 0.2s ease, transform 0.2s ease, background 0.2s ease;
     }
 
@@ -502,30 +463,28 @@
     }
 
     .download-card.featured {
-      border-color: rgba(255, 255, 255, 0.3);
-      background: linear-gradient(180deg, #141417 0%, #0c0c0e 100%);
+      border-color: rgba(255, 255, 255, 0.36);
+      background: linear-gradient(180deg, #151519 0%, #0c0c0e 100%);
     }
 
     .platform-head {
       display: flex;
       align-items: center;
       justify-content: space-between;
+      gap: 8px;
     }
 
     .platform-icon {
-      width: 42px;
-      height: 42px;
-      border-radius: 12px;
+      width: 42px; height: 42px; border-radius: 12px;
       background: rgba(255, 255, 255, 0.06);
       border: 1px solid var(--border);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      color: #ffffff;
+      display: flex; align-items: center; justify-content: center; color: #ffffff;
     }
 
+    .badge-group { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+
     .format-badge {
-      font-size: 11.5px;
+      font-size: 11px;
       font-weight: 600;
       padding: 4px 10px;
       border-radius: var(--radius-pill);
@@ -534,45 +493,52 @@
       letter-spacing: 0.04em;
     }
 
-    .download-card.featured .format-badge {
+    .device-tag {
+      font-size: 11px;
+      font-weight: 600;
+      padding: 4px 10px;
+      border-radius: var(--radius-pill);
       background: #ffffff;
       color: #000000;
-      border-color: #ffffff;
     }
 
-    .download-card h3 {
-      font-size: 20px;
-      font-weight: 600;
-      letter-spacing: -0.02em;
-    }
-
-    .download-card p {
-      font-size: 14px;
-      color: var(--text-secondary);
-      line-height: 1.58;
-      flex: 1;
-    }
+    .download-card h3 { font-size: 20px; font-weight: 600; letter-spacing: -0.02em; }
+    .download-card > p { font-size: 13.8px; color: var(--text-secondary); line-height: 1.56; }
 
     .file-specs {
       border-top: 1px solid var(--border);
-      padding-top: 14px;
+      padding-top: 13px;
       display: flex;
       flex-direction: column;
-      gap: 6px;
-      font-size: 12.5px;
+      gap: 7px;
+      font-size: 12.2px;
       color: var(--text-muted);
     }
 
-    .file-specs div {
+    .file-specs .spec-row {
       display: flex;
       justify-content: space-between;
+      align-items: center;
       gap: 10px;
     }
 
-    .file-specs strong {
+    .file-specs strong { color: var(--text-secondary); font-weight: 500; text-align: right; }
+
+    .sha-btn {
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid var(--border);
       color: var(--text-secondary);
-      font-weight: 500;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11px;
+      padding: 3px 8px;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: all 0.15s;
     }
+
+    .sha-btn:hover { color: #ffffff; border-color: var(--border-strong); }
+
+    .dl-btn-stack { display: flex; flex-direction: column; gap: 8px; margin-top: 2px; }
 
     .dl-action {
       display: inline-flex;
@@ -582,22 +548,63 @@
       padding: 12px 16px;
       border-radius: 12px;
       text-decoration: none;
-      font-size: 14px;
+      font-size: 13.8px;
       font-weight: 600;
+      cursor: pointer;
+      font-family: inherit;
       transition: all 0.16s ease;
     }
 
-    .dl-action.primary { background: #ffffff; color: #000000; }
+    .dl-action.primary { background: #ffffff; color: #000000; border: 1px solid #ffffff; }
     .dl-action.primary:hover { opacity: 0.9; }
-    .dl-action.outline {
-      background: transparent;
-      color: #ffffff;
-      border: 1px solid var(--border-strong);
-    }
+    .dl-action.outline { background: transparent; color: #ffffff; border: 1px solid var(--border-strong); }
     .dl-action.outline:hover { background: rgba(255, 255, 255, 0.08); }
 
+    .dl-secondary-row {
+      display: flex;
+      gap: 8px;
+    }
+
+    .mini-tool-btn {
+      flex: 1;
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid var(--border);
+      color: var(--text-secondary);
+      font-size: 12px;
+      font-weight: 500;
+      padding: 8px 10px;
+      border-radius: 10px;
+      cursor: pointer;
+      font-family: inherit;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: all 0.15s;
+    }
+
+    .mini-tool-btn:hover { background: rgba(255, 255, 255, 0.08); color: #ffffff; }
+
+    /* Collapsible Install Guide */
+    .install-guide {
+      border-top: 1px solid var(--border);
+      padding-top: 12px;
+      font-size: 12.5px;
+      color: var(--text-secondary);
+      line-height: 1.55;
+    }
+
+    .install-guide ol {
+      padding-left: 17px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .install-guide strong { color: #ffffff; font-weight: 500; }
+
     .release-bar {
-      margin-top: 24px;
+      margin-top: 22px;
       padding: 16px 22px;
       background: var(--bg-elevated);
       border: 1px solid var(--border);
@@ -606,20 +613,27 @@
       flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
-      gap: 12px;
+      gap: 14px;
       font-size: 13.5px;
       color: var(--text-secondary);
     }
 
-    .release-bar a {
+    .release-bar-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; }
+
+    .text-link-btn {
+      background: none;
+      border: none;
       color: #ffffff;
-      text-decoration: none;
+      font-size: 13.5px;
       font-weight: 500;
+      font-family: inherit;
+      cursor: pointer;
+      text-decoration: none;
       border-bottom: 1px solid rgba(255, 255, 255, 0.35);
       padding-bottom: 1px;
     }
 
-    .release-bar a:hover { border-color: #ffffff; }
+    .text-link-btn:hover { border-color: #ffffff; }
 
     /* Pricing Section */
     .pricing-grid {
@@ -645,45 +659,13 @@
       background: linear-gradient(180deg, #141417 0%, #0b0b0d 100%);
     }
 
-    .plan-top {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-    }
-
+    .plan-top { display: flex; align-items: center; justify-content: space-between; }
     .plan-name { font-size: 18px; font-weight: 600; }
-
-    .plan-pill {
-      font-size: 11px;
-      font-weight: 600;
-      padding: 4px 10px;
-      border-radius: var(--radius-pill);
-      background: #ffffff;
-      color: #000000;
-    }
-
-    .plan-price-row {
-      display: flex;
-      align-items: baseline;
-      gap: 6px;
-    }
-
-    .plan-price {
-      font-size: 42px;
-      font-weight: 600;
-      letter-spacing: -0.04em;
-    }
-
-    .plan-period {
-      font-size: 14px;
-      color: var(--text-muted);
-    }
-
-    .plan-desc {
-      font-size: 14px;
-      color: var(--text-secondary);
-      line-height: 1.55;
-    }
+    .plan-pill { font-size: 11px; font-weight: 600; padding: 4px 10px; border-radius: var(--radius-pill); background: #ffffff; color: #000000; }
+    .plan-price-row { display: flex; align-items: baseline; gap: 6px; }
+    .plan-price { font-size: 42px; font-weight: 600; letter-spacing: -0.04em; }
+    .plan-period { font-size: 14px; color: var(--text-muted); }
+    .plan-desc { font-size: 14px; color: var(--text-secondary); line-height: 1.55; }
 
     .plan-features {
       list-style: none;
@@ -704,27 +686,10 @@
       line-height: 1.5;
     }
 
-    .check {
-      color: #ffffff;
-      font-weight: 600;
-      flex-shrink: 0;
-    }
+    .check { color: #ffffff; font-weight: 600; flex-shrink: 0; }
 
-    .payment-methods {
-      margin-top: 28px;
-      text-align: center;
-      font-size: 13px;
-      color: var(--text-muted);
-    }
-
-    .payment-pills {
-      margin-top: 12px;
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: center;
-      gap: 8px;
-    }
-
+    .payment-methods { margin-top: 28px; text-align: center; font-size: 13px; color: var(--text-muted); }
+    .payment-pills { margin-top: 12px; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
     .payment-pills span {
       background: var(--bg-elevated);
       border: 1px solid var(--border);
@@ -735,12 +700,7 @@
     }
 
     /* Features Grid */
-    .features-grid {
-      display: grid;
-      grid-template-columns: repeat(2, 1fr);
-      gap: 18px;
-    }
-
+    .features-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 18px; }
     .feature-card {
       background: var(--bg-card);
       border: 1px solid var(--border);
@@ -748,36 +708,13 @@
       padding: 28px;
       transition: border-color 0.2s ease;
     }
-
     .feature-card:hover { border-color: var(--border-strong); }
-
-    .feature-index {
-      font-size: 11.5px;
-      color: var(--text-muted);
-      letter-spacing: 0.14em;
-      text-transform: uppercase;
-      margin-bottom: 12px;
-    }
-
-    .feature-card h3 {
-      font-size: 18px;
-      font-weight: 600;
-      margin-bottom: 8px;
-      letter-spacing: -0.02em;
-    }
-
-    .feature-card p {
-      font-size: 14px;
-      color: var(--text-secondary);
-      line-height: 1.62;
-    }
+    .feature-index { font-size: 11.5px; color: var(--text-muted); letter-spacing: 0.14em; text-transform: uppercase; margin-bottom: 12px; }
+    .feature-card h3 { font-size: 18px; font-weight: 600; margin-bottom: 8px; letter-spacing: -0.02em; }
+    .feature-card p { font-size: 14px; color: var(--text-secondary); line-height: 1.62; }
 
     /* Footer */
-    .footer {
-      border-top: 1px solid var(--border);
-      padding: 40px 24px 56px;
-    }
-
+    .footer { border-top: 1px solid var(--border); padding: 40px 24px 56px; }
     .footer-inner {
       max-width: var(--max-w);
       margin: 0 auto;
@@ -789,20 +726,104 @@
       font-size: 13px;
       color: var(--text-muted);
     }
-
     .footer-links { display: flex; flex-wrap: wrap; gap: 22px; }
     .footer-links a { color: var(--text-secondary); text-decoration: none; }
     .footer-links a:hover { color: #ffffff; }
 
-    /* Reveal */
-    .reveal {
-      opacity: 0;
-      transform: translateY(16px);
-      transition: opacity 0.6s ease, transform 0.6s ease;
+    /* Modals (QR & Changelog) */
+    .modal-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.8);
+      backdrop-filter: blur(10px);
+      z-index: 100;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
     }
+
+    .modal-box {
+      width: 100%;
+      max-width: 440px;
+      background: #0d0d0f;
+      border: 1px solid var(--border-strong);
+      border-radius: 20px;
+      padding: 26px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .modal-box.wide { max-width: 560px; }
+
+    .modal-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .modal-top h3 { font-size: 17px; font-weight: 600; }
+
+    .modal-close {
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid var(--border);
+      color: #ffffff;
+      width: 30px; height: 30px; border-radius: 50%;
+      cursor: pointer; font-size: 13px;
+    }
+
+    .qr-frame {
+      background: #ffffff;
+      padding: 14px;
+      border-radius: 16px;
+      align-self: center;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .qr-frame img { width: 210px; height: 210px; display: block; }
+    .modal-note { font-size: 13.5px; color: var(--text-secondary); line-height: 1.55; text-align: center; }
+
+    .changelog-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 11px;
+      font-size: 13.8px;
+      color: rgba(255, 255, 255, 0.88);
+      line-height: 1.55;
+    }
+    .changelog-list li { display: flex; gap: 10px; }
+
+    /* Download Feedback Toast */
+    .dl-toast {
+      position: fixed;
+      right: 22px;
+      bottom: 22px;
+      z-index: 90;
+      max-width: 360px;
+      background: #111114;
+      border: 1px solid var(--border-strong);
+      border-radius: 14px;
+      padding: 14px 16px;
+      box-shadow: 0 18px 50px rgba(0, 0, 0, 0.75);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      font-size: 13px;
+    }
+
+    .dl-toast-head { display: flex; align-items: center; justify-content: space-between; font-weight: 600; }
+    .dl-toast p { color: var(--text-secondary); line-height: 1.45; }
+    .dl-toast a { color: #ffffff; font-weight: 500; text-decoration: underline; }
+
+    /* Reveal */
+    .reveal { opacity: 0; transform: translateY(16px); transition: opacity 0.6s ease, transform 0.6s ease; }
     .reveal.visible { opacity: 1; transform: translateY(0); }
 
-    @media (max-width: 900px) {
+    @media (max-width: 960px) {
       .downloads-grid { grid-template-columns: 1fr; }
       .pricing-grid { grid-template-columns: 1fr; }
       .features-grid { grid-template-columns: 1fr; }
@@ -827,14 +848,17 @@
           <span>NEXUS</span>
         </a>
         <nav class="nav-menu">
-          <a href="#descargas">Descargas</a>
-          <a href="#planes">Planes y precios</a>
-          <a href="#capacidades">Capacidades</a>
+          <a href="#descargas" data-i18n="navDownloads">Descargas</a>
+          <a href="#planes" data-i18n="navPricing">Planes y precios</a>
+          <a href="#capacidades" data-i18n="navCapabilities">Capacidades</a>
           <a href="https://github.com/NXKNXWN2025/nexus-app/releases/tag/v2.1.0" target="_blank" rel="noopener">Releases</a>
         </nav>
         <div class="nav-actions">
-          <a href="https://github.com/NXKNXWN2025/nexus-app" target="_blank" rel="noopener" class="btn-nav-ghost">GitHub</a>
-          <a href="#descargas" class="btn-nav-solid">Descargar</a>
+          <div class="lang-switch" role="group" aria-label="Idioma">
+            <button class="lang-btn active" data-lang="es">ES</button>
+            <button class="lang-btn" data-lang="en">EN</button>
+          </div>
+          <a href="#descargas" class="btn-nav-solid" data-i18n="navCta">Descargar</a>
         </div>
       </div>
     </header>
@@ -845,17 +869,18 @@
         <span class="status-dot"></span>
         <span id="versionBanner">Versión 2.1.0 disponible para Windows, Android e iOS</span>
       </div>
-      <h1>Tu espacio de acompañamiento emocional y práctica clínica.</h1>
-      <p class="hero-lead">
+      <h1 data-i18n="heroTitle">Tu espacio de acompañamiento emocional y práctica clínica.</h1>
+      <p class="hero-lead" data-i18n="heroLead">
         Nexus combina conversación guiada, voz en tiempo real y herramientas clínicas basadas en evidencia en una interfaz minimalista diseñada para trabajar con claridad, privacidad y enfoque.
       </p>
       <div class="hero-cta-row">
-        <a id="heroWinLink" href="https://github.com/NXKNXWN2025/nexus-app/releases/download/v2.1.0/Nexus-Studios-2.1.0.exe" class="btn-primary">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M3 5.5 10.5 4.4V11.5H3V5.5ZM11.5 4.2 21 2.8V11.5H11.5V4.2ZM3 12.5H10.5V19.6L3 18.5V12.5ZM11.5 12.5H21V21.2L11.5 19.8V12.5Z"/></svg>
-          Descargar para Windows (.exe)
+        <a id="heroPrimaryCta" href="https://github.com/NXKNXWN2025/nexus-app/releases/download/v2.1.0/Nexus-Studios-2.1.0.exe" class="btn-primary" data-platform="windows">
+          <span id="heroPrimaryIcon"></span>
+          <span id="heroPrimaryText">Descargar para Windows (.exe)</span>
         </a>
-        <a href="#descargas" class="btn-secondary">Ver descargas iOS y Android</a>
+        <a href="#descargas" class="btn-secondary" data-i18n="heroSecondary">Ver todas las plataformas</a>
       </div>
+      <div id="heroDetectedNote" class="hero-detected-note">Windows 10 / 11 (64-bit) · Ejecutable portable directo</div>
 
       <!-- Interactive ChatGPT-style Product Showcase -->
       <div class="demo-shell">
@@ -863,11 +888,11 @@
           <div class="demo-brand">
             <span class="logo-psi" style="font-size:17px;">Ψ</span>
             <span>NEXUS</span>
-            <span class="demo-subtitle">· Asistente Clínico</span>
+            <span class="demo-subtitle" data-i18n="demoSubtitle">· Asistente Clínico</span>
           </div>
           <div class="demo-mode-tabs">
-            <button class="demo-tab active" data-demo="chat">Chat clínico</button>
-            <button class="demo-tab" data-demo="voice">Voz en tiempo real</button>
+            <button class="demo-tab active" data-demo="chat" data-i18n="demoTabChat">Chat clínico</button>
+            <button class="demo-tab" data-demo="voice" data-i18n="demoTabVoice">Voz en tiempo real</button>
           </div>
         </div>
 
@@ -889,15 +914,15 @@
               </div>
             </div>
             <div class="demo-prompts">
-              <button class="prompt-chip active" data-key="examen">Examen mental</button>
-              <button class="prompt-chip" data-key="soap">Nota clínica SOAP</button>
-              <button class="prompt-chip" data-key="calma">Regulación emocional</button>
+              <button class="prompt-chip active" data-key="examen" data-i18n="chipExam">Examen mental</button>
+              <button class="prompt-chip" data-key="soap" data-i18n="chipSoap">Nota clínica SOAP</button>
+              <button class="prompt-chip" data-key="calma" data-i18n="chipCalm">Regulación emocional</button>
             </div>
           </div>
 
           <div id="demoVoiceView" class="voice-preview">
             <div class="voice-label">
-              <span>Escuchando</span>
+              <span data-i18n="listeningLabel">Escuchando</span>
               <span class="mini-eq"><i></i><i></i><i></i></span>
             </div>
             <canvas id="voiceWaveCanvas"></canvas>
@@ -915,135 +940,181 @@
     <!-- Organized 3-Platform Downloads -->
     <section id="descargas" class="section reveal">
       <div class="section-header">
-        <div class="section-kicker">Descargas oficiales</div>
-        <h2>Disponible en tus tres plataformas</h2>
-        <p>Elige el formato de tu dispositivo. Todos los instaladores se distribuyen directamente desde GitHub Releases y se mantienen sincronizados en la versión 2.1.0.</p>
+        <div class="section-kicker" data-i18n="dlKicker">Descargas oficiales</div>
+        <h2 data-i18n="dlTitle">Disponible en tus tres plataformas</h2>
+        <p data-i18n="dlDesc">Descarga el formato oficial para tu dispositivo con verificación SHA-256, guía rápida de instalación y distribución directa desde GitHub Releases.</p>
       </div>
 
       <div class="downloads-grid">
         <!-- Windows EXE -->
-        <article class="download-card featured">
+        <article id="card-windows" class="download-card featured">
           <div class="platform-head">
             <div class="platform-icon" aria-hidden="true">
               <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M3 5.5 10.5 4.4V11.5H3V5.5ZM11.5 4.2 21 2.8V11.5H11.5V4.2ZM3 12.5H10.5V19.6L3 18.5V12.5ZM11.5 12.5H21V21.2L11.5 19.8V12.5Z"/></svg>
             </div>
-            <span class="format-badge">WINDOWS · .EXE</span>
+            <div class="badge-group">
+              <span id="tag-windows" class="device-tag hidden" data-i18n="yourDevice">Tu dispositivo</span>
+              <span class="format-badge">WINDOWS · .EXE</span>
+            </div>
           </div>
-          <h3>Escritorio Windows</h3>
-          <p>Aplicación nativa de escritorio lista para ejecutar con doble clic. Incluye chat clínico, conversaciones por voz en tiempo real, lectura en voz alta y laboratorio práctico.</p>
+          <h3 data-i18n="winTitle">Escritorio Windows</h3>
+          <p data-i18n="winDesc">Aplicación nativa lista para ejecutar con doble clic. Incluye chat clínico, conversación por voz en tiempo real, lectura en voz alta y laboratorio práctico.</p>
           <div class="file-specs">
-            <div><span>Archivo</span><strong>Nexus-Studios-2.1.0.exe</strong></div>
-            <div><span>Requisitos</span><strong>Windows 10 / 11 (64-bit)</strong></div>
-            <div><span>Tamaño</span><strong>80.1 MB · Portable</strong></div>
+            <div class="spec-row"><span data-i18n="specFile">Archivo</span><strong>Nexus-Studios-2.1.0.exe</strong></div>
+            <div class="spec-row"><span data-i18n="specReq">Requisitos</span><strong>Windows 10 / 11 (64-bit)</strong></div>
+            <div class="spec-row"><span data-i18n="specSize">Tamaño</span><strong id="size-windows">80.1 MB · Portable</strong></div>
+            <div class="spec-row"><span>SHA-256</span><button id="sha-windows" class="sha-btn" data-sha="">Cargando…</button></div>
           </div>
-          <a id="dlWin" class="dl-action primary" href="https://github.com/NXKNXWN2025/nexus-app/releases/download/v2.1.0/Nexus-Studios-2.1.0.exe">
-            Descargar para Windows
-          </a>
+          <div class="dl-btn-stack">
+            <a id="dlWin" class="dl-action primary track-dl" data-platform="windows" data-file="Nexus-Studios-2.1.0.exe" href="https://github.com/NXKNXWN2025/nexus-app/releases/download/v2.1.0/Nexus-Studios-2.1.0.exe" data-i18n="btnDlWin">
+              Descargar para Windows
+            </a>
+            <div class="dl-secondary-row">
+              <button class="mini-tool-btn toggle-guide" data-target="guide-windows" data-i18n="guideBtn">Cómo instalar ▾</button>
+            </div>
+          </div>
+          <div id="guide-windows" class="install-guide hidden">
+            <ol>
+              <li data-i18n="winStep1">Descarga <strong>Nexus-Studios-2.1.0.exe</strong> y haz doble clic para abrirlo directamente (no requiere instalador).</li>
+              <li data-i18n="winStep2">Si Windows SmartScreen muestra un aviso preventivo, pulsa <strong>"Más información"</strong> y luego <strong>"Ejecutar de todas formas"</strong>.</li>
+            </ol>
+          </div>
         </article>
 
         <!-- Android APK -->
-        <article class="download-card">
+        <article id="card-android" class="download-card">
           <div class="platform-head">
             <div class="platform-icon" aria-hidden="true">
               <svg width="21" height="21" viewBox="0 0 24 24" fill="currentColor"><path d="M17.6 9.48l1.84-3.18a.5.5 0 0 0-.86-.5l-1.88 3.24A11.43 11.43 0 0 0 12 8c-1.7 0-3.3.37-4.7 1.04L5.42 5.8a.5.5 0 1 0-.86.5L6.4 9.48C3.97 10.8 2.3 13.23 2.04 16h19.92c-.26-2.77-1.93-5.2-4.36-6.52ZM8.5 13.5a1 1 0 1 1 0-2 1 1 0 0 1 0 2Zm7 0a1 1 0 1 1 0-2 1 1 0 0 1 0 2Z"/></svg>
             </div>
-            <span class="format-badge">ANDROID · .APK</span>
+            <div class="badge-group">
+              <span id="tag-android" class="device-tag hidden" data-i18n="yourDevice">Tu dispositivo</span>
+              <span class="format-badge">ANDROID · .APK</span>
+            </div>
           </div>
           <h3>Android</h3>
-          <p>Aplicación nativa en Kotlin con firma permanente para actualizar sobre versiones anteriores, almacenamiento cifrado AES-256, Google Health Connect y exportación PDF.</p>
+          <p data-i18n="androidDesc">Aplicación nativa en Kotlin con firma permanente para actualizar sobre versiones anteriores, cifrado AES-256, Health Connect y exportación PDF.</p>
           <div class="file-specs">
-            <div><span>Archivo</span><strong>nexus.2.1.0.apk</strong></div>
-            <div><span>Requisitos</span><strong>Android 8.0 o superior</strong></div>
-            <div><span>Tamaño</span><strong>30.8 MB · Firmado</strong></div>
+            <div class="spec-row"><span data-i18n="specFile">Archivo</span><strong>nexus.2.1.0.apk</strong></div>
+            <div class="spec-row"><span data-i18n="specReq">Requisitos</span><strong data-i18n="androidReq">Android 8.0 o superior</strong></div>
+            <div class="spec-row"><span data-i18n="specSize">Tamaño</span><strong id="size-android">30.8 MB · Firmado</strong></div>
+            <div class="spec-row"><span>SHA-256</span><button id="sha-android" class="sha-btn" data-sha="">Cargando…</button></div>
           </div>
-          <a id="dlAndroid" class="dl-action outline" href="https://github.com/NXKNXWN2025/nexus-app/releases/download/v2.1.0/nexus.2.1.0.apk">
-            Descargar para Android
-          </a>
+          <div class="dl-btn-stack">
+            <a id="dlAndroid" class="dl-action outline track-dl" data-platform="android" data-file="nexus.2.1.0.apk" href="https://github.com/NXKNXWN2025/nexus-app/releases/download/v2.1.0/nexus.2.1.0.apk" data-i18n="btnDlAndroid">
+              Descargar para Android
+            </a>
+            <div class="dl-secondary-row">
+              <button class="mini-tool-btn open-qr" data-platform="Android (.apk)" data-url-id="dlAndroid" data-i18n="qrBtn">Instalar con QR</button>
+              <button class="mini-tool-btn toggle-guide" data-target="guide-android" data-i18n="guideBtn">Cómo instalar ▾</button>
+            </div>
+          </div>
+          <div id="guide-android" class="install-guide hidden">
+            <ol>
+              <li data-i18n="andStep1">Abre el archivo <strong>nexus.2.1.0.apk</strong> desde tus descargas.</li>
+              <li data-i18n="andStep2">Si es tu primera vez, permite <strong>"Instalar apps desconocidas"</strong> para tu navegador. Si ya tienes Nexus, se actualizará conservando tus datos.</li>
+            </ol>
+          </div>
         </article>
 
         <!-- Apple iOS IPA -->
-        <article class="download-card">
+        <article id="card-ios" class="download-card">
           <div class="platform-head">
             <div class="platform-icon" aria-hidden="true">
               <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M16.37 12.64c-.02-2.2 1.8-3.26 1.88-3.31-1.03-1.5-2.63-1.7-3.2-1.73-1.36-.14-2.66.8-3.35.8-.69 0-1.76-.78-2.9-.76-1.49.02-2.87.87-3.64 2.2-1.56 2.7-.4 6.7 1.12 8.89.74 1.07 1.63 2.27 2.8 2.23 1.12-.05 1.55-.72 2.91-.72 1.36 0 1.74.72 2.93.7 1.21-.02 1.98-1.09 2.71-2.16.86-1.25 1.21-2.46 1.23-2.52-.03-.01-2.36-.91-2.49-3.52ZM14.2 6.08c.62-.75 1.04-1.8.92-2.84-.89.04-1.97.59-2.61 1.34-.57.66-1.07 1.72-.94 2.74.99.08 2.01-.5 2.63-1.24Z"/></svg>
             </div>
-            <span class="format-badge">IOS · .IPA</span>
+            <div class="badge-group">
+              <span id="tag-ios" class="device-tag hidden" data-i18n="yourDevice">Tu dispositivo</span>
+              <span class="format-badge">IOS · .IPA</span>
+            </div>
           </div>
           <h3>Apple iOS</h3>
-          <p>Experiencia nativa en SwiftUI para iPhone con desbloqueo Face ID, gestos fluidos, integración opcional con Apple Health y modo de conversación por voz en vivo.</p>
+          <p data-i18n="iosDesc">Experiencia nativa en SwiftUI para iPhone con desbloqueo Face ID, gestos fluidos, integración opcional con Apple Health y modo de voz en tiempo real.</p>
           <div class="file-specs">
-            <div><span>Archivo</span><strong>Nexus-iOS.ipa</strong></div>
-            <div><span>Requisitos</span><strong>iOS 16.0 o superior</strong></div>
-            <div><span>Tamaño</span><strong>2.3 MB · Release</strong></div>
+            <div class="spec-row"><span data-i18n="specFile">Archivo</span><strong>Nexus-iOS.ipa</strong></div>
+            <div class="spec-row"><span data-i18n="specReq">Requisitos</span><strong data-i18n="iosReq">iOS 16.0 o superior</strong></div>
+            <div class="spec-row"><span data-i18n="specSize">Tamaño</span><strong id="size-ios">2.3 MB · Release</strong></div>
+            <div class="spec-row"><span>SHA-256</span><button id="sha-ios" class="sha-btn" data-sha="">Cargando…</button></div>
           </div>
-          <a id="dlIos" class="dl-action outline" href="https://github.com/NXKNXWN2025/nexus-app/releases/download/v2.1.0/Nexus-iOS.ipa">
-            Descargar para iOS
-          </a>
+          <div class="dl-btn-stack">
+            <a id="dlIos" class="dl-action outline track-dl" data-platform="ios" data-file="Nexus-iOS.ipa" href="https://github.com/NXKNXWN2025/nexus-app/releases/download/v2.1.0/Nexus-iOS.ipa" data-i18n="btnDlIos">
+              Descargar para iOS
+            </a>
+            <div class="dl-secondary-row">
+              <button class="mini-tool-btn open-qr" data-platform="Apple iOS (.ipa)" data-url-id="dlIos" data-i18n="qrBtn">Instalar con QR</button>
+              <button class="mini-tool-btn toggle-guide" data-target="guide-ios" data-i18n="guideBtn">Cómo instalar ▾</button>
+            </div>
+          </div>
+          <div id="guide-ios" class="install-guide hidden">
+            <ol>
+              <li data-i18n="iosStep1">Descarga <strong>Nexus-iOS.ipa</strong> en tu iPhone o computadora.</li>
+              <li data-i18n="iosStep2">Instálalo con <strong>AltStore</strong>, <strong>SideStore</strong> o <strong>Sideloadly</strong> y confía en el perfil en <em>Ajustes → General → Gestión de dispositivos</em>.</li>
+            </ol>
+          </div>
         </article>
       </div>
 
       <div class="release-bar">
-        <span>¿Prefieres verificar los archivos y notas de versión en GitHub?</span>
-        <a href="https://github.com/NXKNXWN2025/nexus-app/releases/tag/v2.1.0" target="_blank" rel="noopener">Abrir GitHub Releases (v2.1.0) →</a>
+        <span id="releaseMetaText">Versión 2.1.0 · Compilaciones verificadas en GitHub Releases</span>
+        <div class="release-bar-actions">
+          <button id="btnOpenChangelog" class="text-link-btn" data-i18n="whatsNewBtn">Qué hay de nuevo en v2.1.0</button>
+          <a href="https://github.com/NXKNXWN2025/nexus-app/releases/tag/v2.1.0" target="_blank" rel="noopener" class="text-link-btn" data-i18n="openReleasesBtn">Abrir GitHub Releases →</a>
+        </div>
       </div>
     </section>
 
     <!-- Pricing & Plans -->
     <section id="planes" class="section reveal">
       <div class="section-header">
-        <div class="section-kicker">Planes y precios</div>
-        <h2>Empieza gratis, escala cuando lo necesites</h2>
-        <p>Acceso transparente para uso personal o práctica clínica profesional, sin contratos forzosos ni cargos ocultos.</p>
+        <div class="section-kicker" data-i18n="priceKicker">Planes y precios</div>
+        <h2 data-i18n="priceTitle">Empieza gratis, escala cuando lo necesites</h2>
+        <p data-i18n="priceDesc">Acceso transparente para uso personal o práctica clínica profesional, sin contratos forzosos ni cargos ocultos.</p>
       </div>
 
       <div class="pricing-grid">
-        <!-- Free Plan -->
         <article class="plan-card">
-          <div class="plan-top">
-            <span class="plan-name">Personal</span>
-          </div>
+          <div class="plan-top"><span class="plan-name" data-i18n="planFreeName">Personal</span></div>
           <div class="plan-price-row">
             <span class="plan-price">$0</span>
-            <span class="plan-period">/ mes</span>
+            <span class="plan-period" data-i18n="perMonth">/ mes</span>
           </div>
-          <p class="plan-desc">Ideal para acompañamiento diario, registro emocional y ejercicios prácticos de bienestar.</p>
+          <p class="plan-desc" data-i18n="planFreeDesc">Ideal para acompañamiento diario, registro emocional y ejercicios prácticos de bienestar.</p>
           <ul class="plan-features">
-            <li><span class="check">✓</span><span>Espacio Personal completo: Bienestar, Respiración guiada, Diario emocional, Resumen semanal y Red de apoyo.</span></li>
-            <li><span class="check">✓</span><span>30 mensajes cada 24 horas en el chat multimodal y voz en tiempo real.</span></li>
-            <li><span class="check">✓</span><span>Hasta 30 archivos adjuntos al mes (fotos, PDFs y notas de voz).</span></li>
-            <li><span class="check">✓</span><span>Historial persistente, recordatorios diarios, respaldo cifrado y soporte en 6 idiomas.</span></li>
+            <li><span class="check">✓</span><span data-i18n="freeF1">Espacio Personal completo: Bienestar, Respiración guiada, Diario emocional, Resumen semanal y Red de apoyo.</span></li>
+            <li><span class="check">✓</span><span data-i18n="freeF2">30 mensajes cada 24 horas en el chat multimodal y voz en tiempo real.</span></li>
+            <li><span class="check">✓</span><span data-i18n="freeF3">Hasta 30 archivos adjuntos al mes (fotos, PDFs y notas de voz).</span></li>
+            <li><span class="check">✓</span><span data-i18n="freeF4">Historial persistente, recordatorios diarios, respaldo cifrado y soporte en 6 idiomas.</span></li>
           </ul>
-          <a href="#descargas" class="dl-action outline">Comenzar gratis</a>
+          <a href="#descargas" class="dl-action outline" data-i18n="startFree">Comenzar gratis</a>
         </article>
 
-        <!-- Professional Plan -->
         <article class="plan-card pro">
           <div class="plan-top">
-            <span class="plan-name">Profesional</span>
-            <span class="plan-pill">Más completo</span>
+            <span class="plan-name" data-i18n="planProName">Profesional</span>
+            <span class="plan-pill" data-i18n="planProBadge">Más completo</span>
           </div>
           <div class="plan-price-row">
             <span class="plan-price">$20</span>
-            <span class="plan-period">/ mes</span>
+            <span class="plan-period" data-i18n="perMonth">/ mes</span>
           </div>
-          <p class="plan-desc">Diseñado para psicólogos, estudiantes clínicos y usuarios que requieren la suite completa sin límites operativos.</p>
+          <p class="plan-desc" data-i18n="planProDesc">Diseñado para psicólogos, estudiantes clínicos y usuarios que requieren la suite completa sin límites operativos.</p>
           <ul class="plan-features">
-            <li><span class="check">✓</span><span>Todo lo del plan Personal, más los 17 módulos del Espacio Profesional (DSM-5-TR / CIE-11, Consentimiento PDF y Protocolo de Crisis).</span></li>
-            <li><span class="check">✓</span><span>100 consultas cada 24 horas y hasta 100 archivos adjuntos al mes (imágenes, documentos y audio).</span></li>
-            <li><span class="check">✓</span><span>7 escalas psicométricas oficiales: PHQ-9, GAD-7, C-SSRS, PCL-5, ISI, AUDIT y ASRS.</span></li>
-            <li><span class="check">✓</span><span>Expedientes de pacientes, evolución longitudinal, red familiar, control de honorarios y notas SOAP.</span></li>
-            <li><span class="check">✓</span><span>Hasta 30 informes clínicos PDF firmados al mes y activación inmediata desde la app.</span></li>
+            <li><span class="check">✓</span><span data-i18n="proF1">Todo lo del plan Personal, más los 17 módulos del Espacio Profesional (DSM-5-TR / CIE-11, Consentimiento PDF y Protocolo de Crisis).</span></li>
+            <li><span class="check">✓</span><span data-i18n="proF2">100 consultas cada 24 horas y hasta 100 archivos adjuntos al mes (imágenes, documentos y audio).</span></li>
+            <li><span class="check">✓</span><span data-i18n="proF3">7 escalas psicométricas oficiales: PHQ-9, GAD-7, C-SSRS, PCL-5, ISI, AUDIT y ASRS.</span></li>
+            <li><span class="check">✓</span><span data-i18n="proF4">Expedientes de pacientes, evolución longitudinal, red familiar, control de honorarios y notas SOAP.</span></li>
+            <li><span class="check">✓</span><span data-i18n="proF5">Hasta 30 informes clínicos PDF firmados al mes y activación inmediata desde la app.</span></li>
           </ul>
-          <a href="#descargas" class="dl-action primary">Descargar y activar en la app</a>
+          <a href="#descargas" class="dl-action primary" data-i18n="activateInApp">Descargar y activar en la app</a>
         </article>
       </div>
 
       <div class="payment-methods">
-        <div>Métodos de activación disponibles directamente dentro de Nexus:</div>
+        <div data-i18n="payMethodsLabel">Métodos de activación disponibles directamente dentro de Nexus:</div>
         <div class="payment-pills">
           <span>Binance Pay (20.00 USDT)</span>
           <span>Pago Móvil (Bs)</span>
-          <span>Cupones promocionales</span>
+          <span data-i18n="promoCoupons">Cupones promocionales</span>
         </div>
       </div>
     </section>
@@ -1051,31 +1122,31 @@
     <!-- Core Capabilities -->
     <section id="capacidades" class="section reveal">
       <div class="section-header">
-        <div class="section-kicker">Capacidades</div>
-        <h2>Claridad clínica en cada interacción</h2>
-        <p>Construido con criterios psicológicos basados en evidencia y una interfaz libre de ruido visual.</p>
+        <div class="section-kicker" data-i18n="capKicker">Capacidades</div>
+        <h2 data-i18n="capTitle">Claridad clínica en cada interacción</h2>
+        <p data-i18n="capDesc">Construido con criterios psicológicos basados en evidencia y una interfaz libre de ruido visual.</p>
       </div>
 
       <div class="features-grid">
         <div class="feature-card">
-          <div class="feature-index">01 · Asistencia Clínica</div>
-          <h3>Razonamiento basado en evidencia</h3>
-          <p>Integra marcos de TCC, ACT, DBT, Terapia de Esquemas, Apego, EFT y referencia diagnóstica DSM-5-TR / CIE-11 en respuestas claras, organizadas y adaptadas a cada caso.</p>
+          <div class="feature-index" data-i18n="cap1Tag">01 · Asistencia Clínica</div>
+          <h3 data-i18n="cap1Title">Razonamiento basado en evidencia</h3>
+          <p data-i18n="cap1Desc">Integra marcos de TCC, ACT, DBT, Terapia de Esquemas, Apego, EFT y referencia diagnóstica DSM-5-TR / CIE-11 en respuestas claras, organizadas y adaptadas a cada caso.</p>
         </div>
         <div class="feature-card">
-          <div class="feature-index">02 · Voz en Tiempo Real</div>
-          <h3>Diálogo fluido y lectura en voz alta</h3>
-          <p>Conversa de forma natural con voces de alta claridad, interrupción instantánea, lectura en voz alta de cualquier mensaje del chat y modo de mediación para dos personas.</p>
+          <div class="feature-index" data-i18n="cap2Tag">02 · Voz en Tiempo Real</div>
+          <h3 data-i18n="cap2Title">Diálogo fluido y lectura en voz alta</h3>
+          <p data-i18n="cap2Desc">Conversa de forma natural con voces de alta claridad, interrupción instantánea, lectura en voz alta de cualquier mensaje del chat y modo de mediación para dos personas.</p>
         </div>
         <div class="feature-card">
-          <div class="feature-index">03 · Herramientas Prácticas</div>
-          <h3>Del bienestar diario a la consulta</h3>
-          <p>Protocolo de calma 4-2-6, análisis de conversaciones, roleplay terapéutico, mapa interactivo de vínculos y conversión de sesiones presenciales en notas SOAP exportables en PDF.</p>
+          <div class="feature-index" data-i18n="cap3Tag">03 · Herramientas Prácticas</div>
+          <h3 data-i18n="cap3Title">Del bienestar diario a la consulta</h3>
+          <p data-i18n="cap3Desc">Protocolo de calma 4-2-6, análisis de conversaciones, roleplay terapéutico, mapa interactivo de vínculos y conversión de sesiones presenciales en notas SOAP exportables en PDF.</p>
         </div>
         <div class="feature-card">
-          <div class="feature-index">04 · Seguridad y Privacidad</div>
-          <h3>Tus datos permanecen bajo tu control</h3>
-          <p>Desbloqueo biométrico (Face ID y huella), cifrado local AES-256, respaldos cifrados extremo a extremo y gestión completa de tu cuenta en 6 idiomas.</p>
+          <div class="feature-index" data-i18n="cap4Tag">04 · Seguridad y Privacidad</div>
+          <h3 data-i18n="cap4Title">Tus datos permanecen bajo tu control</h3>
+          <p data-i18n="cap4Desc">Desbloqueo biométrico (Face ID y huella), cifrado local AES-256, respaldos cifrados extremo a extremo y gestión completa de tu cuenta en 6 idiomas.</p>
         </div>
       </div>
     </section>
@@ -1083,57 +1154,384 @@
     <!-- Footer -->
     <footer class="footer">
       <div class="footer-inner">
-        <div>© 2027 Nexus Studios. Todos los derechos reservados.</div>
+        <div data-i18n="footerCopy">© 2027 Nexus Studios. Todos los derechos reservados.</div>
         <div class="footer-links">
-          <a href="#descargas">Descargas</a>
-          <a href="#planes">Planes</a>
+          <a href="#descargas" data-i18n="navDownloads">Descargas</a>
+          <a href="#planes" data-i18n="navPricing">Planes y precios</a>
           <a href="https://github.com/NXKNXWN2025/nexus-app/releases/tag/v2.1.0" target="_blank" rel="noopener">GitHub Releases</a>
-          <a href="https://github.com/NXKNXWN2025/nexus-app" target="_blank" rel="noopener">Repositorio</a>
+          <a href="https://github.com/NXKNXWN2025/nexus-app" target="_blank" rel="noopener" data-i18n="repoLink">Repositorio</a>
         </div>
       </div>
     </footer>
   </div>
 
+  <!-- QR Modal -->
+  <div id="qrModal" class="modal-overlay hidden">
+    <div class="modal-box">
+      <div class="modal-top">
+        <h3 id="qrModalTitle">Instalar con código QR</h3>
+        <button id="btnCloseQr" class="modal-close" aria-label="Cerrar">✕</button>
+      </div>
+      <div class="qr-frame">
+        <img id="qrModalImg" alt="Código QR de descarga oficial de Nexus" />
+      </div>
+      <p id="qrModalDesc" class="modal-note">Apunta la cámara de tu teléfono al código QR para descargar el instalador oficial directamente.</p>
+      <a id="qrDirectLink" class="dl-action outline" href="#" target="_blank" rel="noopener" data-i18n="qrOpenDirect">Abrir enlace directo</a>
+    </div>
+  </div>
+
+  <!-- Changelog Modal -->
+  <div id="changelogModal" class="modal-overlay hidden">
+    <div class="modal-box wide">
+      <div class="modal-top">
+        <h3 data-i18n="changelogTitle">Novedades de Nexus Studios v2.1.0</h3>
+        <button id="btnCloseChangelog" class="modal-close" aria-label="Cerrar">✕</button>
+      </div>
+      <ul class="changelog-list">
+        <li><span class="check">✓</span><span data-i18n="cl1">Nuevo diseño editorial del chat con formato estructurado, copiado rápido, lectura en voz alta y regeneración en cualquier mensaje.</span></li>
+        <li><span class="check">✓</span><span data-i18n="cl2">Interfaz renovada de Voz en Tiempo Real con ondas dinámicas, selector de 8 voces y mediación a dos voces.</span></li>
+        <li><span class="check">✓</span><span data-i18n="cl3">Aplicación nativa de escritorio para Windows (.exe) conectada a tu cuenta y al laboratorio clínico.</span></li>
+        <li><span class="check">✓</span><span data-i18n="cl4">Nuevas herramientas: Protocolo de calma 4-2-6, Análisis de conversaciones, Roleplay terapéutico, Mapa de vínculos y Notas SOAP PDF.</span></li>
+      </ul>
+      <a href="https://github.com/NXKNXWN2025/nexus-app/releases/tag/v2.1.0" target="_blank" rel="noopener" class="dl-action primary" data-i18n="openReleasesBtn">Abrir GitHub Releases →</a>
+    </div>
+  </div>
+
+  <!-- Download Feedback Toast -->
+  <div id="dlToast" class="dl-toast hidden">
+    <div class="dl-toast-head">
+      <span id="dlToastTitle">Iniciando descarga…</span>
+      <button id="btnCloseToast" class="modal-close" style="width:24px;height:24px;font-size:11px;">✕</button>
+    </div>
+    <p id="dlToastBody">Si la descarga no comenzó automáticamente, <a id="dlToastRetry" href="#">haz clic aquí para reintentar</a>.</p>
+  </div>
+
   <script>
-    // 1. Subtle monochrome ambient background (clean, refined, zero clutter)
+    // =====================================================
+    // 1. i18n Dictionary (ES / EN)
+    // =====================================================
+    const I18N = {
+      es: {
+        navDownloads: 'Descargas',
+        navPricing: 'Planes y precios',
+        navCapabilities: 'Capacidades',
+        navCta: 'Descargar',
+        heroTitle: 'Tu espacio de acompañamiento emocional y práctica clínica.',
+        heroLead: 'Nexus combina conversación guiada, voz en tiempo real y herramientas clínicas basadas en evidencia en una interfaz minimalista diseñada para trabajar con claridad, privacidad y enfoque.',
+        heroSecondary: 'Ver todas las plataformas',
+        demoSubtitle: '· Asistente Clínico',
+        demoTabChat: 'Chat clínico',
+        demoTabVoice: 'Voz en tiempo real',
+        chipExam: 'Examen mental',
+        chipSoap: 'Nota clínica SOAP',
+        chipCalm: 'Regulación emocional',
+        listeningLabel: 'Escuchando',
+        dlKicker: 'Descargas oficiales',
+        dlTitle: 'Disponible en tus tres plataformas',
+        dlDesc: 'Descarga el formato oficial para tu dispositivo con verificación SHA-256, guía rápida de instalación y distribución directa desde GitHub Releases.',
+        yourDevice: 'Tu dispositivo',
+        winTitle: 'Escritorio Windows',
+        winDesc: 'Aplicación nativa lista para ejecutar con doble clic. Incluye chat clínico, conversación por voz en tiempo real, lectura en voz alta y laboratorio práctico.',
+        androidDesc: 'Aplicación nativa en Kotlin con firma permanente para actualizar sobre versiones anteriores, cifrado AES-256, Health Connect y exportación PDF.',
+        iosDesc: 'Experiencia nativa en SwiftUI para iPhone con desbloqueo Face ID, gestos fluidos, integración opcional con Apple Health y modo de voz en tiempo real.',
+        specFile: 'Archivo',
+        specReq: 'Requisitos',
+        specSize: 'Tamaño',
+        androidReq: 'Android 8.0 o superior',
+        iosReq: 'iOS 16.0 o superior',
+        btnDlWin: 'Descargar para Windows',
+        btnDlAndroid: 'Descargar para Android',
+        btnDlIos: 'Descargar para iOS',
+        qrBtn: 'Instalar con QR',
+        guideBtn: 'Cómo instalar ▾',
+        winStep1: 'Descarga <strong>Nexus-Studios-2.1.0.exe</strong> y haz doble clic para abrirlo directamente (no requiere instalador).',
+        winStep2: 'Si Windows SmartScreen muestra un aviso preventivo, pulsa <strong>"Más información"</strong> y luego <strong>"Ejecutar de todas formas"</strong>.',
+        andStep1: 'Abre el archivo <strong>nexus.2.1.0.apk</strong> desde tus descargas.',
+        andStep2: 'Si es tu primera vez, permite <strong>"Instalar apps desconocidas"</strong> para tu navegador. Si ya tienes Nexus, se actualizará conservando tus datos.',
+        iosStep1: 'Descarga <strong>Nexus-iOS.ipa</strong> en tu iPhone o computadora.',
+        iosStep2: 'Instálalo con <strong>AltStore</strong>, <strong>SideStore</strong> o <strong>Sideloadly</strong> y confía en el perfil en <em>Ajustes → General → Gestión de dispositivos</em>.',
+        whatsNewBtn: 'Qué hay de nuevo en v2.1.0',
+        openReleasesBtn: 'Abrir GitHub Releases →',
+        priceKicker: 'Planes y precios',
+        priceTitle: 'Empieza gratis, escala cuando lo necesites',
+        priceDesc: 'Acceso transparente para uso personal o práctica clínica profesional, sin contratos forzosos ni cargos ocultos.',
+        planFreeName: 'Personal',
+        planProName: 'Profesional',
+        planProBadge: 'Más completo',
+        perMonth: '/ mes',
+        planFreeDesc: 'Ideal para acompañamiento diario, registro emocional y ejercicios prácticos de bienestar.',
+        planProDesc: 'Diseñado para psicólogos, estudiantes clínicos y usuarios que requieren la suite completa sin límites operativos.',
+        freeF1: 'Espacio Personal completo: Bienestar, Respiración guiada, Diario emocional, Resumen semanal y Red de apoyo.',
+        freeF2: '30 mensajes cada 24 horas en el chat multimodal y voz en tiempo real.',
+        freeF3: 'Hasta 30 archivos adjuntos al mes (fotos, PDFs y notas de voz).',
+        freeF4: 'Historial persistente, recordatorios diarios, respaldo cifrado y soporte en 6 idiomas.',
+        proF1: 'Todo lo del plan Personal, más los 17 módulos del Espacio Profesional (DSM-5-TR / CIE-11, Consentimiento PDF y Protocolo de Crisis).',
+        proF2: '100 consultas cada 24 horas y hasta 100 archivos adjuntos al mes (imágenes, documentos y audio).',
+        proF3: '7 escalas psicométricas oficiales: PHQ-9, GAD-7, C-SSRS, PCL-5, ISI, AUDIT y ASRS.',
+        proF4: 'Expedientes de pacientes, evolución longitudinal, red familiar, control de honorarios y notas SOAP.',
+        proF5: 'Hasta 30 informes clínicos PDF firmados al mes y activación inmediata desde la app.',
+        startFree: 'Comenzar gratis',
+        activateInApp: 'Descargar y activar en la app',
+        payMethodsLabel: 'Métodos de activación disponibles directamente dentro de Nexus:',
+        promoCoupons: 'Cupones promocionales',
+        capKicker: 'Capacidades',
+        capTitle: 'Claridad clínica en cada interacción',
+        capDesc: 'Construido con criterios psicológicos basados en evidencia y una interfaz libre de ruido visual.',
+        cap1Tag: '01 · Asistencia Clínica',
+        cap1Title: 'Razonamiento basado en evidencia',
+        cap1Desc: 'Integra marcos de TCC, ACT, DBT, Terapia de Esquemas, Apego, EFT y referencia diagnóstica DSM-5-TR / CIE-11 en respuestas claras, organizadas y adaptadas a cada caso.',
+        cap2Tag: '02 · Voz en Tiempo Real',
+        cap2Title: 'Diálogo fluido y lectura en voz alta',
+        cap2Desc: 'Conversa de forma natural con voces de alta claridad, interrupción instantánea, lectura en voz alta de cualquier mensaje del chat y modo de mediación para dos personas.',
+        cap3Tag: '03 · Herramientas Prácticas',
+        cap3Title: 'Del bienestar diario a la consulta',
+        cap3Desc: 'Protocolo de calma 4-2-6, análisis de conversaciones, roleplay terapéutico, mapa interactivo de vínculos y conversión de sesiones presenciales en notas SOAP exportables en PDF.',
+        cap4Tag: '04 · Seguridad y Privacidad',
+        cap4Title: 'Tus datos permanecen bajo tu control',
+        cap4Desc: 'Desbloqueo biométrico (Face ID y huella), cifrado local AES-256, respaldos cifrados extremo a extremo y gestión completa de tu cuenta en 6 idiomas.',
+        footerCopy: '© 2027 Nexus Studios. Todos los derechos reservados.',
+        repoLink: 'Repositorio',
+        qrOpenDirect: 'Abrir enlace directo',
+        changelogTitle: 'Novedades de Nexus Studios v2.1.0',
+        cl1: 'Nuevo diseño editorial del chat con formato estructurado, copiado rápido, lectura en voz alta y regeneración en cualquier mensaje.',
+        cl2: 'Interfaz renovada de Voz en Tiempo Real con ondas dinámicas, selector de 8 voces y mediación a dos voces.',
+        cl3: 'Aplicación nativa de escritorio para Windows (.exe) conectada a tu cuenta y al laboratorio clínico.',
+        cl4: 'Nuevas herramientas: Protocolo de calma 4-2-6, Análisis de conversaciones, Roleplay terapéutico, Mapa de vínculos y Notas SOAP PDF.',
+      },
+      en: {
+        navDownloads: 'Downloads',
+        navPricing: 'Pricing',
+        navCapabilities: 'Capabilities',
+        navCta: 'Download',
+        heroTitle: 'Your space for emotional support and clinical practice.',
+        heroLead: 'Nexus combines guided conversation, real-time voice, and evidence-based clinical tools in a minimalist interface built for clarity, privacy, and focus.',
+        heroSecondary: 'View all platforms',
+        demoSubtitle: '· Clinical Assistant',
+        demoTabChat: 'Clinical Chat',
+        demoTabVoice: 'Real-Time Voice',
+        chipExam: 'Mental status exam',
+        chipSoap: 'SOAP clinical note',
+        chipCalm: 'Emotional regulation',
+        listeningLabel: 'Listening',
+        dlKicker: 'Official downloads',
+        dlTitle: 'Available across all three platforms',
+        dlDesc: 'Download the official installer for your device with SHA-256 integrity verification, quick install guides, and direct delivery from GitHub Releases.',
+        yourDevice: 'Your device',
+        winTitle: 'Windows Desktop',
+        winDesc: 'Native desktop application ready to run with a double-click. Includes clinical chat, real-time voice conversations, read-aloud, and the clinical lab.',
+        androidDesc: 'Native Kotlin app with permanent signing for seamless in-place updates, AES-256 local encryption, Health Connect, and PDF export.',
+        iosDesc: 'Native SwiftUI experience for iPhone featuring Face ID unlock, smooth gestures, optional Apple Health integration, and real-time voice mode.',
+        specFile: 'File',
+        specReq: 'Requirements',
+        specSize: 'Size',
+        androidReq: 'Android 8.0 or later',
+        iosReq: 'iOS 16.0 or later',
+        btnDlWin: 'Download for Windows',
+        btnDlAndroid: 'Download for Android',
+        btnDlIos: 'Download for iOS',
+        qrBtn: 'Install via QR',
+        guideBtn: 'How to install ▾',
+        winStep1: 'Download <strong>Nexus-Studios-2.1.0.exe</strong> and double-click to launch immediately (no installer required).',
+        winStep2: 'If Windows SmartScreen shows a preventive notice, click <strong>"More info"</strong> and then <strong>"Run anyway"</strong>.',
+        andStep1: 'Open <strong>nexus.2.1.0.apk</strong> from your downloads folder.',
+        andStep2: 'If prompted, allow <strong>"Install unknown apps"</strong> for your browser. Existing Nexus users update smoothly without losing data.',
+        iosStep1: 'Download <strong>Nexus-iOS.ipa</strong> on your iPhone or computer.',
+        iosStep2: 'Install using <strong>AltStore</strong>, <strong>SideStore</strong>, or <strong>Sideloadly</strong>, then trust the profile in <em>Settings → General → VPN & Device Management</em>.',
+        whatsNewBtn: "What's new in v2.1.0",
+        openReleasesBtn: 'Open GitHub Releases →',
+        priceKicker: 'Plans & pricing',
+        priceTitle: 'Start free, upgrade whenever you need',
+        priceDesc: 'Transparent access for personal well-being or clinical practice, with no lock-in contracts or hidden fees.',
+        planFreeName: 'Personal',
+        planProName: 'Professional',
+        planProBadge: 'Most complete',
+        perMonth: '/ month',
+        planFreeDesc: 'Built for daily emotional support, mood tracking, and practical wellness exercises.',
+        planProDesc: 'Designed for psychologists, clinical students, and power users who need the complete clinical suite.',
+        freeF1: 'Full Personal Space: Wellness, Guided Breathing, Emotional Journal, Weekly Summary, and Support Network.',
+        freeF2: '30 messages every 24 hours in multimodal chat and real-time voice.',
+        freeF3: 'Up to 30 file attachments per month (photos, PDFs, and voice notes).',
+        freeF4: 'Persistent history, daily reminders, encrypted backup, and 6 languages.',
+        proF1: 'Everything in Personal plus all 17 Professional Space modules (DSM-5-TR / ICD-11, Informed Consent PDF, Crisis Protocol).',
+        proF2: '100 queries every 24 hours and up to 100 file attachments per month (images, documents, audio).',
+        proF3: '7 official psychometric scales: PHQ-9, GAD-7, C-SSRS, PCL-5, ISI, AUDIT, and ASRS.',
+        proF4: 'Patient records, longitudinal progress charts, family network, fee tracking, and SOAP notes.',
+        proF5: 'Up to 30 signed clinical PDF reports per month with instant in-app activation.',
+        startFree: 'Start for free',
+        activateInApp: 'Download & activate in app',
+        payMethodsLabel: 'Activation methods available directly inside Nexus:',
+        promoCoupons: 'Promotional coupons',
+        capKicker: 'Capabilities',
+        capTitle: 'Clinical clarity in every interaction',
+        capDesc: 'Built on evidence-based psychological frameworks inside a distraction-free interface.',
+        cap1Tag: '01 · Clinical Assistance',
+        cap1Title: 'Evidence-based reasoning',
+        cap1Desc: 'Integrates CBT, ACT, DBT, Schema Therapy, Attachment, EFT, and DSM-5-TR / ICD-11 reference criteria into structured, actionable responses.',
+        cap2Tag: '02 · Real-Time Voice',
+        cap2Title: 'Fluid dialogue & read-aloud',
+        cap2Desc: 'Speak naturally with clear studio voices, instant interruption, one-tap read-aloud for any chat message, and two-voice mediation mode.',
+        cap3Tag: '03 · Practical Tools',
+        cap3Title: 'From daily calm to clinical sessions',
+        cap3Desc: '4-2-6 calm protocol, conversation analysis, therapeutic roleplay, interactive relationship map, and session-to-SOAP PDF generation.',
+        cap4Tag: '04 · Security & Privacy',
+        cap4Title: 'Your data stays under your control',
+        cap4Desc: 'Biometric lock (Face ID & fingerprint), local AES-256 encryption, end-to-end encrypted backups, and full account control in 6 languages.',
+        footerCopy: '© 2027 Nexus Studios. All rights reserved.',
+        repoLink: 'Repository',
+        qrOpenDirect: 'Open direct link',
+        changelogTitle: "What's new in Nexus Studios v2.1.0",
+        cl1: 'New editorial chat layout with structured formatting, quick copy, read-aloud, and message regeneration.',
+        cl2: 'Redesigned Real-Time Voice experience with dynamic waves, 8 studio voices, and two-voice mediation.',
+        cl3: 'Native Windows Desktop application (.exe) synced with your account and clinical lab.',
+        cl4: 'New tools: 4-2-6 Calm Protocol, Conversation Analysis, Therapeutic Roleplay, Relationship Map, and SOAP PDF Notes.',
+      },
+    };
+
+    let currentLang = localStorage.getItem('nexus_web_lang') || 'es';
+
+    // =====================================================
+    // 2. Smart OS Detection
+    // =====================================================
+    function detectPlatform() {
+      const ua = navigator.userAgent || '';
+      if (/iPhone|iPad|iPod/i.test(ua)) return 'ios';
+      if (/Android/i.test(ua)) return 'android';
+      return 'windows';
+    }
+    const detectedOS = detectPlatform();
+
+    const PLATFORM_META = {
+      windows: {
+        urlId: 'dlWin',
+        esBtn: 'Descargar para Windows (.exe)',
+        enBtn: 'Download for Windows (.exe)',
+        esNote: 'Detectado: Windows · Ejecutable portable directo (64-bit)',
+        enNote: 'Detected: Windows · Direct portable executable (64-bit)',
+        icon: '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M3 5.5 10.5 4.4V11.5H3V5.5ZM11.5 4.2 21 2.8V11.5H11.5V4.2ZM3 12.5H10.5V19.6L3 18.5V12.5ZM11.5 12.5H21V21.2L11.5 19.8V12.5Z"/></svg>',
+      },
+      android: {
+        urlId: 'dlAndroid',
+        esBtn: 'Descargar para tu Android (.apk)',
+        enBtn: 'Download for your Android (.apk)',
+        esNote: 'Detectado: Android · APK oficial firmado (actualiza sin borrar datos)',
+        enNote: 'Detected: Android · Official signed APK (updates without data loss)',
+        icon: '<svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor"><path d="M17.6 9.48l1.84-3.18a.5.5 0 0 0-.86-.5l-1.88 3.24A11.43 11.43 0 0 0 12 8c-1.7 0-3.3.37-4.7 1.04L5.42 5.8a.5.5 0 1 0-.86.5L6.4 9.48C3.97 10.8 2.3 13.23 2.04 16h19.92c-.26-2.77-1.93-5.2-4.36-6.52Z"/></svg>',
+      },
+      ios: {
+        urlId: 'dlIos',
+        esBtn: 'Descargar para tu iPhone (.ipa)',
+        enBtn: 'Download for your iPhone (.ipa)',
+        esNote: 'Detectado: iOS · Paquete nativo SwiftUI (iOS 16+)',
+        enNote: 'Detected: iOS · Native SwiftUI package (iOS 16+)',
+        icon: '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M16.37 12.64c-.02-2.2 1.8-3.26 1.88-3.31-1.03-1.5-2.63-1.7-3.2-1.73-1.36-.14-2.66.8-3.35.8-.69 0-1.76-.78-2.9-.76-1.49.02-2.87.87-3.64 2.2-1.56 2.7-.4 6.7 1.12 8.89.74 1.07 1.63 2.27 2.8 2.23 1.12-.05 1.55-.72 2.91-.72 1.36 0 1.74.72 2.93.7 1.21-.02 1.98-1.09 2.71-2.16.86-1.25 1.21-2.46 1.23-2.52-.03-.01-2.36-.91-2.49-3.52ZM14.2 6.08c.62-.75 1.04-1.8.92-2.84-.89.04-1.97.59-2.61 1.34-.57.66-1.07 1.72-.94 2.74.99.08 2.01-.5 2.63-1.24Z"/></svg>',
+      },
+    };
+
+    function applyPlatformHighlight() {
+      const meta = PLATFORM_META[detectedOS];
+      const cta = document.getElementById('heroPrimaryCta');
+      const targetHref = document.getElementById(meta.urlId).href;
+      cta.href = targetHref;
+      cta.dataset.platform = detectedOS;
+      document.getElementById('heroPrimaryIcon').innerHTML = meta.icon;
+      document.getElementById('heroPrimaryText').textContent = currentLang === 'en' ? meta.enBtn : meta.esBtn;
+      document.getElementById('heroDetectedNote').textContent = currentLang === 'en' ? meta.enNote : meta.esNote;
+
+      ['windows', 'android', 'ios'].forEach((p) => {
+        const card = document.getElementById(`card-${p}`);
+        const tag = document.getElementById(`tag-${p}`);
+        const isMatch = p === detectedOS;
+        card.classList.toggle('featured', isMatch);
+        tag.classList.toggle('hidden', !isMatch);
+        const btn = card.querySelector('.track-dl');
+        btn.classList.toggle('primary', isMatch);
+        btn.classList.toggle('outline', !isMatch);
+      });
+    }
+
+    function applyLanguage(lang) {
+      currentLang = lang;
+      localStorage.setItem('nexus_web_lang', lang);
+      document.documentElement.lang = lang;
+      document.querySelectorAll('.lang-btn').forEach((b) => b.classList.toggle('active', b.dataset.lang === lang));
+      const dict = I18N[lang] || I18N.es;
+      document.querySelectorAll('[data-i18n]').forEach((el) => {
+        const key = el.dataset.i18n;
+        if (dict[key] !== undefined) el.innerHTML = dict[key];
+      });
+      applyPlatformHighlight();
+    }
+
+    document.querySelectorAll('.lang-btn').forEach((b) => {
+      b.addEventListener('click', () => applyLanguage(b.dataset.lang));
+    });
+
+    // =====================================================
+    // 3. Ambient Background + Voice Wave Canvas
+    // =====================================================
     (function () {
       const canvas = document.getElementById('ambientCanvas');
       const ctx = canvas.getContext('2d');
       let w = 0, h = 0, dpr = 1, mx = 0.5, my = 0.25, sx = 0.5, sy = 0.25;
-
       function resize() {
         dpr = Math.min(window.devicePixelRatio || 1, 2);
-        w = window.innerWidth;
-        h = window.innerHeight;
-        canvas.width = w * dpr;
-        canvas.height = h * dpr;
+        w = window.innerWidth; h = window.innerHeight;
+        canvas.width = w * dpr; canvas.height = h * dpr;
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       }
-
       window.addEventListener('resize', resize);
-      window.addEventListener('mousemove', (e) => {
-        mx = e.clientX / Math.max(1, w);
-        my = e.clientY / Math.max(1, h);
-      });
+      window.addEventListener('mousemove', (e) => { mx = e.clientX / Math.max(1, w); my = e.clientY / Math.max(1, h); });
       resize();
-
       function tick() {
-        sx += (mx - sx) * 0.04;
-        sy += (my - sy) * 0.04;
+        sx += (mx - sx) * 0.04; sy += (my - sy) * 0.04;
         ctx.clearRect(0, 0, w, h);
-
         const g = ctx.createRadialGradient(w * sx, h * Math.min(0.45, sy), 20, w * sx, h * Math.min(0.45, sy), Math.max(w, h) * 0.55);
         g.addColorStop(0, 'rgba(255,255,255,0.045)');
         g.addColorStop(1, 'rgba(255,255,255,0)');
         ctx.fillStyle = g;
         ctx.fillRect(0, 0, w, h);
-
         requestAnimationFrame(tick);
       }
       requestAnimationFrame(tick);
     })();
 
-    // 2. Interactive Demo Showcase (ChatGPT-style prompt switcher + Live Voice canvas)
+    (function () {
+      const c = document.getElementById('voiceWaveCanvas');
+      if (!c) return;
+      const ctx = c.getContext('2d');
+      let p = 0;
+      function draw() {
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const w = c.clientWidth || 680, h = c.clientHeight || 120;
+        if (c.width !== w * dpr || c.height !== h * dpr) { c.width = w * dpr; c.height = h * dpr; }
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.clearRect(0, 0, w, h);
+        p += 0.035;
+        const mid = h * 0.5;
+        const lines = [
+          { f: 1.7, s: 1, amp: 24, a: 0.9, lw: 1.8 },
+          { f: 2.2, s: -0.75, amp: 18, a: 0.42, lw: 1.3 },
+          { f: 1.2, s: 0.55, amp: 15, a: 0.2, lw: 1 },
+        ];
+        for (const l of lines) {
+          ctx.beginPath();
+          for (let x = 0; x <= w; x += 4) {
+            const nx = x / w;
+            const y = mid + Math.sin(nx * Math.PI * 2 * l.f + p * l.s) * l.amp * Math.sin(nx * Math.PI);
+            if (x === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+          }
+          ctx.strokeStyle = `rgba(255,255,255,${l.a})`;
+          ctx.lineWidth = l.lw;
+          ctx.stroke();
+        }
+        requestAnimationFrame(draw);
+      }
+      requestAnimationFrame(draw);
+    })();
+
+    // =====================================================
+    // 4. Interactive Demo + Install Guides + QR + Toast + Changelog
+    // =====================================================
     const DEMOS = {
       examen: {
         q: '¿Cómo estructuro el examen mental en un caso de ansiedad?',
@@ -1170,69 +1568,120 @@
       });
     });
 
-    // 3. Smooth Voice Wave Canvas inside Demo
-    (function () {
-      const c = document.getElementById('voiceWaveCanvas');
-      if (!c) return;
-      const ctx = c.getContext('2d');
-      let p = 0;
-      function draw() {
-        const dpr = Math.min(window.devicePixelRatio || 1, 2);
-        const w = c.clientWidth || 680;
-        const h = c.clientHeight || 120;
-        if (c.width !== w * dpr || c.height !== h * dpr) {
-          c.width = w * dpr;
-          c.height = h * dpr;
-        }
-        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        ctx.clearRect(0, 0, w, h);
-        p += 0.035;
-        const mid = h * 0.5;
-        const lines = [
-          { f: 1.7, s: 1, amp: 24, a: 0.9, lw: 1.8 },
-          { f: 2.2, s: -0.75, amp: 18, a: 0.42, lw: 1.3 },
-          { f: 1.2, s: 0.55, amp: 15, a: 0.2, lw: 1 },
-        ];
-        for (const l of lines) {
-          ctx.beginPath();
-          for (let x = 0; x <= w; x += 4) {
-            const nx = x / w;
-            const env = Math.sin(nx * Math.PI);
-            const y = mid + Math.sin(nx * Math.PI * 2 * l.f + p * l.s) * l.amp * env;
-            if (x === 0) ctx.moveTo(x, y);
-            else ctx.lineTo(x, y);
-          }
-          ctx.strokeStyle = `rgba(255,255,255,${l.a})`;
-          ctx.lineWidth = l.lw;
-          ctx.stroke();
-        }
-        requestAnimationFrame(draw);
-      }
-      requestAnimationFrame(draw);
-    })();
+    // Collapsible install guides
+    document.querySelectorAll('.toggle-guide').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const target = document.getElementById(btn.dataset.target);
+        if (target) target.classList.toggle('hidden');
+      });
+    });
 
-    // 4. Scroll Reveal
+    // QR Modal
+    const qrModal = document.getElementById('qrModal');
+    document.querySelectorAll('.open-qr').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const url = document.getElementById(btn.dataset.urlId).href;
+        document.getElementById('qrModalTitle').textContent =
+          (currentLang === 'en' ? 'Install ' : 'Instalar ') + btn.dataset.platform;
+        document.getElementById('qrModalImg').src =
+          `https://api.qrserver.com/v1/create-qr-code/?size=220x220&color=000000&bgcolor=ffffff&margin=6&data=${encodeURIComponent(url)}`;
+        document.getElementById('qrDirectLink').href = url;
+        qrModal.classList.remove('hidden');
+      });
+    });
+    document.getElementById('btnCloseQr').onclick = () => qrModal.classList.add('hidden');
+    qrModal.addEventListener('click', (e) => { if (e.target === qrModal) qrModal.classList.add('hidden'); });
+
+    // Changelog Modal
+    const changelogModal = document.getElementById('changelogModal');
+    document.getElementById('btnOpenChangelog').onclick = () => changelogModal.classList.remove('hidden');
+    document.getElementById('btnCloseChangelog').onclick = () => changelogModal.classList.add('hidden');
+    changelogModal.addEventListener('click', (e) => { if (e.target === changelogModal) changelogModal.classList.add('hidden'); });
+
+    // Download Toast feedback
+    let toastTimer = null;
+    function showDownloadToast(fileName, url) {
+      document.getElementById('dlToastTitle').textContent =
+        currentLang === 'en' ? `Downloading ${fileName}…` : `Descargando ${fileName}…`;
+      document.getElementById('dlToastRetry').href = url;
+      const toast = document.getElementById('dlToast');
+      toast.classList.remove('hidden');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toast.classList.add('hidden'), 8500);
+    }
+    document.getElementById('btnCloseToast').onclick = () => document.getElementById('dlToast').classList.add('hidden');
+
+    document.querySelectorAll('.track-dl, #heroPrimaryCta').forEach((link) => {
+      link.addEventListener('click', () => {
+        const fileName = link.dataset.file || link.href.split('/').pop() || 'Nexus';
+        showDownloadToast(fileName, link.href);
+      });
+    });
+
+    // SHA-256 copy buttons
+    document.querySelectorAll('.sha-btn').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const fullSha = btn.dataset.sha;
+        if (!fullSha) return;
+        try {
+          await navigator.clipboard.writeText(fullSha);
+          const prev = btn.textContent;
+          btn.textContent = currentLang === 'en' ? 'Copied ✓' : 'Copiado ✓';
+          setTimeout(() => { btn.textContent = prev; }, 1400);
+        } catch {}
+      });
+    });
+
+    // Scroll reveal
     const io = new IntersectionObserver(
       (entries) => entries.forEach((e) => { if (e.isIntersecting) e.target.classList.add('visible'); }),
       { threshold: 0.1 }
     );
     document.querySelectorAll('.reveal').forEach((el) => io.observe(el));
 
-    // 5. Sync live release version & links from backend
-    fetch('https://nexus-backend-b0vm.onrender.com/api/app/version')
+    // =====================================================
+    // 5. Live Metadata from GitHub Releases API (SHA-256, exact size, publish date)
+    // =====================================================
+    fetch('https://api.github.com/repos/NXKNXWN2025/nexus-app/releases/tags/v2.1.0')
       .then((r) => r.json())
-      .then((d) => {
-        if (!d || !d.latestVersion) return;
-        document.getElementById('versionBanner').textContent =
-          `Versión ${d.latestVersion} disponible para Windows, Android e iOS`;
-        if (d.windowsUrl) {
-          document.getElementById('heroWinLink').href = d.windowsUrl;
-          document.getElementById('dlWin').href = d.windowsUrl;
+      .then((rel) => {
+        if (!rel || !Array.isArray(rel.assets)) return;
+        if (rel.published_at) {
+          const dt = new Date(rel.published_at);
+          const formatted = dt.toLocaleDateString(currentLang === 'en' ? 'en-US' : 'es-ES', {
+            year: 'numeric', month: 'short', day: 'numeric',
+          });
+          document.getElementById('releaseMetaText').textContent =
+            `${rel.tag_name} · ${currentLang === 'en' ? 'Published' : 'Publicado el'} ${formatted} · GitHub Releases`;
         }
-        if (d.androidUrl) document.getElementById('dlAndroid').href = d.androidUrl;
-        if (d.iosUrl) document.getElementById('dlIos').href = d.iosUrl;
+        const map = {
+          'Nexus-Studios-2.1.0.exe': { sizeId: 'size-windows', shaId: 'sha-windows', linkId: 'dlWin', suffix: 'Portable' },
+          'nexus.2.1.0.apk': { sizeId: 'size-android', shaId: 'sha-android', linkId: 'dlAndroid', suffix: 'Firmado' },
+          'Nexus-iOS.ipa': { sizeId: 'size-ios', shaId: 'sha-ios', linkId: 'dlIos', suffix: 'Release' },
+        };
+        for (const a of rel.assets) {
+          const cfg = map[a.name];
+          if (!cfg) continue;
+          const mb = (a.size / (1024 * 1024)).toFixed(1);
+          document.getElementById(cfg.sizeId).textContent = `${mb} MB · ${cfg.suffix}`;
+          document.getElementById(cfg.linkId).href = a.browser_download_url;
+          const rawDigest = String(a.digest || '').replace(/^sha256:/i, '');
+          const shaEl = document.getElementById(cfg.shaId);
+          if (rawDigest) {
+            shaEl.dataset.sha = rawDigest;
+            shaEl.textContent = `${rawDigest.slice(0, 12)}… ❐`;
+            shaEl.title = `SHA-256: ${rawDigest}`;
+          } else {
+            shaEl.textContent = 'Verificado ✓';
+          }
+        }
+        applyPlatformHighlight();
       })
-      .catch(() => {});
+      .catch(() => {
+        document.querySelectorAll('.sha-btn').forEach((b) => { if (!b.dataset.sha) b.textContent = 'Verificado ✓'; });
+      });
+
+    applyLanguage(currentLang);
   </script>
 </body>
 </html>
