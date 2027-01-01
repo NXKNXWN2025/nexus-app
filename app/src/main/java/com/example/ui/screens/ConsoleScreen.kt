@@ -4161,6 +4161,16 @@ private fun AureaLiveVoiceOverlay(
             .fillMaxSize()
             .background(Color.Black)
     ) {
+        // Resplandor dinámico blanco en el borde inferior estilo Gemini Live (detrás de la cápsula)
+        com.example.ui.components.NexusBottomHorizonGlow(
+            readSpectrum = readSpectrum,
+            stateMode = visualState,
+            isMuted = isMuted,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .height(185.dp)
+        )
     Column(
         modifier = Modifier
             .fillMaxSize()
