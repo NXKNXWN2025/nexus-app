@@ -21,6 +21,7 @@ const state = {
   userName: localStorage.getItem('nexus_user_name') || '',
   voiceName: localStorage.getItem('nexus_voice') || 'Aoede',
   language: localStorage.getItem('nexus_lang') || 'es',
+  reasoningMode: 'auto',
   socraticMirror: false,
   sessions: JSON.parse(localStorage.getItem('nexus_sessions') || '[]'),
   journal: JSON.parse(localStorage.getItem('nexus_journal') || '[]'),
@@ -88,23 +89,68 @@ function escapeHtml(str) {
   return String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
+function showToast(message) {
+  const stack = $('toastStack');
+  if (!stack) return;
+  const t = document.createElement('div');
+  t.className = 'nexus-toast';
+  t.textContent = message;
+  stack.appendChild(t);
+  setTimeout(() => { t.style.opacity = '0'; t.style.transition = 'opacity 0.25s'; setTimeout(() => t.remove(), 260); }, 2800);
+}
+
+let pendingConfirmAction = null;
+function openConfirmDialog(title, body, onConfirm) {
+  $('confirmTitle').textContent = title;
+  $('confirmBody').textContent = body;
+  pendingConfirmAction = onConfirm;
+  $('confirmModal').classList.remove('hidden');
+}
+
 function renderMarkdown(md) {
   const lines = String(md || '').split('\n');
   let html = '';
   let inList = false;
+  let tableRows = [];
   const fmt = (text) =>
     escapeHtml(text)
       .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
       .replace(/\*(.+?)\*/g, '<em>$1</em>')
       .replace(/`([^`]+)`/g, '<code>$1</code>');
 
+  const flushTable = () => {
+    if (tableRows.length === 0) return;
+    html += '<table class="md-table">';
+    tableRows.forEach((cells, idx) => {
+      const tag = idx === 0 ? 'th' : 'td';
+      html += `<tr>${cells.map((c) => `<${tag}>${fmt(c)}</${tag}>`).join('')}</tr>`;
+    });
+    html += '</table>';
+    tableRows = [];
+  };
+
   for (const raw of lines) {
     const line = raw.trim();
     if (!line) {
       if (inList) { html += '</ul>'; inList = false; }
+      flushTable();
       continue;
     }
-    if (line.startsWith('### ')) {
+    if (line.startsWith('|') && line.endsWith('|')) {
+      if (inList) { html += '</ul>'; inList = false; }
+      const cells = line.slice(1, -1).split('|').map((c) => c.trim());
+      if (cells.every((c) => /^:?-+:?$/.test(c))) continue;
+      tableRows.push(cells);
+      continue;
+    }
+    flushTable();
+    if (line === '---' || line === '***') {
+      if (inList) { html += '</ul>'; inList = false; }
+      html += '<hr />';
+    } else if (line.startsWith('> ')) {
+      if (inList) { html += '</ul>'; inList = false; }
+      html += `<blockquote>${fmt(line.slice(2))}</blockquote>`;
+    } else if (line.startsWith('### ')) {
       if (inList) { html += '</ul>'; inList = false; }
       html += `<h4>${fmt(line.slice(4))}</h4>`;
     } else if (line.startsWith('## ') || line.startsWith('# ')) {
@@ -119,6 +165,7 @@ function renderMarkdown(md) {
     }
   }
   if (inList) html += '</ul>';
+  flushTable();
   return html || `<p>${escapeHtml(md)}</p>`;
 }
 
@@ -271,12 +318,10 @@ function renderChatList(filter = '') {
     };
     div.querySelector('.btn-ren').onclick = (e) => {
       e.stopPropagation();
-      const next = prompt('Nuevo nombre del chat:', s.title);
-      if (next && next.trim()) {
-        s.title = next.trim().slice(0, 50);
-        persistState();
-        renderChatList($('chatSearchInput').value);
-      }
+      state.renamingSessionId = s.id;
+      $('renameInput').value = s.title;
+      $('renameModal').classList.remove('hidden');
+      setTimeout(() => $('renameInput').focus(), 20);
     };
     div.querySelector('.btn-del').onclick = (e) => {
       e.stopPropagation();
@@ -483,6 +528,7 @@ async function executeAiCompletion(session, aiMsg, attachments) {
     systemPrompt: sysPrompt,
     messages: history,
     language: state.language || 'es',
+    reasoningMode: state.reasoningMode || 'auto',
     socraticMirror: state.socraticMirror,
     relationshipGraph: relGraph,
     attachments: attachments.map((a) => ({ name: a.name, mimeType: a.mimeType, base64: a.base64 })),
@@ -1343,7 +1389,7 @@ function bindEvents() {
   $('btnNewChat').onclick = () => createNewSession();
   $('btnHeaderNewChat').onclick = () => createNewSession();
 
-  // Keyboard shortcuts (Ctrl+N, Ctrl+K, Ctrl+Space, Ctrl+Shift+H, Esc)
+  // Keyboard shortcuts (Ctrl+N, Ctrl+K, Ctrl+Space, Ctrl+Shift+H, Ctrl+Shift+F, Esc)
   window.addEventListener('keydown', (e) => {
     if ((e.ctrlKey || e.metaKey) && e.code === 'Space') {
       e.preventDefault();
@@ -1351,6 +1397,10 @@ function bindEvents() {
     } else if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'h') {
       e.preventDefault();
       $('privacyCurtain').classList.toggle('hidden');
+    } else if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'f') {
+      e.preventDefault();
+      document.body.classList.toggle('zen-mode');
+      $('btnZenToggle')?.classList.toggle('active', document.body.classList.contains('zen-mode'));
     } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'n') {
       e.preventDefault();
       createNewSession();
@@ -1363,8 +1413,101 @@ function bindEvents() {
       $('panicModal').classList.add('hidden');
       $('imgLightbox').classList.add('hidden');
       $('cmdModal').classList.add('hidden');
+      $('renameModal').classList.add('hidden');
+      $('confirmModal').classList.add('hidden');
     }
   });
+
+  // Zen Mode + Clinical Canvas Panel + Mode Pills + Custom Modals + Welcome Splash
+  if ($('btnZenToggle')) {
+    $('btnZenToggle').onclick = () => {
+      document.body.classList.toggle('zen-mode');
+      $('btnZenToggle').classList.toggle('active', document.body.classList.contains('zen-mode'));
+    };
+  }
+  if ($('btnCanvasToggle')) {
+    $('btnCanvasToggle').onclick = () => {
+      const open = $('chatCanvasPanel').classList.toggle('hidden');
+      $('btnCanvasToggle').classList.toggle('active', !open);
+    };
+  }
+  if ($('btnCloseCanvas')) {
+    $('btnCloseCanvas').onclick = () => {
+      $('chatCanvasPanel').classList.add('hidden');
+      $('btnCanvasToggle')?.classList.remove('active');
+    };
+  }
+  if ($('canvasNotesArea')) {
+    $('canvasNotesArea').value = localStorage.getItem('nexus_canvas_notes') || '';
+    $('canvasNotesArea').oninput = (e) => localStorage.setItem('nexus_canvas_notes', e.target.value);
+  }
+  if ($('btnCanvasCopy')) {
+    $('btnCanvasCopy').onclick = async () => {
+      await navigator.clipboard.writeText($('canvasNotesArea').value || '');
+      showToast('Notas del Canvas copiadas');
+    };
+  }
+  if ($('btnCanvasPdf')) {
+    $('btnCanvasPdf').onclick = () => exportClinicalPdf('Notas del Caso — Canvas Clínico', $('canvasNotesArea').value || 'Sin notas.', 'Nexus-Canvas-Notas.pdf');
+  }
+  if ($('btnCanvasSendToChat')) {
+    $('btnCanvasSendToChat').onclick = () => {
+      const txt = ($('canvasNotesArea').value || '').trim();
+      if (!txt) { showToast('Escribe notas en el Canvas primero'); return; }
+      sendChatMessage(`Analiza y estructura clínicamente estas notas del caso:\n\n${txt}`);
+    };
+  }
+
+  document.querySelectorAll('#chatModePills .mode-pill').forEach((p) => {
+    p.onclick = () => {
+      document.querySelectorAll('#chatModePills .mode-pill').forEach((x) => x.classList.remove('active'));
+      p.classList.add('active');
+      const m = p.dataset.mode;
+      state.reasoningMode = m === 'deep' ? 'deep' : 'auto';
+      state.socraticMirror = m === 'socratic';
+      showToast(`Modo activo: ${p.textContent}`);
+    };
+  });
+
+  // Rename & Confirm Modals
+  const closeRename = () => $('renameModal').classList.add('hidden');
+  if ($('btnCloseRename')) $('btnCloseRename').onclick = closeRename;
+  if ($('btnCancelRename')) $('btnCancelRename').onclick = closeRename;
+  if ($('btnConfirmRename')) {
+    $('btnConfirmRename').onclick = () => {
+      const val = $('renameInput').value.trim();
+      const s = state.sessions.find((x) => x.id === state.renamingSessionId);
+      if (s && val) {
+        s.title = val.slice(0, 50);
+        persistState();
+        renderChatList($('chatSearchInput').value);
+        showToast('Conversación renombrada');
+      }
+      closeRename();
+    };
+  }
+  const closeConfirm = () => { $('confirmModal').classList.add('hidden'); pendingConfirmAction = null; };
+  if ($('btnCloseConfirm')) $('btnCloseConfirm').onclick = closeConfirm;
+  if ($('btnCancelConfirm')) $('btnCancelConfirm').onclick = closeConfirm;
+  if ($('btnOkConfirm')) $('btnOkConfirm').onclick = () => { const fn = pendingConfirmAction; closeConfirm(); if (fn) fn(); };
+
+  // First-launch Welcome Splash
+  if (!localStorage.getItem('nexus_welcomed') && !state.email) {
+    $('welcomeOverlay')?.classList.remove('hidden');
+  }
+  if ($('btnWelcomeGuest')) {
+    $('btnWelcomeGuest').onclick = () => {
+      localStorage.setItem('nexus_welcomed', '1');
+      $('welcomeOverlay').classList.add('hidden');
+    };
+  }
+  if ($('btnWelcomeAuth')) {
+    $('btnWelcomeAuth').onclick = () => {
+      localStorage.setItem('nexus_welcomed', '1');
+      $('welcomeOverlay').classList.add('hidden');
+      $('authModal').classList.remove('hidden');
+    };
+  }
 
   // Privacy Curtain + Command Palette controls
   if ($('btnPrivacyLock')) $('btnPrivacyLock').onclick = () => $('privacyCurtain').classList.remove('hidden');
@@ -1442,7 +1585,7 @@ function bindEvents() {
   if ($('btnSaveScaleToPatient')) {
     $('btnSaveScaleToPatient').onclick = () => {
       const idx = $('scalePatientTarget').value;
-      if (idx === '') { alert('Selecciona primero un expediente (créalo en Expedientes y Honorarios).'); return; }
+      if (idx === '') { showToast('Selecciona primero un expediente'); return; }
       const p = state.patients[Number(idx)];
       const sc = (window.NEXUS_SCALES || []).find((s) => s.id === activeScaleId);
       if (!p || !sc) return;
@@ -1450,8 +1593,7 @@ function bindEvents() {
       if (!Array.isArray(p.scales)) p.scales = [];
       p.scales.push({ scaleId: sc.id, score, max: sc.questions.length * sc.maxPerItem, label: sc.interpret(score), date: new Date().toLocaleDateString() });
       persistState();
-      $('btnSaveScaleToPatient').textContent = 'Guardado ✓';
-      setTimeout(() => { $('btnSaveScaleToPatient').textContent = 'Guardar en expediente'; }, 1400);
+      showToast(`${sc.id} guardado en ${p.name}`);
     };
   }
 
@@ -1559,10 +1701,6 @@ function bindEvents() {
 
   // Chat controls
   $('chatSearchInput').oninput = (e) => renderChatList(e.target.value);
-  $('btnSocraticToggle').onclick = () => {
-    state.socraticMirror = !state.socraticMirror;
-    $('btnSocraticToggle').classList.toggle('active', state.socraticMirror);
-  };
   document.querySelectorAll('.quick-chip').forEach((chip) => {
     chip.onclick = () => sendChatMessage(chip.dataset.prompt);
   });
@@ -1907,12 +2045,18 @@ function bindEvents() {
       }
     } catch { $('backupStatusMsg').textContent = 'No se pudo restaurar.'; }
   };
-  $('btnDeleteAccount').onclick = async () => {
-    if (!state.token || !confirm('¿Seguro que deseas eliminar definitivamente tu cuenta de Nexus Studios?')) return;
-    try {
-      const res = await fetch(`${API_BASE}/api/auth/account`, { method: 'DELETE', headers: authHeaders() });
-      if (res.ok) { state.token = ''; state.email = ''; state.isPremium = false; persistState(); updateAccountUI(); alert('Cuenta eliminada.'); }
-    } catch {}
+  $('btnDeleteAccount').onclick = () => {
+    if (!state.token) { showToast('Inicia sesión primero'); return; }
+    openConfirmDialog(
+      'Eliminar cuenta definitivamente',
+      'Esta acción eliminará tu cuenta de Nexus Studios de forma permanente y no se puede deshacer.',
+      async () => {
+        try {
+          const res = await fetch(`${API_BASE}/api/auth/account`, { method: 'DELETE', headers: authHeaders() });
+          if (res.ok) { state.token = ''; state.email = ''; state.isPremium = false; persistState(); updateAccountUI(); showToast('Cuenta eliminada'); }
+        } catch { showToast('No se pudo eliminar la cuenta'); }
+      }
+    );
   };
 
   // Auth Modal (Login + Register + OTP)

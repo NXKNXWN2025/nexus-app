@@ -133,49 +133,79 @@
             <div class="chat-subtitle" data-i18n="clinicalAssistant">Asistente Clínico</div>
           </div>
           <div class="chat-header-actions">
-            <button id="btnSocraticToggle" class="pill-toggle" data-i18n="socraticMirror">Espejo Socrático</button>
+            <button id="btnZenToggle" class="pill-toggle" title="Modo Foco (Ctrl+Shift+F)">Foco</button>
+            <button id="btnCanvasToggle" class="pill-toggle" title="Abrir Inspector / Canvas Clínico">Canvas</button>
             <button id="btnHeaderNewChat" class="icon-btn" title="Nuevo chat (Ctrl+N)">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
             </button>
           </div>
         </div>
 
-        <div id="messagesContainer" class="messages-container">
-          <div id="emptyState" class="empty-state">
-            <div class="empty-psi">Ψ</div>
-            <h1 data-i18n="emptyGreeting">¿En qué puedo acompañarte hoy?</h1>
-            <p data-i18n="emptySub">Espacio confidencial de acompañamiento emocional y razonamiento clínico basado en evidencia.</p>
-            <div class="quick-prompts">
-              <button class="quick-chip" data-prompt="¿Cómo estructuro el examen mental en un caso de ansiedad?">Examen mental en ansiedad</button>
-              <button class="quick-chip" data-prompt="Me siento sobrecargado y no logro ordenar mis pensamientos hoy. Ayúdame paso a paso.">Ordenar pensamientos</button>
-              <button class="quick-chip" data-prompt="Guíame en un ejercicio breve de reestructuración cognitiva TCC para un pensamiento intrusivo.">Reestructuración TCC</button>
-              <button class="quick-chip" data-prompt="Ayúdame a redactar una nota clínica SOAP clara y profesional.">Redactar nota SOAP</button>
+        <div class="chat-workspace-split">
+          <div class="chat-main-col">
+            <div id="messagesContainer" class="messages-container">
+              <div id="emptyState" class="empty-state">
+                <div class="empty-psi">Ψ</div>
+                <h1 data-i18n="emptyGreeting">¿En qué puedo acompañarte hoy?</h1>
+                <p data-i18n="emptySub">Espacio confidencial de acompañamiento emocional y razonamiento clínico basado en evidencia.</p>
+                <div class="quick-prompts">
+                  <button class="quick-chip" data-prompt="¿Cómo estructuro el examen mental en un caso de ansiedad?">Examen mental en ansiedad</button>
+                  <button class="quick-chip" data-prompt="Me siento sobrecargado y no logro ordenar mis pensamientos hoy. Ayúdame paso a paso.">Ordenar pensamientos</button>
+                  <button class="quick-chip" data-prompt="Guíame en un ejercicio breve de reestructuración cognitiva TCC para un pensamiento intrusivo.">Reestructuración TCC</button>
+                  <button class="quick-chip" data-prompt="Ayúdame a redactar una nota clínica SOAP clara y profesional.">Redactar nota SOAP</button>
+                </div>
+              </div>
+              <div id="messagesList" class="messages-list"></div>
+            </div>
+
+            <div id="attachmentsStrip" class="attachments-strip hidden"></div>
+
+            <div class="composer-wrap">
+              <div class="composer-mode-bar">
+                <div class="mode-pills" id="chatModePills">
+                  <button class="mode-pill active" data-mode="auto">Estándar</button>
+                  <button class="mode-pill" data-mode="deep">Clínico Profundo</button>
+                  <button class="mode-pill" data-mode="socratic">Espejo Socrático</button>
+                </div>
+                <span style="font-size:11px;color:var(--text-3);">Enter enviar · Shift+Enter nueva línea</span>
+              </div>
+              <div class="composer-capsule">
+                <input id="fileInput" type="file" multiple accept="image/*,.pdf,.txt,.md,.csv" hidden />
+                <button id="btnAttach" class="composer-plus" title="Adjuntar hasta 15 archivos">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                </button>
+                <textarea id="chatInput" rows="1" placeholder="Escribe a NEXUS…"></textarea>
+                <button id="btnStopGen" class="composer-stop hidden" title="Detener generación">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><rect x="5" y="5" width="14" height="14" rx="2"/></svg>
+                </button>
+                <button id="btnSend" class="composer-send hidden" title="Enviar mensaje">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg>
+                </button>
+                <button id="btnOpenLive" class="composer-wave" title="Iniciar Voz en Tiempo Real">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#000000" stroke-width="2.2" stroke-linecap="round">
+                    <line x1="5" y1="10" x2="5" y2="14"/><line x1="9" y1="6" x2="9" y2="18"/><line x1="13" y1="8" x2="13" y2="16"/><line x1="17" y1="5" x2="17" y2="19"/><line x1="21" y1="10" x2="21" y2="14"/>
+                  </svg>
+                </button>
+              </div>
             </div>
           </div>
-          <div id="messagesList" class="messages-list"></div>
-        </div>
 
-        <div id="attachmentsStrip" class="attachments-strip hidden"></div>
-
-        <div class="composer-wrap">
-          <div class="composer-capsule">
-            <input id="fileInput" type="file" multiple accept="image/*,.pdf,.txt,.md,.csv" hidden />
-            <button id="btnAttach" class="composer-plus" title="Adjuntar hasta 15 archivos">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-            </button>
-            <textarea id="chatInput" rows="1" placeholder="Escribe a NEXUS…"></textarea>
-            <button id="btnStopGen" class="composer-stop hidden" title="Detener generación">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><rect x="5" y="5" width="14" height="14" rx="2"/></svg>
-            </button>
-            <button id="btnSend" class="composer-send hidden" title="Enviar mensaje">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg>
-            </button>
-            <button id="btnOpenLive" class="composer-wave" title="Iniciar Voz en Tiempo Real">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#000000" stroke-width="2.2" stroke-linecap="round">
-                <line x1="5" y1="10" x2="5" y2="14"/><line x1="9" y1="6" x2="9" y2="18"/><line x1="13" y1="8" x2="13" y2="16"/><line x1="17" y1="5" x2="17" y2="19"/><line x1="21" y1="10" x2="21" y2="14"/>
-              </svg>
-            </button>
-          </div>
+          <!-- Right-Side Split Clinical Canvas / Inspector Panel -->
+          <aside id="chatCanvasPanel" class="chat-canvas-panel hidden">
+            <div style="display:flex;align-items:center;justify-content:space-between;">
+              <div>
+                <div class="card-badge">Canvas Clínico</div>
+                <h3 style="font-size:15px;margin-top:2px;">Notas y Contexto del Caso</h3>
+              </div>
+              <button id="btnCloseCanvas" class="icon-btn-sm">✕</button>
+            </div>
+            <textarea id="canvasNotesArea" class="textarea-input" style="flex:1;resize:none;line-height:1.6;" placeholder="Toma notas paralelas mientras conversas con Nexus: hipótesis clínicas, observaciones, puntos clave o borrador SOAP…"></textarea>
+            <div style="display:flex;gap:8px;">
+              <button id="btnCanvasCopy" class="btn-outline-sm" style="flex:1;">Copiar</button>
+              <button id="btnCanvasPdf" class="btn-solid-sm" style="flex:1;">Exportar PDF</button>
+            </div>
+            <button id="btnCanvasSendToChat" class="btn-outline-sm full">Analizar estas notas en el chat</button>
+          </aside>
         </div>
       </section>
 
@@ -889,6 +919,53 @@ Fecha: ________________   Firma: ________________</textarea>
     <p style="font-size:13.5px;color:var(--text-3);max-width:340px;">Pantalla oculta en modo privacidad. Pulsa el botón o presiona Ctrl+Shift+H para continuar.</p>
     <button id="btnUnlockPrivacy" class="btn-solid" style="margin-top:6px;">Desbloquear espacio</button>
   </div>
+
+  <!-- CUSTOM RENAME MODAL (replaces native prompt) -->
+  <div id="renameModal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3>Renombrar conversación</h3>
+        <button id="btnCloseRename" class="icon-btn-sm">✕</button>
+      </div>
+      <input id="renameInput" class="text-input full" type="text" placeholder="Nombre de la conversación…" />
+      <div style="display:flex;gap:8px;justify-content:flex-end;">
+        <button id="btnCancelRename" class="btn-outline-sm">Cancelar</button>
+        <button id="btnConfirmRename" class="btn-solid-sm">Guardar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- CUSTOM CONFIRM MODAL (replaces native confirm) -->
+  <div id="confirmModal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="confirmTitle">Confirmar acción</h3>
+        <button id="btnCloseConfirm" class="icon-btn-sm">✕</button>
+      </div>
+      <p id="confirmBody" class="modal-sub"></p>
+      <div style="display:flex;gap:8px;justify-content:flex-end;">
+        <button id="btnCancelConfirm" class="btn-outline-sm">Cancelar</button>
+        <button id="btnOkConfirm" class="btn-solid-sm">Confirmar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- FIRST-LAUNCH EDITORIAL WELCOME OVERLAY -->
+  <div id="welcomeOverlay" class="welcome-overlay hidden">
+    <div class="welcome-card">
+      <div class="empty-psi" style="margin:0;">Ψ</div>
+      <div class="card-badge" style="letter-spacing:0.22em;">NEXUS STUDIOS · DESKTOP</div>
+      <h1 style="font-size:30px;font-weight:500;letter-spacing:-0.03em;line-height:1.15;">Acompañamiento emocional y práctica clínica en tu escritorio.</h1>
+      <p style="font-size:14px;color:var(--text-2);line-height:1.6;">Conversación guiada en tiempo real, voz de estudio, herramientas de bienestar y suite clínica profesional en una interfaz monocromática libre de distracciones.</p>
+      <div class="welcome-actions">
+        <button id="btnWelcomeAuth" class="btn-solid">Iniciar sesión / Crear cuenta</button>
+        <button id="btnWelcomeGuest" class="btn-outline-sm">Continuar como invitado</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MONOCHROME TOAST STACK -->
+  <div id="toastStack" class="toast-stack"></div>
 
   <script src="i18n.js"></script>
   <script src="app.js"></script>
