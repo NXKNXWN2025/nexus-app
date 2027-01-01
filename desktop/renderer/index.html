@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NEXUS — Asistente Clínico</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- Custom Frameless Titlebar -->
+  <header class="titlebar">
+    <div class="titlebar-drag">
+      <span class="psi-mark">Ψ</span>
+      <span class="titlebar-brand">NEXUS</span>
+      <span class="titlebar-sub">Asistente Clínico</span>
+      <span id="versionPill" class="version-pill">v2.1.0</span>
+    </div>
+    <div class="titlebar-controls">
+      <button id="btnMin" class="win-btn" title="Minimizar" aria-label="Minimizar">─</button>
+      <button id="btnMax" class="win-btn" title="Maximizar" aria-label="Maximizar">□</button>
+      <button id="btnClose" class="win-btn win-close" title="Cerrar" aria-label="Cerrar">✕</button>
+    </div>
+  </header>
+
+  <!-- Update Banner (only shown if backend reports newer version) -->
+  <div id="updateBanner" class="update-banner hidden">
+    <span id="updateBannerText">Nueva actualización disponible.</span>
+    <button id="btnDownloadUpdate" class="btn-solid-sm">Actualizar ahora</button>
+  </div>
+
+  <div class="app-shell">
+    <!-- Left Sidebar -->
+    <aside id="sidebar" class="sidebar">
+      <div class="sidebar-top">
+        <button id="btnNewChat" class="btn-new-chat">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>
+          <span>Nueva conversación</span>
+        </button>
+        <div class="nav-tabs">
+          <button class="nav-tab active" data-view="chat">Chat Clínico</button>
+          <button class="nav-tab" data-view="lab">Laboratorio</button>
+          <button class="nav-tab" data-view="settings">Ajustes</button>
+        </div>
+      </div>
+
+      <div class="sidebar-search">
+        <input id="chatSearchInput" type="text" placeholder="Buscar conversaciones..." />
+      </div>
+
+      <div id="chatList" class="chat-list"></div>
+
+      <div class="sidebar-footer">
+        <div class="user-card" id="userCard">
+          <div class="user-avatar" id="userAvatar">Ψ</div>
+          <div class="user-meta">
+            <div class="user-name" id="userNameLabel">Modo Invitado</div>
+            <div class="user-sub" id="userSubLabel">Conectar cuenta Nexus</div>
+          </div>
+          <button id="btnOpenAuth" class="icon-btn-sm" title="Cuenta">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><polyline points="10 17 15 12 10 7"/><line x1="15" y1="12" x2="3" y2="12"/></svg>
+          </button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Workspace -->
+    <main class="main-stage">
+      <!-- VIEW: CHAT -->
+      <section id="viewChat" class="view active">
+        <div class="chat-header">
+          <button id="btnToggleSidebar" class="icon-btn" title="Mostrar u ocultar menú">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><line x1="4" y1="8" x2="20" y2="8"/><line x1="4" y1="16" x2="14" y2="16"/></svg>
+          </button>
+          <div class="chat-header-center">
+            <div class="chat-brand-row">
+              <span class="psi-header">Ψ</span>
+              <span class="nexus-wordmark" id="headerAssistantName">NEXUS</span>
+            </div>
+            <div class="chat-subtitle">Asistente Clínico</div>
+          </div>
+          <div class="chat-header-actions">
+            <button id="btnSocraticToggle" class="pill-toggle" title="Activa el Espejo Socrático para detectar patrones">
+              Espejo Socrático
+            </button>
+            <button id="btnHeaderNewChat" class="icon-btn" title="Nuevo chat">
+              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <div id="messagesContainer" class="messages-container">
+          <div id="emptyState" class="empty-state">
+            <div class="empty-psi">Ψ</div>
+            <h1 id="emptyGreeting">¿En qué puedo acompañarte hoy?</h1>
+            <p>Espacio confidencial de acompañamiento emocional y razonamiento clínico basado en evidencia.</p>
+            <div class="quick-prompts">
+              <button class="quick-chip" data-prompt="¿Cómo estructuro el examen mental en un caso de ansiedad?">Examen mental en ansiedad</button>
+              <button class="quick-chip" data-prompt="Me siento abrumado y no logro ordenar mis pensamientos hoy. Ayúdame paso a paso.">Ordenar pensamientos</button>
+              <button class="quick-chip" data-prompt="Guíame en un ejercicio breve de reestructuración cognitiva TCC para un pensamiento intrusivo.">Reestructuración TCC</button>
+              <button class="quick-chip" data-prompt="Ayúdame a redactar una nota clínica SOAP clara y profesional.">Redactar nota SOAP</button>
+            </div>
+          </div>
+          <div id="messagesList" class="messages-list"></div>
+        </div>
+
+        <!-- Pending attachments strip -->
+        <div id="attachmentsStrip" class="attachments-strip hidden"></div>
+
+        <!-- Floating Capsule Composer -->
+        <div class="composer-wrap">
+          <div class="composer-capsule">
+            <input id="fileInput" type="file" multiple accept="image/*,.pdf,.txt,.md,.csv" hidden />
+            <button id="btnAttach" class="composer-plus" title="Adjuntar imágenes o documentos (hasta 15)">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+            </button>
+            <textarea id="chatInput" rows="1" placeholder="Escribe a NEXUS..."></textarea>
+            <button id="btnStopGen" class="composer-stop hidden" title="Detener generación">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><rect x="5" y="5" width="14" height="14" rx="2"/></svg>
+            </button>
+            <button id="btnSend" class="composer-send hidden" title="Enviar mensaje">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg>
+            </button>
+            <button id="btnOpenLive" class="composer-wave" title="Iniciar conversación por voz en vivo">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#000000" stroke-width="2.2" stroke-linecap="round">
+                <line x1="5" y1="10" x2="5" y2="14"/>
+                <line x1="9" y1="6" x2="9" y2="18"/>
+                <line x1="13" y1="8" x2="13" y2="16"/>
+                <line x1="17" y1="5" x2="17" y2="19"/>
+                <line x1="21" y1="10" x2="21" y2="14"/>
+              </svg>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW: CLINICAL LAB -->
+      <section id="viewLab" class="view">
+        <div class="section-header">
+          <div>
+            <h2>Laboratorio Clínico & Bienestar</h2>
+            <p>Herramientas prácticas conectadas al motor clínico de Nexus Studios.</p>
+          </div>
+        </div>
+
+        <div class="lab-grid">
+          <div class="lab-card" data-tool="panic">
+            <div class="lab-card-badge">Bienestar</div>
+            <h3>Protocolo de Pánico 1-Toque</h3>
+            <p>Respiración fisiológica 4-2-6 sincronizada con ondas de seda y guía de anclaje 5-4-3-2-1.</p>
+            <button class="btn-outline-sm">Iniciar protocolo</button>
+          </div>
+          <div class="lab-card" data-tool="whatsapp">
+            <div class="lab-card-badge">Relaciones</div>
+            <h3>Análisis de Conversaciones</h3>
+            <p>Analiza un diálogo para detectar estilo de apego, carga emocional y 3 respuestas asertivas listas para copiar.</p>
+            <button class="btn-outline-sm">Analizar texto</button>
+          </div>
+          <div class="lab-card" data-tool="roleplay">
+            <div class="lab-card-badge">Entrenamiento</div>
+            <h3>Roleplay Terapéutico</h3>
+            <p>Ensaya una conversación difícil y recibe retroalimentación clínica y comunicación no violenta.</p>
+            <button class="btn-outline-sm">Abrir simulador</button>
+          </div>
+          <div class="lab-card" data-tool="soap">
+            <div class="lab-card-badge">Profesional</div>
+            <h3>Consulta → Nota SOAP</h3>
+            <p>Convierte la transcripción o notas de una sesión en historia clínica estructurada con ejes DSM-5-TR / CIE-11.</p>
+            <button class="btn-outline-sm">Generar SOAP</button>
+          </div>
+        </div>
+
+        <div id="labWorkspace" class="lab-workspace hidden">
+          <div class="lab-workspace-head">
+            <h3 id="labWorkspaceTitle">Herramienta</h3>
+            <button id="btnCloseLabTool" class="icon-btn-sm">✕</button>
+          </div>
+          <p id="labWorkspaceDesc" class="lab-workspace-desc"></p>
+          <textarea id="labInput" rows="5" placeholder="Escribe o pega el texto aquí..."></textarea>
+          <div class="lab-workspace-actions">
+            <button id="btnRunLabTool" class="btn-solid">Analizar con Nexus</button>
+          </div>
+          <div id="labOutput" class="lab-output hidden"></div>
+        </div>
+      </section>
+
+      <!-- VIEW: SETTINGS -->
+      <section id="viewSettings" class="view">
+        <div class="section-header">
+          <div>
+            <h2>Ajustes de Nexus Studios</h2>
+            <p>Personaliza tu asistente, voz neuronal e idioma de trabajo.</p>
+          </div>
+        </div>
+
+        <div class="settings-panel">
+          <div class="setting-row">
+            <div>
+              <div class="setting-title">Nombre del asistente</div>
+              <div class="setting-desc">El asistente reconocerá y usará este nombre en chat y voz en vivo.</div>
+            </div>
+            <input id="settingAssistantName" class="text-input" type="text" placeholder="Áurea" />
+          </div>
+
+          <div class="setting-row">
+            <div>
+              <div class="setting-title">Tu nombre</div>
+              <div class="setting-desc">Para personalizar las sesiones clínicas y de acompañamiento.</div>
+            </div>
+            <input id="settingUserName" class="text-input" type="text" placeholder="Tu nombre" />
+          </div>
+
+          <div class="setting-row">
+            <div>
+              <div class="setting-title">Voz Neuronal de Estudio</div>
+              <div class="setting-desc">Usada al escuchar respuestas del chat y durante Voz en Vivo.</div>
+            </div>
+            <select id="settingVoice" class="select-input">
+              <option value="Aoede">Aoede (Cálida · Femenina)</option>
+              <option value="Kore">Kore (Clara · Femenina)</option>
+              <option value="Leda">Leda (Serena · Femenina)</option>
+              <option value="Zephyr">Zephyr (Brillante · Neutra)</option>
+              <option value="Puck">Puck (Cercana · Masculina)</option>
+              <option value="Fenrir">Fenrir (Profunda · Masculina)</option>
+              <option value="Orus">Orus (Firme · Masculina)</option>
+              <option value="Charon">Charon (Pausada · Masculina)</option>
+            </select>
+          </div>
+
+          <div class="setting-row">
+            <div>
+              <div class="setting-title">Idioma</div>
+              <div class="setting-desc">Idioma principal de respuesta del asistente clínico.</div>
+            </div>
+            <select id="settingLang" class="select-input">
+              <option value="es">Español</option>
+              <option value="en">English</option>
+              <option value="de">Deutsch</option>
+              <option value="fr">Français</option>
+              <option value="pt">Português</option>
+              <option value="it">Italiano</option>
+            </select>
+          </div>
+
+          <div class="setting-row">
+            <div>
+              <div class="setting-title">Portal Oficial y Actualizaciones</div>
+              <div class="setting-desc">Nexus Studios Desktop v2.1.0 · Conectado a producción.</div>
+            </div>
+            <button id="btnOpenPortal" class="btn-outline-sm">Abrir portal web</button>
+          </div>
+
+          <div class="settings-actions">
+            <button id="btnSaveSettings" class="btn-solid">Guardar cambios</button>
+            <span id="settingsSavedMsg" class="saved-msg hidden">Guardado ✓</span>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- LIVE VOICE OVERLAY (Pure Black + Dynamic Silk Waves) -->
+  <div id="liveOverlay" class="live-overlay hidden">
+    <div class="live-topbar">
+      <div class="live-brand">
+        <span class="psi-header">Ψ</span>
+        <span class="nexus-wordmark" id="liveAssistantLabel">NEXUS</span>
+        <span class="live-badge"><span class="live-dot"></span> Live</span>
+      </div>
+      <div class="live-top-right">
+        <select id="liveVoiceQuick" class="select-pill">
+          <option value="Aoede">Aoede</option>
+          <option value="Kore">Kore</option>
+          <option value="Leda">Leda</option>
+          <option value="Zephyr">Zephyr</option>
+          <option value="Puck">Puck</option>
+          <option value="Fenrir">Fenrir</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="live-center">
+      <div class="live-status-row">
+        <span id="liveStatusText">Escuchando</span>
+        <span class="mini-bars" id="liveMiniBars"><i></i><i></i><i></i></span>
+      </div>
+      <p id="liveTranscriptPreview" class="live-transcript"></p>
+      <div id="liveTextFallback" class="live-quick-input hidden">
+        <input id="liveManualInput" type="text" placeholder="Escribe para hablar en vivo si tu PC no tiene micrófono..." />
+        <button id="btnLiveManualSend" class="btn-solid-sm">Hablar</button>
+      </div>
+    </div>
+
+    <canvas id="silkWaveCanvas" class="silk-canvas"></canvas>
+
+    <div class="live-dock">
+      <button id="btnLiveModeToggle" class="dock-btn" title="Alternar entrada por teclado">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="6" y1="10" x2="6.01" y2="10"/><line x1="10" y1="10" x2="10.01" y2="10"/><line x1="14" y1="10" x2="14.01" y2="10"/><line x1="18" y1="10" x2="18.01" y2="10"/><line x1="8" y1="15" x2="16" y2="15"/></svg>
+      </button>
+      <button id="btnLivePause" class="dock-btn" title="Pausar / Interrumpir voz">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="9" y1="6" x2="9" y2="18"/><line x1="15" y1="6" x2="15" y2="18"/></svg>
+      </button>
+      <button id="btnLiveMic" class="dock-btn active" title="Activar o silenciar micrófono">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/></svg>
+      </button>
+      <button id="btnCloseLive" class="dock-btn dock-close" title="Finalizar sesión en vivo">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#000000" stroke-width="2.2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+  </div>
+
+  <!-- AUTH MODAL -->
+  <div id="authModal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3>Cuenta Nexus Studios</h3>
+        <button id="btnCloseAuth" class="icon-btn-sm">✕</button>
+      </div>
+      <p class="modal-sub">Inicia sesión con tu cuenta de Nexus para sincronizar tu perfil y acceso.</p>
+      <input id="authEmail" class="text-input full" type="email" placeholder="Correo electrónico" />
+      <input id="authPassword" class="text-input full" type="password" placeholder="Contraseña" />
+      <div id="authError" class="error-text hidden"></div>
+      <div class="modal-actions">
+        <button id="btnAuthLogin" class="btn-solid full">Iniciar sesión</button>
+        <button id="btnAuthLogout" class="btn-outline-sm full hidden">Cerrar sesión</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- PANIC BREATHING MODAL -->
+  <div id="panicModal" class="live-overlay hidden">
+    <div class="live-topbar">
+      <div class="live-brand">
+        <span class="psi-header">Ψ</span>
+        <span class="nexus-wordmark">CALMA · 4-2-6</span>
+      </div>
+      <button id="btnClosePanic" class="dock-btn dock-close">✕</button>
+    </div>
+    <div class="live-center">
+      <div id="panicCircle" class="panic-circle"></div>
+      <h2 id="panicPhaseText" class="panic-phase">Inhala despacio...</h2>
+      <p id="panicSubText" class="live-transcript">4 segundos inhalando · 2 sosteniendo · 6 exhalando</p>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

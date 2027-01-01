@@ -1,7 +1,9 @@
 # NEXUS — Nexus Studios
 
-Plataforma multiplataforma de **acompañamiento emocional, terapia sistémica por voz y suite clínica psicológica** (**Android** e **iOS**), diseñada con una interfaz minimalista monocromática de alto contraste en negro y blanco.
+Plataforma multiplataforma de **acompañamiento emocional, terapia sistémica por voz y suite clínica psicológica** (**Windows**, **Android** e **iOS**), diseñada con una interfaz minimalista monocromática de alto contraste en negro y blanco.
 
+- **Portal Oficial Web:** [nxknxwn2025.github.io/nexus-app](https://nxknxwn2025.github.io/nexus-app/)
+- **Windows Desktop:** `Nexus-Studios-2.1.0.exe` (Aplicación de escritorio nativa para Windows 10/11)
 - **Android ID:** `com.nexus.studios` (Kotlin · Jetpack Compose · Material 3)
 - **iOS Bundle ID:** `com.nexus.studios.ios` (Swift · SwiftUI nativo)
 - **Backend:** Node.js · Express · Prisma ORM · PostgreSQL serverless (Neon)
@@ -13,16 +15,17 @@ Plataforma multiplataforma de **acompañamiento emocional, terapia sistémica po
 
 | Plataforma | Archivo | Requisitos | Enlace directo |
 | :--- | :--- | :--- | :--- |
+| **Windows (Escritorio)** | `Nexus-Studios-2.1.0.exe` | Windows 10 / 11 (64-bit) | [Descargar EXE](https://github.com/NXKNXWN2025/nexus-app/releases/download/v2.1.0/Nexus-Studios-2.1.0.exe) |
 | **Android** | `nexus.2.1.0.apk` | Android 8.0+ (ARM64 / ARMv7, firma permanente) | [Descargar APK](https://github.com/NXKNXWN2025/nexus-app/releases/download/v2.1.0/nexus.2.1.0.apk) |
 | **Apple / iOS** | `Nexus-iOS.ipa` | iOS 16.0+ (iPhone) | [Descargar IPA](https://github.com/NXKNXWN2025/nexus-app/releases/download/v2.1.0/Nexus-iOS.ipa) |
 
-Ver lanzamiento completo: **[Releases `v2.1.0`](https://github.com/NXKNXWN2025/nexus-app/releases/tag/v2.1.0)**
+Portal oficial de descargas: **[https://nxknxwn2025.github.io/nexus-app/](https://nxknxwn2025.github.io/nexus-app/)** · Ver lanzamiento completo: **[Releases `v2.1.0`](https://github.com/NXKNXWN2025/nexus-app/releases/tag/v2.1.0)**
 
 ---
 
 ## Novedades principales (v2.1.0)
 
-### 1. Motor de Inteligencia Psicológica Profunda (500% Clinical Core)
+### 1. Motor de Inteligencia Psicológica Clínica
 - **Formulación Clínica Integrativa (5Ps + A-B-C):** integra automáticamente en chat y voz en vivo criterios de **TCC (Beck/Ellis)**, **ACT (Hexaflex)**, **DBT (TIPP, análisis en cadena, DEAR MAN)**, **Terapia de Esquemas (Young)**, **Teoría del Apego**, **EFT**, **Terapia Sistémica**, **Teoría Polivagal** y semiología **DSM-5-TR / CIE-11**.
 - **Modo Espejo Socrático:** activable en 1 toque para cruzar tu historial y señalar con calidez contradicciones, ciclos repetitivos y puntos ciegos.
 - **Razonamiento profundo automático:** activa `thinkingLevel: medium` (hasta `3584` tokens) para consultas clínicas, diagnósticos diferenciales, apego, trauma, gaslighting, roleplay o genograma.
@@ -52,14 +55,14 @@ Ver lanzamiento completo: **[Releases `v2.1.0`](https://github.com/NXKNXWN2025/n
 - **Cápsulas del Futuro (`7 / 30 / 90 días` · `POST /api/ai/capsule-reflection`):** cartas selladas con análisis de evolución IA al desbloquearse.
 - **Escucha Ambiental de Consulta Presencial → Historia Clínica + SOAP + DSM-5-TR/CIE-11 + PDF nativo** (`POST /api/ai/ambient-consultation`, Modo Profesional).
 
-### 2. Chat Multimodal y Productividad
+### 5. Chat Multimodal y Productividad
 - **Hasta 15 archivos adjuntos por mensaje** (imágenes, fotos de cámara, PDFs, documentos y notas de voz).
 - **Presentación moderna de fotografías** sin marcos blancos, con visor a pantalla completa en negro puro.
 - **Búsqueda global** en todos los hilos y mensajes.
 - **Estado sin conexión en tiempo real** con banner y botón de **Reintentar** en 1 toque.
 - **Historial persistente** con fijado de conversaciones, renombrado y exportación/respaldo.
 
-### 3. Espacio Personal y Bienestar
+### 6. Espacio Personal y Bienestar
 - **Respiración guiada**, **anclaje 5-4-3-2-1** y **ordenar un pensamiento** conectados al chat.
 - **Terapia interpersonal con contactos cercanos:** abre un chat dedicado para trabajar pendientes o vínculos con una persona específica.
 - **Hábitos diarios, sueño y medicación** integrados en el resumen semanal y contexto de acompañamiento.
@@ -67,12 +70,12 @@ Ver lanzamiento completo: **[Releases `v2.1.0`](https://github.com/NXKNXWN2025/n
 - **Banner automático de apoyo en crisis** en 6 idiomas con líneas de ayuda para **13 países** y acceso en 1 toque a llamada o mensaje a un contacto de confianza.
 - **Panel de progreso semanal** unificado en iOS y Android (racha de check-ins, gráfica de 7 días y hábitos).
 
-### 4. Espacio Profesional y Estudiantes (DSM-5-TR / CIE-11)
+### 7. Espacio Profesional y Estudiantes (DSM-5-TR / CIE-11)
 - **Suite clínica modular** con **notas SOAP**, verificador DSM-5-TR / CIE-11, Examen del Estado Mental, calculadora psicométrica (percentiles, T y Z), plan de seguridad Stanley-Brown, planificador terapéutico, detector de distorsiones cognitivas, glosario de semiología, maniobras ante resistencia, simulador de casos y flashcards de diagnóstico diferencial.
 - **7 escalas psicométricas oficiales:** `PHQ-9`, `GAD-7`, `C-SSRS`, `PCL-5`, `ISI`, `AUDIT` y `ASRS`.
 - **Expedientes y gestión de consulta:** evolución longitudinal, red familiar, control de asistencia/honorarios y **generación de informes y consentimientos en PDF** firmados.
 
-### 5. Seguridad, Pagos y Distribución Continua
+### 8. Seguridad, Pagos y Distribución Continua
 - **Cifrado y privacidad:** SQLCipher (AES-256) y `EncryptedSharedPreferences` en Android; Keychain + `LocalAuthentication` (**Face ID / Huella / PIN**) en iOS; **sincronización en la nube cifrada extremo a extremo (AES-256-GCM)**.
 - **Gestión de cuenta:** verificación por correo OTP (con bloqueo tras 5 intentos fallidos) y **eliminación definitiva de cuenta** respetando el registro antifraude de cupones.
 - **Cupones promocionales de uso único:** validación server-side por cuenta normalizada e identificador de hardware (`Keychain` / `ANDROID_ID`) con protección contra condiciones de carrera (`P2002`).

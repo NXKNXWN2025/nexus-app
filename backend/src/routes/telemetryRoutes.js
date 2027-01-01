@@ -32,15 +32,21 @@ function getVersionHandler(req, res) {
     minSupportedVersion: process.env.APP_MIN_VERSION || '2.1.0',
     forceUpdate: process.env.APP_FORCE_UPDATE !== 'false',
     repoUrl,
+    webUrl:
+      process.env.APP_WEB_URL ||
+      'https://nxknxwn2025.github.io/nexus-app/',
     androidUrl:
       process.env.APP_ANDROID_URL ||
       'https://github.com/NXKNXWN2025/nexus-app/releases/download/v2.1.0/nexus.2.1.0.apk',
     iosUrl:
       process.env.APP_IOS_URL ||
       'https://github.com/NXKNXWN2025/nexus-app/releases/download/v2.1.0/Nexus-iOS.ipa',
+    windowsUrl:
+      process.env.APP_WINDOWS_URL ||
+      'https://github.com/NXKNXWN2025/nexus-app/releases/download/v2.1.0/Nexus-Studios-2.1.0.exe',
     releaseNotes:
       process.env.APP_RELEASE_NOTES ||
-      'Nexus Studios v2.1.0: Motor Clínico 500% (5Ps, TCC/ACT/DBT/EFT/Apego/Polivagal), nuevo Chat editorial con lectura por voz neuronal de IA, Chat en Vivo con ondas de seda dinámicas, Pánico 1-Toque, Análisis de Chats WhatsApp, Roleplay Terapéutico, Mapa de Vínculos, Entrenador TCC, Búsqueda Semántica, Cápsulas del Futuro y Consulta→SOAP PDF.',
+      'Esta versión incluye el nuevo diseño editorial del chat, lectura por voz neuronal en tiempo real, mejoras en el asistente clínico y nuevas herramientas de bienestar emocional. Actualiza para continuar disfrutando de la mejor experiencia en Nexus Studios.',
     checkedAt: new Date().toISOString(),
   });
 }

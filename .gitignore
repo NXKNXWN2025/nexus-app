@@ -19,7 +19,11 @@ backend/.env
 .private_keys/
 node_modules/
 backend/node_modules/
+desktop/node_modules/
+desktop/dist/
 debug.keystore
 *.jks
 *.keystore
 *.apk
+*.ipa
+*.exe

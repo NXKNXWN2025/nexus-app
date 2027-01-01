@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * Nexus Clinical Psychology Intelligence Core (Nivel Posgrado / 500%)
+ * Nexus Clinical Psychology Intelligence Core (Nivel Posgrado)
  * Marco integrativo basado en evidencia: 5Ps, TCC, ACT, DBT, EFT, Esquemas,
  * Teoría del Apego, Teoría Polivagal, Terapia Sistémica y DSM-5-TR / CIE-11.
  */

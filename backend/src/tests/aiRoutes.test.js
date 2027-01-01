@@ -449,7 +449,7 @@ describe('AI Proxy Routes (/api/ai)', () => {
     expect(res.body.code).toBe('EMPTY_TEXT');
   });
 
-  test('Motor Clínico 500%: inyecta 5Ps, Espejo Socrático, Genograma y expone los 5 endpoints avanzados', async () => {
+  test('Motor Clínico Avanzado: inyecta 5Ps, Espejo Socrático, Genograma y expone los 5 endpoints avanzados', async () => {
     axios.post.mockResolvedValue({
       data: {
         candidates: [{ content: { parts: [{ text: 'Análisis clínico profundo completado.' }] } }],

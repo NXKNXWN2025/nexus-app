@@ -1,0 +1,44 @@
+{
+  "name": "nexus-studios-desktop",
+  "version": "2.1.0",
+  "description": "Nexus Studios — Asistente Clínico y Suite de Bienestar Emocional para Windows",
+  "author": "Nexus Studios",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "icon": "node generate-icon.js",
+    "build:win": "node generate-icon.js && electron-builder --win portable --x64"
+  },
+  "build": {
+    "appId": "com.nexus.studios.desktop",
+    "productName": "Nexus Studios",
+    "artifactName": "Nexus-Studios-${version}.exe",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "renderer/**/*",
+      "assets/icon.ico",
+      "assets/icon.png"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "portable",
+          "arch": ["x64"]
+        }
+      ],
+      "icon": "assets/icon.ico",
+      "publisherName": "Nexus Studios"
+    },
+    "portable": {
+      "artifactName": "Nexus-Studios-${version}.exe"
+    }
+  },
+  "devDependencies": {
+    "electron": "^35.1.5",
+    "electron-builder": "^26.0.12"
+  }
+}

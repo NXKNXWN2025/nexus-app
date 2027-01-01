@@ -865,7 +865,7 @@ function buildLiveSystemPrompt({
     extraContextLines.push(`Mapa de vínculos del usuario (tenlo presente al responder):\n${cleanRelGraph}`);
   }
   extraContextLines.push('');
-  extraContextLines.push('Base clínica profunda (500%): integra silenciosamente criterios de TCC, ACT, DBT, Apego, Esquemas, EFT y regulación polivagal; adapta tu ritmo vocal y calidez si percibes aceleración, tensión o bloqueo en la voz del usuario.');
+  extraContextLines.push('Base clínica avanzada: integra silenciosamente criterios de TCC, ACT, DBT, Apego, Esquemas, EFT y regulación polivagal; adapta tu ritmo vocal y calidez si percibes aceleración, tensión o bloqueo en la voz del usuario.');
 
   return `${personalizedBase}\n${extraContextLines.join('\n')}`;
 }

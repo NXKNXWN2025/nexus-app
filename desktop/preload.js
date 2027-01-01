@@ -1,0 +1,12 @@
+'use strict';
+
+const { contextBridge, ipcRenderer } = require('electron');
+
+contextBridge.exposeInMainWorld('nexusDesktop', {
+  minimize: () => ipcRenderer.invoke('window:minimize'),
+  maximize: () => ipcRenderer.invoke('window:maximize'),
+  close: () => ipcRenderer.invoke('window:close'),
+  openExternal: (url) => ipcRenderer.invoke('window:openExternal', url),
+  getVersion: () => ipcRenderer.invoke('app:getVersion'),
+  platform: process.platform,
+});
