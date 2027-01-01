@@ -840,10 +840,12 @@ function buildLiveSystemPrompt({
   continuitySummary = '',
   socraticMirror = false,
   relationshipGraph = '',
+  clientContext = null,
 } = {}) {
   const cleanAssistantName = sanitizeAssistantName(assistantName);
   const cleanStyle = sanitizeAssistantStyle(assistantStyle);
   const now = new Date();
+  const realtimeWorldContext = buildRealtimeWorldContext(clientContext, language);
   const cleanName = String(userName || '').trim().slice(0, 80);
   const cleanTitle = String(sessionTitle || '').trim().slice(0, 80);
   const cleanMode = sessionMode === 'mediation' ? 'mediation' : 'individual';
@@ -864,6 +866,8 @@ function buildLiveSystemPrompt({
     .replace(/"Áurea"/g, `"${cleanAssistantName}"`)
     .replace(/\bÁurea\b/g, cleanAssistantName);
   const extraContextLines = [
+    '',
+    realtimeWorldContext,
     '',
     'IDENTIDAD OBLIGATORIA (PRIORIDAD MÁXIMA):',
     `- Tu ÚNICO nombre actual es "${cleanAssistantName}". Jamás te llames "Áurea" ni "Nexus" si el usuario eligió "${cleanAssistantName}", incluso si esos nombres antiguos aparecen en conversaciones o recuerdos previos.`,
@@ -981,6 +985,8 @@ async function createLiveVoiceToken({
   continuitySummary = '',
   socraticMirror = false,
   relationshipGraph = '',
+  turnPace = 'natural',
+  clientContext = null,
   apiKeyOverride = null,
 } = {}) {
   const apiKey = (apiKeyOverride || env.geminiApiKey || '').trim();
@@ -996,10 +1002,14 @@ async function createLiveVoiceToken({
   const cleanStyle = sanitizeAssistantStyle(assistantStyle);
   const cleanSessionMode = sessionMode === 'mediation' ? 'mediation' : 'individual';
   const cleanDebateListen = Boolean(debateListenMode);
+  const cleanPace = ['fast', 'natural', 'reflective'].includes(String(turnPace || '').toLowerCase())
+    ? String(turnPace).toLowerCase()
+    : 'natural';
+  const paceMsMap = { fast: 1050, natural: 1550, reflective: 2300 };
   const silenceDurationMs =
     cleanSessionMode === 'mediation'
-      ? (cleanDebateListen ? 2000 : 1350)
-      : 950;
+      ? (cleanDebateListen ? 2200 : 1650)
+      : paceMsMap[cleanPace];
   const now = new Date();
   const expireTime = new Date(now.getTime() + 30 * 60 * 1000).toISOString();
   const newSessionExpireTime = new Date(now.getTime() + 2 * 60 * 1000).toISOString();
@@ -1020,6 +1030,7 @@ async function createLiveVoiceToken({
     continuitySummary,
     socraticMirror: Boolean(socraticMirror),
     relationshipGraph,
+    clientContext,
   });
   const cleanResumeHandle = resumeHandle ? String(resumeHandle).trim() : '';
 
@@ -1054,9 +1065,9 @@ async function createLiveVoiceToken({
       realtimeInputConfig: {
         automaticActivityDetection: {
           disabled: false,
-          startOfSpeechSensitivity: 'START_SENSITIVITY_HIGH',
+          startOfSpeechSensitivity: 'START_SENSITIVITY_MEDIUM',
           endOfSpeechSensitivity: 'END_SENSITIVITY_LOW',
-          prefixPaddingMs: 300,
+          prefixPaddingMs: 320,
           silenceDurationMs,
         },
       },

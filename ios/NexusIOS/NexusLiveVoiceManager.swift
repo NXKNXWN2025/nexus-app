@@ -349,6 +349,11 @@ final class NexusLiveVoiceManager: NSObject, ObservableObject {
     @Published var debateTensionLevel: Float = 0.0
     @Published var calmPauseSecondsRemaining: Int = 0
     @Published var vocalProsodyLabel: String = ""
+    @Published var turnPace: String = UserDefaults.standard.string(forKey: "nexus_live_turn_pace") ?? "natural" // fast | natural | reflective
+    @Published var isPushToTalkMode: Bool = false
+    @Published var isHoldingToTalk: Bool = false
+    @Published var showSubtitles: Bool = true
+    @Published var useOrbVisualizer: Bool = true
 
     private var _sessionCommittedTurns: [(role: String, text: String)] = []
     private var _recentSwitchTimes: [CFAbsoluteTime] = []
@@ -405,12 +410,18 @@ final class NexusLiveVoiceManager: NSObject, ObservableObject {
     private var aiSpeakingDoneWorkItem: DispatchWorkItem?
     private var reconnectWorkItem: DispatchWorkItem?
     private var inactivityCheckTimer: DispatchSourceTimer?
+    private var pingTimer: DispatchSourceTimer?
 
     private let prebufferMinBytes = 24000 * 2 * 160 / 1000 // ~160 ms PCM 24 kHz 16-bit mono
     private let pcmSendChunkBytes = 3200 // 100 ms PCM 16 kHz 16-bit mono
-    private let echoTailSeconds: CFAbsoluteTime = 0.12
+    private let echoTailSeconds: CFAbsoluteTime = 0.14
 
     private var _sessionGeneration: Int = 0
+    private var _socketGeneration: Int = 0
+    private var _pushToTalkFlag = false
+    private var _holdingToTalkFlag = false
+    private var _turnPaceFlag: String = UserDefaults.standard.string(forKey: "nexus_live_turn_pace") ?? "natural"
+    private var _isReconnectingFlag = false
     private var _stoppedState = true
     private var _mutedState = false
     private var _setupCompleteState = false
@@ -557,7 +568,8 @@ final class NexusLiveVoiceManager: NSObject, ObservableObject {
                 sessionMode: self.isMediationMode ? "mediation" : "individual",
                 otherPersonName: self.otherPersonName,
                 relationshipContext: self.relationshipContext,
-                debateListenMode: self.debateListenMode
+                debateListenMode: self.debateListenMode,
+                turnPace: self._turnPaceFlag
             )
             guard self.isActive(gen: gen) else { return }
             if let err = result.error, !err.isEmpty {
@@ -590,14 +602,26 @@ final class NexusLiveVoiceManager: NSObject, ObservableObject {
 
     private func scheduleReconnect(gen: Int, reason: String) {
         guard isActive(gen: gen), let api = activeApi else { return }
+        // Evitar múltiples reconexiones simultáneas en cascada
+        if _isReconnectingFlag { return }
         let attempts = _reconnectAttempts
         if attempts >= 4 {
             handleConnectionError(reason, gen: gen)
             return
         }
+        _isReconnectingFlag = true
         _reconnectAttempts += 1
+        // Invalidar el socket anterior inmediatamente para que su cancelación nunca vuelva a disparar reconexión
+        _socketGeneration += 1
+        pingTimer?.cancel()
+        pingTimer = nil
+        webSocketTask?.cancel(with: .normalClosure, reason: nil)
+        webSocketTask = nil
+        urlSession?.invalidateAndCancel()
+        urlSession = nil
+
         let handle = _resumptionHandle
-        let delaySec = min(4.0, 0.8 * Double(attempts + 1))
+        let delaySec = min(4.0, 0.9 * Double(attempts + 1))
 
         DispatchQueue.main.async {
             guard self.isActive(gen: gen) else { return }
@@ -615,6 +639,44 @@ final class NexusLiveVoiceManager: NSObject, ObservableObject {
         }
         reconnectWorkItem = work
         audioQueue.asyncAfter(deadline: .now() + delaySec, execute: work)
+    }
+
+    func setTurnPace(_ pace: String) {
+        let valid = ["fast", "natural", "reflective"].contains(pace) ? pace : "natural"
+        UserDefaults.standard.set(valid, forKey: "nexus_live_turn_pace")
+        stateLock.lock()
+        _turnPaceFlag = valid
+        stateLock.unlock()
+        DispatchQueue.main.async {
+            self.turnPace = valid
+        }
+        // Si ya está conectado, reconectar silenciosamente con el nuevo tiempo de silencio
+        let gen = sessionGeneration
+        if isActive(gen: gen) && setupCompleteFlag {
+            audioQueue.async { [weak self] in
+                self?.scheduleReconnect(gen: gen, reason: "Ajustando ritmo de conversación")
+            }
+        }
+    }
+
+    func setPushToTalkMode(_ enabled: Bool) {
+        stateLock.lock()
+        _pushToTalkFlag = enabled
+        _holdingToTalkFlag = false
+        stateLock.unlock()
+        DispatchQueue.main.async {
+            self.isPushToTalkMode = enabled
+            self.isHoldingToTalk = false
+        }
+    }
+
+    func setHoldingToTalk(_ holding: Bool) {
+        stateLock.lock()
+        _holdingToTalkFlag = holding
+        stateLock.unlock()
+        DispatchQueue.main.async {
+            self.isHoldingToTalk = holding
+        }
     }
 
     private func requestMicrophonePermission(completion: @escaping (Bool) -> Void) {
@@ -649,10 +711,13 @@ final class NexusLiveVoiceManager: NSObject, ObservableObject {
     }
 
     private func teardownResourcesOnAudioQueue(keepAudioEngine: Bool = false) {
+        _socketGeneration += 1
         reconnectWorkItem?.cancel()
         reconnectWorkItem = nil
         inactivityCheckTimer?.cancel()
         inactivityCheckTimer = nil
+        pingTimer?.cancel()
+        pingTimer = nil
         prebufferFlushWorkItem?.cancel()
         prebufferFlushWorkItem = nil
         aiSpeakingDoneWorkItem?.cancel()
@@ -685,10 +750,14 @@ final class NexusLiveVoiceManager: NSObject, ObservableObject {
     private func openWebSocketAndAudio(url: URL, setupMessage: String?, gen: Int) {
         guard isActive(gen: gen) else { return }
         teardownResourcesOnAudioQueue(keepAudioEngine: _audioStarted)
+        _isReconnectingFlag = false
+        _socketGeneration += 1
+        let sockGen = _socketGeneration
 
         let config = URLSessionConfiguration.default
-        config.timeoutIntervalForRequest = 30
+        config.timeoutIntervalForRequest = 60
         config.timeoutIntervalForResource = 0
+        config.waitsForConnectivity = true
         let session = URLSession(configuration: config)
         self.urlSession = session
 
@@ -699,17 +768,39 @@ final class NexusLiveVoiceManager: NSObject, ObservableObject {
         if let setup = setupMessage, !setup.isEmpty {
             task.send(.string(setup)) { [weak self] error in
                 guard let self = self, self.isActive(gen: gen) else { return }
-                if let error = error {
-                    self.scheduleReconnect(gen: gen, reason: "Error iniciando sesión: \(error.localizedDescription)")
+                self.audioQueue.async {
+                    guard self.isActive(gen: gen), self._socketGeneration == sockGen else { return }
+                    if let error = error {
+                        self.scheduleReconnect(gen: gen, reason: "Error iniciando sesión: \(error.localizedDescription)")
+                    }
                 }
             }
         }
 
+        startPingKeepalive(gen: gen, sockGen: sockGen)
         startInactivityWatchdog(gen: gen)
-        receiveLoop(gen: gen)
+        receiveLoop(gen: gen, sockGen: sockGen)
         if !_audioStarted {
             setupAndStartAudio(gen: gen)
         }
+    }
+
+    private func startPingKeepalive(gen: Int, sockGen: Int) {
+        pingTimer?.cancel()
+        let timer = DispatchSource.makeTimerSource(queue: audioQueue)
+        timer.schedule(deadline: .now() + 15, repeating: 15)
+        timer.setEventHandler { [weak self] in
+            guard let self = self, self.isActive(gen: gen), self._socketGeneration == sockGen else { return }
+            self.webSocketTask?.sendPing { [weak self] error in
+                guard let self = self, error != nil else { return }
+                self.audioQueue.async {
+                    guard self.isActive(gen: gen), self._socketGeneration == sockGen else { return }
+                    self.scheduleReconnect(gen: gen, reason: "Conexión interrumpida")
+                }
+            }
+        }
+        timer.resume()
+        pingTimer = timer
     }
 
     private func startInactivityWatchdog(gen: Int) {
@@ -780,6 +871,10 @@ final class NexusLiveVoiceManager: NSObject, ObservableObject {
             engine.connect(player, to: engine.mainMixerNode, format: playbackFormat)
 
             let inputNode = engine.inputNode
+            // Cancelación de eco por hardware (Apple Voice Processing AEC) para evitar que el altavoz se filtre al micrófono
+            if #available(iOS 13.0, *) {
+                try? inputNode.setVoiceProcessingEnabled(true)
+            }
             inputNode.removeTap(onBus: 0)
             let hwFormat = inputNode.outputFormat(forBus: 0)
             guard hwFormat.sampleRate > 0 && hwFormat.channelCount > 0 else {
@@ -801,13 +896,15 @@ final class NexusLiveVoiceManager: NSObject, ObservableObject {
                 let now = CFAbsoluteTimeGetCurrent()
                 let isAiPlaying = now < (self.playbackEndTime + self.echoTailSeconds)
 
-                var sampleLevel: Float = 0
+                var rawMicRms: Float = 0
+                vDSP_rmsqv(monoSamples, 1, &rawMicRms, vDSP_Length(count))
+                let rawMicLevel = min(1.0, rawMicRms * 7.5)
+
                 if !self.mutedFlag {
                     if !isAiPlaying {
                         self.levelMeter.updateFromSamples(floatSamples: monoSamples, sampleRate: srcRate, boost: 7.5)
                     }
                     let snap = self.levelMeter.readSpectrumDecayed()
-                    sampleLevel = snap.level
                     if !isAiPlaying {
                         let hz = self.levelMeter.readVoiceCentroidHz()
                         if hz >= 85 {
@@ -835,8 +932,16 @@ final class NexusLiveVoiceManager: NSObject, ObservableObject {
                 }
 
                 guard self.setupCompleteFlag && !self.mutedFlag else { return }
-                let allowBargeIn = sampleLevel > 0.55
-                let sendSilence = !self.usingExternalHeadset && isAiPlaying && !allowBargeIn
+                self.stateLock.lock()
+                let pttMode = self._pushToTalkFlag
+                let pttHolding = self._holdingToTalkFlag
+                self.stateLock.unlock()
+
+                // Si Push-to-Talk está activo y no está presionando, enviar silencio limpio
+                let pttBlocked = pttMode && !pttHolding
+                // Barge-in real medido únicamente desde el micrófono físico (no desde el audio de la IA)
+                let allowBargeIn = rawMicLevel > 0.42
+                let sendSilence = pttBlocked || (!self.usingExternalHeadset && isAiPlaying && !allowBargeIn)
 
                 self.audioQueue.async { [weak self] in
                     guard let self = self, self.isActive(gen: gen), self.setupCompleteFlag, !self.mutedFlag else { return }
@@ -869,6 +974,9 @@ final class NexusLiveVoiceManager: NSObject, ObservableObject {
 
             engine.prepare()
             try engine.start()
+            if !hasExternal {
+                try? audioSession.overrideOutputAudioPort(.speaker)
+            }
             player.play()
 
             self.audioEngine = engine
@@ -1003,8 +1111,8 @@ final class NexusLiveVoiceManager: NSObject, ObservableObject {
         webSocketTask?.send(.string(jsonStr)) { _ in }
     }
 
-    private func receiveLoop(gen: Int) {
-        guard let task = webSocketTask, isActive(gen: gen) else { return }
+    private func receiveLoop(gen: Int, sockGen: Int) {
+        guard let task = webSocketTask, isActive(gen: gen), _socketGeneration == sockGen else { return }
         task.receive { [weak self] result in
             guard let self = self, self.isActive(gen: gen) else { return }
             switch result {
@@ -1018,16 +1126,22 @@ final class NexusLiveVoiceManager: NSObject, ObservableObject {
                 @unknown default:
                     payloadData = nil
                 }
-                if let data = payloadData {
-                    self.audioQueue.async {
-                        guard self.isActive(gen: gen) else { return }
+                self.audioQueue.async {
+                    guard self.isActive(gen: gen), self._socketGeneration == sockGen else { return }
+                    if let data = payloadData {
                         self.handleIncomingJSON(data, gen: gen)
                     }
+                    self.receiveLoop(gen: gen, sockGen: sockGen)
                 }
-                self.receiveLoop(gen: gen)
             case .failure(let error):
-                if self.isActive(gen: gen) {
-                    self.scheduleReconnect(gen: gen, reason: "Conexión finalizada: \(error.localizedDescription)")
+                let nsErr = error as NSError
+                // Ignorar cancelaciones intencionales al cerrar/renovar el socket
+                if nsErr.domain == NSURLErrorDomain && nsErr.code == NSURLErrorCancelled {
+                    return
+                }
+                self.audioQueue.async {
+                    guard self.isActive(gen: gen), self._socketGeneration == sockGen else { return }
+                    self.scheduleReconnect(gen: gen, reason: "Conexión interrumpida: \(error.localizedDescription)")
                 }
             }
         }
@@ -1119,6 +1233,7 @@ final class NexusLiveVoiceManager: NSObject, ObservableObject {
         if json["setupComplete"] != nil {
             setupCompleteFlag = true
             _reconnectAttempts = 0
+            _isReconnectingFlag = false
             _lastClientActivityAt = CFAbsoluteTimeGetCurrent()
             if !_audioStarted {
                 setupAndStartAudio(gen: gen)
@@ -1142,9 +1257,6 @@ final class NexusLiveVoiceManager: NSObject, ObservableObject {
 
         if let interrupted = serverContent["interrupted"] as? Bool, interrupted {
             let now = CFAbsoluteTimeGetCurrent()
-            if !usingExternalHeadset && now < playbackEndTime {
-                return
-            }
             prebufferFlushWorkItem?.cancel()
             aiSpeakingDoneWorkItem?.cancel()
             pendingPlaybackPCM.removeAll(keepingCapacity: true)
@@ -2224,6 +2336,7 @@ struct AureaLiveVoiceView: View {
     @State private var otherNameDraft = "Otra persona"
     @State private var relationDraft = "Pareja"
     @State private var debateDraft = false
+    @State private var orbTapBounce = false
 
     private var activeStatusLabel: String {
         if manager.isReconnecting {
@@ -2253,6 +2366,7 @@ struct AureaLiveVoiceView: View {
 
             VStack(spacing: 0) {
                 headerBar
+                liveQuickIslandPill
                 if manager.crisisDetected {
                     NexusCrisisBannerView {
                         manager.crisisDetected = false
@@ -2260,14 +2374,19 @@ struct AureaLiveVoiceView: View {
                     .padding(.horizontal, 18)
                     .padding(.top, 10)
                 }
-                Spacer(minLength: 24)
+                Spacer(minLength: 10)
+                waveHeroSection
                 statusSection
                 if manager.isMediationMode {
                     mediationSpeakerBar
                 }
-                transcriptSection
-                Spacer(minLength: 16)
-                waveHeroSection
+                if manager.showSubtitles {
+                    transcriptSection
+                }
+                Spacer(minLength: 10)
+                if manager.isPushToTalkMode {
+                    pushToTalkButton
+                }
                 if manager.isMediationMode {
                     mediationActionRow
                 }
@@ -2441,6 +2560,60 @@ struct AureaLiveVoiceView: View {
         .padding(.top, 14)
     }
 
+    /// Píldora minimalista estilo Dynamic Island para ajustar ritmo de pausa o Push-to-Talk en 1 toque.
+    private var liveQuickIslandPill: some View {
+        let lang = api.appLanguage
+        let paceTitle: String = {
+            switch manager.turnPace {
+            case "fast": return tr(lang, "Ritmo Rápido · 1.0s", "Fast · 1.0s")
+            case "reflective": return tr(lang, "Ritmo Reflexivo · 2.3s", "Reflective · 2.3s")
+            default: return tr(lang, "Ritmo Natural · 1.5s", "Natural · 1.5s")
+            }
+        }()
+        return HStack(spacing: 8) {
+            Button(action: {
+                NexusHaptics.light()
+                let next = manager.turnPace == "natural" ? "reflective" : (manager.turnPace == "reflective" ? "fast" : "natural")
+                manager.setTurnPace(next)
+            }) {
+                HStack(spacing: 5) {
+                    Image(systemName: "timer")
+                        .font(.system(size: 10.5, weight: .semibold))
+                    Text(paceTitle)
+                        .font(.system(size: 11.5, weight: .medium))
+                }
+                .foregroundColor(.white.opacity(0.84))
+                .padding(.horizontal, 11)
+                .padding(.vertical, 6)
+                .background(.ultraThinMaterial)
+                .background(Color.white.opacity(0.05))
+                .clipShape(Capsule())
+                .overlay(Capsule().stroke(Color.white.opacity(0.12), lineWidth: 0.5))
+            }
+            .buttonStyle(.plain)
+
+            Button(action: {
+                NexusHaptics.light()
+                manager.setPushToTalkMode(!manager.isPushToTalkMode)
+            }) {
+                HStack(spacing: 5) {
+                    Image(systemName: manager.isPushToTalkMode ? "hand.tap.fill" : "hand.tap")
+                        .font(.system(size: 10.5, weight: .semibold))
+                    Text(tr(lang, "Pulsa y habla", "Push-to-Talk"))
+                        .font(.system(size: 11.5, weight: .medium))
+                }
+                .foregroundColor(manager.isPushToTalkMode ? .black : .white.opacity(0.75))
+                .padding(.horizontal, 11)
+                .padding(.vertical, 6)
+                .background(manager.isPushToTalkMode ? Color.white : Color.white.opacity(0.07))
+                .clipShape(Capsule())
+                .overlay(Capsule().stroke(Color.white.opacity(manager.isPushToTalkMode ? 1.0 : 0.12), lineWidth: 0.5))
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.top, 10)
+    }
+
     private var statusSection: some View {
         VStack(spacing: 8) {
             HStack(spacing: 8) {
@@ -2464,9 +2637,15 @@ struct AureaLiveVoiceView: View {
             }
 
             if manager.isAiSpeaking {
-                Text(tr(api.appLanguage, "Toca la onda para interrumpir", "Tap the wave to interrupt", "Welle tippen zum Unterbrechen", "Touchez l'onde pour interrompre", "Toque na onda para interromper", "Tocca l'onda per interrompere"))
+                Text(tr(api.appLanguage, "Toca la esfera para interrumpir", "Tap the orb to interrupt", "Kugel tippen zum Unterbrechen", "Touchez l'orbe pour interrompre", "Toque na esfera para interromper", "Tocca la sfera per interrompere"))
                     .font(.system(size: 11, weight: .regular))
-                    .foregroundColor(.white.opacity(0.34))
+                    .foregroundColor(.white.opacity(0.36))
+            } else if manager.isPushToTalkMode {
+                Text(manager.isHoldingToTalk
+                     ? tr(api.appLanguage, "Hablando… suelta al terminar", "Speaking… release when done")
+                     : tr(api.appLanguage, "Mantén presionado para hablar", "Hold to speak"))
+                    .font(.system(size: 11.5, weight: .medium))
+                    .foregroundColor(.white.opacity(manager.isHoldingToTalk ? 0.85 : 0.45))
             } else if !manager.vocalProsodyLabel.isEmpty && !manager.isMuted {
                 Text(manager.vocalProsodyLabel)
                     .font(.system(size: 11, weight: .medium))
@@ -2479,19 +2658,69 @@ struct AureaLiveVoiceView: View {
     }
 
     private var waveHeroSection: some View {
-        NexusSilkWaveVisualizerView(
-            levelMeter: manager.levelMeter,
-            stateMode: manager.liveState,
-            isMuted: manager.isMuted
-        )
+        Group {
+            if manager.useOrbVisualizer {
+                AureaFluidMetalOrbView(
+                    levelMeter: manager.levelMeter,
+                    stateMode: manager.liveState,
+                    isMuted: manager.isMuted || (manager.isPushToTalkMode && !manager.isHoldingToTalk)
+                )
+            } else {
+                NexusSilkWaveVisualizerView(
+                    levelMeter: manager.levelMeter,
+                    stateMode: manager.liveState,
+                    isMuted: manager.isMuted || (manager.isPushToTalkMode && !manager.isHoldingToTalk)
+                )
+            }
+        }
+        .scaleEffect(orbTapBounce ? 0.93 : 1.0)
+        .animation(.spring(response: 0.24, dampingFraction: 0.62), value: orbTapBounce)
         .contentShape(Rectangle())
         .onTapGesture {
             if manager.isAiSpeaking {
                 NexusHaptics.light()
+                orbTapBounce = true
                 manager.interruptAiNow()
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.16) {
+                    orbTapBounce = false
+                }
             }
         }
-        .padding(.bottom, 6)
+        .padding(.bottom, 4)
+    }
+
+    private var pushToTalkButton: some View {
+        let lang = api.appLanguage
+        return HStack(spacing: 8) {
+            Image(systemName: manager.isHoldingToTalk ? "mic.fill" : "mic")
+                .font(.system(size: 14, weight: .semibold))
+            Text(manager.isHoldingToTalk
+                 ? tr(lang, "Escuchando…", "Listening…")
+                 : tr(lang, "Mantén presionado para hablar", "Hold to speak"))
+                .font(.subheadline.weight(.semibold))
+        }
+        .foregroundColor(manager.isHoldingToTalk ? .black : .white)
+        .padding(.horizontal, 24)
+        .padding(.vertical, 13)
+        .background(manager.isHoldingToTalk ? Color.white : Color(white: 0.14))
+        .overlay(Capsule().stroke(Color.white.opacity(manager.isHoldingToTalk ? 1.0 : 0.25), lineWidth: 1))
+        .clipShape(Capsule())
+        .scaleEffect(manager.isHoldingToTalk ? 1.04 : 1.0)
+        .animation(.spring(response: 0.2, dampingFraction: 0.7), value: manager.isHoldingToTalk)
+        .gesture(
+            DragGesture(minimumDistance: 0)
+                .onChanged { _ in
+                    if !manager.isHoldingToTalk {
+                        NexusHaptics.light()
+                        if manager.isAiSpeaking { manager.interruptAiNow() }
+                        manager.setHoldingToTalk(true)
+                    }
+                }
+                .onEnded { _ in
+                    manager.setHoldingToTalk(false)
+                }
+        )
+        .padding(.bottom, 14)
     }
 
     private var transcriptSection: some View {
@@ -2543,8 +2772,20 @@ struct AureaLiveVoiceView: View {
             }
         }
         .padding(.horizontal, 28)
-        .padding(.top, 14)
+        .padding(.top, 12)
         .frame(minHeight: 72)
+        .mask(
+            LinearGradient(
+                stops: [
+                    .init(color: .clear, location: 0.0),
+                    .init(color: .white, location: 0.12),
+                    .init(color: .white, location: 0.88),
+                    .init(color: .clear, location: 1.0)
+                ],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+        )
     }
 
     private var controlsBar: some View {
@@ -2644,8 +2885,11 @@ struct AureaLiveVoiceView: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
-        .background(Capsule().fill(Color(white: 0.065)))
-        .overlay(Capsule().stroke(Color.white.opacity(0.14), lineWidth: 1))
+        .background(.ultraThinMaterial)
+        .background(Color(white: 0.06).opacity(0.65))
+        .clipShape(Capsule())
+        .overlay(Capsule().stroke(Color.white.opacity(0.16), lineWidth: 0.5))
+        .shadow(color: .black.opacity(0.55), radius: 18, x: 0, y: 8)
         .padding(.bottom, 28)
     }
 
@@ -2844,7 +3088,7 @@ struct AureaLiveVoiceView: View {
                         }
 
                         VStack(alignment: .leading, spacing: 8) {
-                            Text(tr(lang, "Voz neuronal en vivo", "Live neural voice", "Live-KI-Stimme", "Voix neuronale en direct", "Voz neural ao vivo", "Voce neurale live"))
+                            Text(tr(lang, "Voz en vivo", "Live voice", "Live-Stimme", "Voix en direct", "Voz ao vivo", "Voce live"))
                                 .font(.caption.weight(.semibold))
                                 .foregroundColor(.white.opacity(0.72))
                             let voices: [(String, String)] = [
@@ -2876,6 +3120,71 @@ struct AureaLiveVoiceView: View {
                                 }
                             }
                         }
+
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text(tr(lang, "Ritmo de pausa al hablar", "Turn-taking pace", "Sprechpause", "Rythme de pause", "Ritmo de pausa", "Ritmo di pausa"))
+                                .font(.caption.weight(.semibold))
+                                .foregroundColor(.white.opacity(0.72))
+                            let paces: [(String, String)] = [
+                                ("fast", tr(lang, "Rápido (1.0s)", "Fast (1.0s)")),
+                                ("natural", tr(lang, "Natural (1.5s)", "Natural (1.5s)")),
+                                ("reflective", tr(lang, "Reflexivo (2.3s)", "Reflective (2.3s)"))
+                            ]
+                            HStack(spacing: 8) {
+                                ForEach(paces, id: \.0) { p in
+                                    let active = manager.turnPace == p.0
+                                    Button(action: { manager.setTurnPace(p.0) }) {
+                                        Text(p.1)
+                                            .font(.caption.weight(.semibold))
+                                            .foregroundColor(active ? .black : .white)
+                                            .frame(maxWidth: .infinity)
+                                            .padding(.vertical, 9)
+                                            .background(active ? Color.white : Color(white: 0.12))
+                                            .overlay(Capsule().stroke(Color.white.opacity(active ? 1.0 : 0.2), lineWidth: 1))
+                                            .clipShape(Capsule())
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                            }
+                        }
+
+                        VStack(spacing: 10) {
+                            Toggle(isOn: Binding(
+                                get: { manager.isPushToTalkMode },
+                                set: { manager.setPushToTalkMode($0) }
+                            )) {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(tr(lang, "Mantener para hablar (Push-to-Talk)", "Hold to speak (Push-to-Talk)"))
+                                        .font(.subheadline.weight(.semibold))
+                                        .foregroundColor(.white)
+                                    Text(tr(lang, "Ideal en sitios con ruido para evitar activaciones accidentales.", "Ideal in noisy places to avoid accidental triggers."))
+                                        .font(.caption)
+                                        .foregroundColor(.white.opacity(0.58))
+                                }
+                            }
+                            .tint(.white)
+
+                            Divider().background(Color.white.opacity(0.1))
+
+                            Toggle(isOn: $manager.showSubtitles) {
+                                Text(tr(lang, "Mostrar subtítulos en vivo", "Show live captions"))
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundColor(.white)
+                            }
+                            .tint(.white)
+
+                            Divider().background(Color.white.opacity(0.1))
+
+                            Toggle(isOn: $manager.useOrbVisualizer) {
+                                Text(tr(lang, "Esfera núcleo 3D (desactivar para ondas)", "3D Core Orb (off for waves)"))
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundColor(.white)
+                            }
+                            .tint(.white)
+                        }
+                        .padding(14)
+                        .background(Color(white: 0.1))
+                        .clipShape(RoundedRectangle(cornerRadius: 14))
 
                         Toggle(isOn: $mediationEnabledDraft) {
                             VStack(alignment: .leading, spacing: 3) {

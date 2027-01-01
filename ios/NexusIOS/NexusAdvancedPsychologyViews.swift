@@ -324,7 +324,7 @@ struct NexusPanicGroundingView: View {
                             }
                             Text(speechPlayer.playingMessageId != nil
                                  ? tr(l, "Detener guía", "Stop guide")
-                                 : tr(l, "Voz neuronal", "Neural voice"))
+                                 : tr(l, "Voz guiada", "Guided voice"))
                                 .font(.subheadline.bold())
                         }
                         .foregroundColor(.black)

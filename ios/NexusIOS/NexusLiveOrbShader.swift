@@ -147,56 +147,80 @@ float fbm(float2 p) {
 
 fragment float4 aureaOrbFragment(VertexOut in [[stage_in]], constant OrbUniforms &u [[buffer(0)]]) {
     float2 res = max(float2(u.resX, u.resY), float2(1.0));
-    float2 p = (in.uv - 0.5) * float2(res.x / res.y, 1.0) * 2.15;
+    float2 p = (in.uv - 0.5) * float2(res.x / res.y, 1.0) * 2.28;
     float t = u.time;
     float energy = clamp(u.level, 0.0, 1.0);
     float low = clamp(u.low, 0.0, 1.0);
     float mid = clamp(u.mid, 0.0, 1.0);
     float high = clamp(u.high, 0.0, 1.0);
-    float muteFactor = mix(1.0, 0.36, clamp(u.muted, 0.0, 1.0));
+    float muteFactor = mix(1.0, 0.34, clamp(u.muted, 0.0, 1.0));
 
-    float stateSpeed = (u.stateMode > 2.5) ? 1.45 : (u.stateMode > 1.5 ? 2.05 : (u.stateMode > 0.5 ? 1.05 : 0.65));
-    float speed = stateSpeed + energy * 0.9;
-    float breathe = sin(t * (u.stateMode > 2.5 ? 2.9 : 1.5)) * 0.035;
-    float thinkTight = (u.stateMode > 1.5 && u.stateMode < 2.5) ? -0.06 : 0.0;
+    float isSpeaking = smoothstep(2.2, 2.9, u.stateMode);
+    float isThinking = smoothstep(1.2, 1.9, u.stateMode) * (1.0 - isSpeaking);
+    float isListening = smoothstep(0.3, 0.9, u.stateMode) * (1.0 - isThinking) * (1.0 - isSpeaking);
 
-    float baseRadius = 0.54 + breathe + thinkTight + low * 0.14 + energy * 0.07;
+    float stateSpeed = mix(0.65, 1.05, isListening) + isThinking * 1.45 + isSpeaking * 0.95;
+    float speed = stateSpeed + energy * 1.05;
 
-    float angle = atan2(p.y, p.x);
+    float breathe = sin(t * (1.45 + isSpeaking * 1.55)) * (0.022 + isListening * 0.014);
+    float thinkContract = -0.055 * isThinking;
+    float baseRadius = 0.56 + breathe + thinkContract + low * 0.13 + energy * 0.065;
+
     float r = length(p);
+    float angle = atan2(p.y, p.x);
 
-    // Deformación líquida orgánica (domain-warped fBM)
-    float2 warpP = p * (1.85 + mid * 0.65) + float2(t * 0.28 * speed, -t * 0.22 * speed);
+    // 3D spherical projection for volumetric core & liquid filaments
+    float normR = clamp(r / max(baseRadius, 0.05), 0.0, 1.0);
+    float nz = sqrt(max(0.0, 1.0 - normR * normR));
+    float3 normal3D = normalize(float3(p / max(baseRadius, 0.05), max(nz, 0.001)));
+
+    // Organic domain-warped liquid plasma on 3D surface
+    float2 sphUV = p / (0.65 + nz * 0.85);
+    float2 warpP = sphUV * (2.15 + mid * 0.8) + float2(t * 0.24 * speed, -t * 0.19 * speed);
     float n1 = fbm(warpP);
-    float n2 = fbm(warpP + float2(n1 * 1.45 + sin(t * 0.6), n1 * 1.2 - cos(t * 0.5)));
-    float ripple = sin(angle * 5.0 + t * 1.9 * speed) * (0.014 + mid * 0.048);
-    float hiRipple = sin(angle * 11.0 - t * 3.1 * speed) * (0.006 + high * 0.03);
-    float deformedR = r - (n2 - 0.5) * (0.14 + mid * 0.22 + low * 0.08) - ripple - hiRipple;
+    float n2 = fbm(warpP * 1.35 + float2(n1 * 1.6 + sin(t * 0.55), n1 * 1.35 - cos(t * 0.48)));
+    float filaments = pow(clamp(1.0 - abs(n2 - 0.5) * 2.8, 0.0, 1.0), 2.4);
 
-    // Máscara suave de la esfera fluida
-    float orbMask = smoothstep(baseRadius + 0.035, baseRadius - 0.035, deformedR);
-    float halo = exp(-pow(max(0.0, deformedR - baseRadius * 0.72) * 3.1, 1.85)) * (0.28 + energy * 0.42);
+    // Subtle organic edge displacement driven by audio bands
+    float edgeDisp = (n2 - 0.5) * (0.065 + mid * 0.14 + isSpeaking * 0.05)
+                   + sin(angle * 4.0 + t * 1.8 * speed) * (0.008 + mid * 0.028)
+                   + sin(angle * 9.0 - t * 2.9 * speed) * (0.004 + high * 0.018);
+    float deformedR = r - edgeDisp;
 
-    // Sombreado esférico tipo mercurio / vidrio monocromático con Fresnel
-    float nz = sqrt(max(0.0, 1.0 - clamp(deformedR / max(baseRadius, 0.05), 0.0, 1.0)));
-    float fresnel = pow(1.0 - nz, 2.75);
-    float fluidSheen = pow(clamp(n2 * 1.15, 0.0, 1.0), 1.8);
-    float innerCore = smoothstep(baseRadius * 0.92, 0.02, r) * (0.28 + low * 0.36 + energy * 0.22);
+    // Crisp glass-core sphere mask & soft atmospheric bloom
+    float orbMask = smoothstep(baseRadius + 0.018, baseRadius - 0.018, deformedR);
+    float innerGlass = smoothstep(baseRadius - 0.01, baseRadius - 0.14, deformedR);
+    float halo = exp(-pow(max(0.0, deformedR - baseRadius * 0.78) * 3.3, 1.75)) * (0.24 + energy * 0.44 + isSpeaking * 0.14);
 
-    // Micro-anillo orbital delicado que reacciona a agudos
-    float ringDist = abs(r - (baseRadius + 0.14 + sin(angle * 3.0 + t * 1.2) * 0.022 + high * 0.06));
-    float ringAlpha = smoothstep(0.016, 0.002, ringDist) * (0.18 + high * 0.45 + energy * 0.2);
+    // Volumetric 3D lighting: key specular + Fresnel rim + luminous core
+    float fresnel = pow(1.0 - nz, 3.1);
+    float3 lightDir = normalize(float3(-0.38, 0.52, 0.76));
+    float3 viewDir = float3(0.0, 0.0, 1.0);
+    float3 halfVec = normalize(lightDir + viewDir);
+    float diffuse = max(0.0, dot(normal3D, lightDir));
+    float specular = pow(max(0.0, dot(normal3D, halfVec)), 28.0);
+    float corePulse = smoothstep(baseRadius * 0.88, 0.0, r) * (0.30 + low * 0.38 + energy * 0.25);
 
-    // Solo blanco, plata y negro puro
-    float lum = 0.0;
-    lum += orbMask * (0.10 + innerCore * 0.85 + fluidSheen * (0.58 + mid * 0.35) + fresnel * (0.72 + high * 0.35));
-    lum += halo * 0.78;
-    lum += ringAlpha;
+    // Dual precision 3D-tilted orbital energy rings (visible subtly, amplified when thinking/speaking)
+    float rotA = t * (0.55 + isThinking * 1.15 + energy * 0.45);
+    float2 rp1 = float2(p.x * cos(rotA) - p.y * sin(rotA), (p.x * sin(rotA) + p.y * cos(rotA)) * 2.45);
+    float ring1Dist = abs(length(rp1) - (baseRadius + 0.16 + high * 0.045));
+    float ring1 = smoothstep(0.014, 0.002, ring1Dist) * (0.14 + isThinking * 0.36 + high * 0.34 + energy * 0.16);
 
-    // Destello sutil en el borde cuando habla o escucha
-    float spec = pow(clamp(dot(normalize(float2(p.x + 0.18, p.y - 0.22)), float2(0.0, -1.0)) * nz, 0.0, 1.0), 10.0);
-    lum += orbMask * spec * (0.45 + high * 0.55);
+    float rotB = -t * (0.42 + isThinking * 0.95) + 1.1;
+    float2 rp2 = float2((p.x * cos(rotB) - p.y * sin(rotB)) * 2.3, p.x * sin(rotB) + p.y * cos(rotB));
+    float ring2Dist = abs(length(rp2) - (baseRadius + 0.21 + mid * 0.04));
+    float ring2 = smoothstep(0.012, 0.002, ring2Dist) * (0.10 + isThinking * 0.28 + mid * 0.26);
 
+    // Pure monochrome platinum / liquid silver / obsidian palette
+    float sphereLum = 0.05
+        + corePulse * 0.72
+        + diffuse * 0.22 * innerGlass
+        + filaments * (0.46 + mid * 0.42 + isSpeaking * 0.24) * (0.35 + nz * 0.65)
+        + fresnel * (0.88 + high * 0.32)
+        + specular * (0.78 + high * 0.35);
+
+    float lum = orbMask * sphereLum + halo * 0.68 + ring1 + ring2;
     lum = clamp(lum * muteFactor, 0.0, 1.0);
     return float4(lum, lum, lum, 1.0);
 }
@@ -326,7 +350,7 @@ struct AureaFluidMetalOrbView: View {
                 isMuted: isMuted
             )
             .frame(maxWidth: .infinity)
-            .frame(height: 290)
+            .frame(height: 320)
         } else {
             AureaParticleOrbVisualizerView(
                 levelMeter: levelMeter,

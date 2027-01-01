@@ -31,7 +31,8 @@ class GeminiLiveClient(
     private var webSocket: WebSocket? = null
     private val client = OkHttpClient.Builder()
         .readTimeout(0, TimeUnit.MILLISECONDS)
-        .connectTimeout(20, TimeUnit.SECONDS)
+        .connectTimeout(25, TimeUnit.SECONDS)
+        .pingInterval(15, TimeUnit.SECONDS)
         .build()
 
     fun connectWithToken(wsUrl: String, setupMessageJson: String?) {
@@ -47,25 +48,30 @@ class GeminiLiveClient(
 
         webSocket = client.newWebSocket(request, object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
+                if (webSocket !== this@GeminiLiveClient.webSocket) return
                 if (!setupMessageJson.isNullOrBlank()) {
                     webSocket.send(setupMessageJson)
                 }
             }
 
             override fun onMessage(webSocket: WebSocket, text: String) {
+                if (webSocket !== this@GeminiLiveClient.webSocket) return
                 handleIncomingMessage(text)
             }
 
             override fun onMessage(webSocket: WebSocket, bytes: ByteString) {
+                if (webSocket !== this@GeminiLiveClient.webSocket) return
                 handleIncomingMessage(bytes.utf8())
             }
 
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
+                if (webSocket !== this@GeminiLiveClient.webSocket) return
                 onDisconnected(code, reason)
             }
 
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
-                val detail = t.localizedMessage?.takeIf { it.isNotBlank() } ?: "Error de conexión con Áurea."
+                if (webSocket !== this@GeminiLiveClient.webSocket) return
+                val detail = t.localizedMessage?.takeIf { it.isNotBlank() } ?: "Error de conexión con la sesión de voz."
                 onError(detail)
             }
         })
@@ -208,9 +214,10 @@ class GeminiLiveClient(
     }
 
     fun disconnect() {
-        try {
-            webSocket?.close(1000, "Sesión finalizada por el usuario")
-        } catch (_: Exception) {}
+        val old = webSocket
         webSocket = null
+        try {
+            old?.close(1000, "Sesión finalizada por el usuario")
+        } catch (_: Exception) {}
     }
 }

@@ -1756,7 +1756,7 @@ fun ConsoleScreen(
                     Spacer(Modifier.width(14.dp))
                     Column {
                         Text(com.example.ui.i18n.tr(strings.langCode, "Chat de voz en vivo", "Live voice chat", "Live-Sprachchat", "Chat vocal en direct", "Chat de voz ao vivo", "Chat vocale live"), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-                        Text(com.example.ui.i18n.tr(strings.langCode, "Habla en tiempo real con voz neuronal", "Talk in real time with neural voice", "Echtzeit-Gespräch mit KI-Stimme", "Parlez en temps réel avec voix neuronale", "Fale em tempo real com voz neural", "Parla in tempo reale con voce neurale"), color = TextSecondary, fontSize = 12.sp)
+                        Text(com.example.ui.i18n.tr(strings.langCode, "Conversación por voz en tiempo real", "Real-time voice conversation", "Echtzeit-Sprachgespräch", "Conversation vocale en temps réel", "Conversa por voz em tempo real", "Conversazione vocale in tempo reale"), color = TextSecondary, fontSize = 12.sp)
                     }
                 }
 
@@ -3602,7 +3602,7 @@ private fun AureaLiveVoiceOverlay(
                     }
 
                     Text(
-                        text = com.example.ui.i18n.tr(lang, "Voz neuronal en vivo", "Live neural voice", "Live-KI-Stimme", "Voix neuronale", "Voz neural ao vivo", "Voce neurale live"),
+                        text = com.example.ui.i18n.tr(lang, "Voz en vivo", "Live voice", "Live-Stimme", "Voix en direct", "Voz ao vivo", "Voce live"),
                         color = Color.White.copy(alpha = 0.72f),
                         fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold

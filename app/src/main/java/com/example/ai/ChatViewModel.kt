@@ -2267,7 +2267,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 _loadingAudioMessageId.value = null
                 _isAudioPlaying.value = false
                 if (!errorMsg.isNullOrBlank()) {
-                    triggerInAppNotification("Voz neuronal", errorMsg)
+                    triggerInAppNotification("Lectura por voz", errorMsg)
                 }
                 return@launch
             }
@@ -2309,7 +2309,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 _isAudioPlaying.value = true
             } catch (_: Exception) {
                 stopAudio()
-                triggerInAppNotification("Voz neuronal", "No se pudo reproducir el audio.")
+                triggerInAppNotification("Lectura por voz", "No se pudo reproducir el audio.")
             }
         }
     }

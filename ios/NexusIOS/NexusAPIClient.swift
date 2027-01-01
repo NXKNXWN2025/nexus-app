@@ -267,6 +267,49 @@ final class NexusAPIClient: ObservableObject {
                 _ = try? await warmSession.data(from: url)
             }
         }
+        Task { await self.detectUserGeoContextOnce() }
+    }
+
+    func detectUserGeoContextOnce() async {
+        let savedCountry = UserDefaults.standard.string(forKey: "nexus_geo_country") ?? ""
+        if !savedCountry.isEmpty { return }
+        guard let url = URL(string: "https://get.geojs.io/v1/ip/geo.json") else { return }
+        var req = URLRequest(url: url)
+        req.timeoutInterval = 5
+        do {
+            let (data, resp) = try await session.data(for: req)
+            guard (resp as? HTTPURLResponse)?.statusCode == 200,
+                  let json = try JSONSerialization.jsonObject(with: data) as? [String: Any] else { return }
+            if let city = json["city"] as? String { UserDefaults.standard.set(city, forKey: "nexus_geo_city") }
+            if let region = json["region"] as? String { UserDefaults.standard.set(region, forKey: "nexus_geo_region") }
+            if let country = json["country"] as? String { UserDefaults.standard.set(country, forKey: "nexus_geo_country") }
+        } catch {}
+    }
+
+    func buildClientContext() -> [String: String] {
+        let tz = TimeZone.current.identifier
+        let localeId = appLanguage.isEmpty ? Locale.current.identifier : appLanguage
+        let now = Date()
+        let dateFmt = DateFormatter()
+        dateFmt.locale = Locale(identifier: localeId)
+        dateFmt.timeZone = TimeZone.current
+        dateFmt.dateFormat = "EEEE, d 'de' MMMM 'de' yyyy"
+        let timeFmt = DateFormatter()
+        timeFmt.locale = Locale(identifier: localeId)
+        timeFmt.timeZone = TimeZone.current
+        timeFmt.timeStyle = .short
+        timeFmt.dateStyle = .none
+
+        return [
+            "isoNow": ISO8601DateFormatter().string(from: now),
+            "localDate": dateFmt.string(from: now),
+            "localTime": timeFmt.string(from: now),
+            "timezone": tz,
+            "locale": localeId,
+            "city": UserDefaults.standard.string(forKey: "nexus_geo_city") ?? "",
+            "region": UserDefaults.standard.string(forKey: "nexus_geo_region") ?? "",
+            "country": UserDefaults.standard.string(forKey: "nexus_geo_country") ?? ""
+        ]
     }
 
     var effectiveUserId: String {
@@ -427,6 +470,44 @@ final class NexusAPIClient: ObservableObject {
 
     func resetPassword(email: String, newPassword: String) async -> (Bool, String) {
         await authRequest(path: "/api/auth/reset-password", body: ["email": email, "newPassword": newPassword])
+    }
+
+    var googleOAuthStartURL: URL? {
+        let base = backendURL.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        return URL(string: "\(base)/api/auth/google/start?platform=ios")
+    }
+
+    func applyGoogleOAuthCallback(url: URL) async -> (Bool, String) {
+        guard let comps = URLComponents(url: url, resolvingAgainstBaseURL: false) else {
+            return (false, "Respuesta inválida de Google.")
+        }
+        let items = comps.queryItems ?? []
+        func q(_ key: String) -> String {
+            items.first(where: { $0.name == key })?.value ?? ""
+        }
+        let err = q("error")
+        if !err.isEmpty {
+            return (false, err)
+        }
+        let token = q("token")
+        let email = q("email")
+        let name = q("name")
+        let isPrem = q("isPremium") == "1"
+        let days = Int(q("remainingDays")) ?? 0
+        guard !token.isEmpty, !email.isEmpty else {
+            return (false, "No se recibió sesión válida de Google.")
+        }
+        await MainActor.run {
+            self.authToken = token
+            self.currentUserEmail = email
+            self.currentUserName = name.isEmpty ? (email.split(separator: "@").first.map(String.init) ?? "Usuario") : name
+            self.isPremium = isPrem
+            self.remainingDays = days
+            self.dailyLimit = isPrem ? 100 : 30
+            self.emailVerified = true
+        }
+        _ = await self.syncSubscription()
+        return (true, "Bienvenido, \(name.isEmpty ? email : name)")
     }
 
     private func authRequest(path: String, body: [String: String]) async -> (Bool, String) {
@@ -650,6 +731,7 @@ final class NexusAPIClient: ObservableObject {
             "relationshipGraph": NexusRelationshipGraphStore.contextSummary(),
             "language": appLanguage,
             "reasoningMode": "auto",
+            "clientContext": buildClientContext(),
             "systemPrompt": systemPrompt,
             "messages": apiMessages
         ]
@@ -706,7 +788,8 @@ final class NexusAPIClient: ObservableObject {
         sessionMode: String = "individual",
         otherPersonName: String = "",
         relationshipContext: String = "",
-        debateListenMode: Bool = false
+        debateListenMode: Bool = false,
+        turnPace: String = "natural"
     ) async -> (wsUrl: String, setupMessage: String?, error: String?) {
         guard let url = URL(string: backendURL.trimmingCharacters(in: CharacterSet(charactersIn: "/")) + "/api/ai/live-token") else {
             return ("", nil, "Configura la URL del servidor en Ajustes.")
@@ -742,7 +825,9 @@ final class NexusAPIClient: ObservableObject {
             "sessionMode": sessionMode == "mediation" ? "mediation" : "individual",
             "otherPersonName": String(otherPersonName.trimmingCharacters(in: .whitespacesAndNewlines).prefix(40)),
             "relationshipContext": String(relationshipContext.trimmingCharacters(in: .whitespacesAndNewlines).prefix(40)),
-            "debateListenMode": debateListenMode
+            "debateListenMode": debateListenMode,
+            "turnPace": turnPace,
+            "clientContext": buildClientContext()
         ]
         if let handle = resumeHandle, !handle.isEmpty {
             payload["resumeHandle"] = handle

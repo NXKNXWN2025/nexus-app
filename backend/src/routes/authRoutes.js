@@ -2,6 +2,7 @@
 
 const express = require('express');
 const crypto = require('crypto');
+const axios = require('axios');
 const { PrismaClient } = require('@prisma/client');
 const { strictLimiter } = require('../middleware/rateLimit');
 
@@ -353,6 +354,184 @@ router.delete('/account', strictLimiter, async (req, res) => {
   } catch (err) {
     console.error('[Auth] delete-account error:', err);
     return res.status(500).json({ success: false, error: 'Error al eliminar la cuenta' });
+  }
+});
+
+// ============================================================
+// GOOGLE OAUTH 2.0 (iOS ASWebAuthenticationSession, Android, Desktop)
+// ============================================================
+function getGoogleOAuthConfig(req) {
+  const clientId = String(process.env.GOOGLE_CLIENT_ID || '').trim();
+  const clientSecret = String(process.env.GOOGLE_CLIENT_SECRET || '').trim();
+  const proto = req.headers['x-forwarded-proto'] || req.protocol || 'https';
+  const host = req.headers['x-forwarded-host'] || req.get('host') || 'nexus-backend-b0vm.onrender.com';
+  const redirectUri =
+    String(process.env.GOOGLE_REDIRECT_URI || '').trim() ||
+    `${proto}://${host}/api/auth/google/callback`;
+  return { clientId, clientSecret, redirectUri };
+}
+
+async function upsertGoogleUserAndIssueSession({ email, name }) {
+  const cleanEmail = String(email || '').trim().toLowerCase();
+  const cleanName = String(name || cleanEmail.split('@')[0] || 'Usuario').trim().slice(0, 80);
+  if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+    const err = new Error('Correo de Google inválido');
+    err.statusCode = 400;
+    throw err;
+  }
+
+  let user = await prisma.user.findUnique({ where: { email: cleanEmail } });
+  if (!user) {
+    const randomPass = crypto.randomBytes(24).toString('hex');
+    user = await prisma.user.create({
+      data: {
+        email: cleanEmail,
+        password_hash: hashPassword(randomPass),
+        name: cleanName,
+        role: 'personal',
+      },
+    });
+  } else if ((!user.name || user.name === 'Usuario') && cleanName) {
+    user = await prisma.user.update({
+      where: { id: user.id },
+      data: { name: cleanName },
+    });
+  }
+
+  verifiedEmails.add(cleanEmail);
+  const token = signToken({ sub: user.id, email: user.email });
+  const subscription = await getSubscriptionSummary(user.email);
+  return {
+    token,
+    user: { id: user.id, email: user.email, name: user.name, role: user.role },
+    subscription,
+  };
+}
+
+router.get('/providers', (req, res) => {
+  const { clientId, clientSecret } = getGoogleOAuthConfig(req);
+  return res.status(200).json({
+    success: true,
+    googleEnabled: Boolean(clientId && clientSecret),
+  });
+});
+
+router.get('/google/start', (req, res) => {
+  const { clientId, clientSecret, redirectUri } = getGoogleOAuthConfig(req);
+  const platform = String(req.query.platform || 'ios').toLowerCase();
+
+  if (!clientId || !clientSecret) {
+    const errMsg = encodeURIComponent('Google Sign-In aún no está activado en el servidor (falta GOOGLE_CLIENT_ID).');
+    if (platform === 'ios' || platform === 'android') {
+      return res.redirect(`nexusstudios://auth-callback?error=${errMsg}`);
+    }
+    return res.status(503).send(`<!doctype html><html><body style="background:#000;color:#fff;font-family:-apple-system,sans-serif;display:flex;align-items:center;justify-content:center;height:100vh;text-align:center;padding:24px;"><div><h2>Continuar con Google</h2><p style="opacity:.7">Configura GOOGLE_CLIENT_ID y GOOGLE_CLIENT_SECRET en Render para activar el acceso con Google.</p></div></body></html>`);
+  }
+
+  const state = signToken({ platform, nonce: crypto.randomBytes(8).toString('hex') });
+  const params = new URLSearchParams({
+    client_id: clientId,
+    redirect_uri: redirectUri,
+    response_type: 'code',
+    scope: 'openid email profile',
+    access_type: 'online',
+    prompt: 'select_account',
+    state,
+  });
+  return res.redirect(`https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`);
+});
+
+router.get('/google/callback', async (req, res) => {
+  const statePayload = verifyToken(String(req.query.state || '')) || {};
+  const platform = statePayload.platform || 'ios';
+  const sendError = (msg) => {
+    const encoded = encodeURIComponent(msg);
+    if (platform === 'ios' || platform === 'android') {
+      return res.redirect(`nexusstudios://auth-callback?error=${encoded}`);
+    }
+    return res.status(400).send(`<!doctype html><html><body style="background:#000;color:#fff;font-family:-apple-system,sans-serif;padding:32px;text-align:center;"><h3>Error con Google</h3><p>${msg}</p></body></html>`);
+  };
+
+  try {
+    if (req.query.error) {
+      return sendError('Inicio de sesión con Google cancelado.');
+    }
+    const code = String(req.query.code || '').trim();
+    if (!code) return sendError('Código de autorización faltante.');
+
+    const { clientId, clientSecret, redirectUri } = getGoogleOAuthConfig(req);
+    if (!clientId || !clientSecret) return sendError('Google OAuth no configurado en el servidor.');
+
+    const tokenResp = await axios.post(
+      'https://oauth2.googleapis.com/token',
+      new URLSearchParams({
+        code,
+        client_id: clientId,
+        client_secret: clientSecret,
+        redirect_uri: redirectUri,
+        grant_type: 'authorization_code',
+      }).toString(),
+      { headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, timeout: 15000 }
+    );
+
+    const accessToken = tokenResp.data?.access_token;
+    if (!accessToken) return sendError('No se obtuvo token de acceso de Google.');
+
+    const profileResp = await axios.get('https://www.googleapis.com/oauth2/v3/userinfo', {
+      headers: { Authorization: `Bearer ${accessToken}` },
+      timeout: 15000,
+    });
+    const email = profileResp.data?.email;
+    const name = profileResp.data?.name || profileResp.data?.given_name || '';
+    if (!email) return sendError('Google no compartió tu correo electrónico.');
+
+    const session = await upsertGoogleUserAndIssueSession({ email, name });
+
+    if (platform === 'ios' || platform === 'android') {
+      const cbParams = new URLSearchParams({
+        token: session.token,
+        email: session.user.email,
+        name: session.user.name,
+        isPremium: session.subscription.isPremium ? '1' : '0',
+        remainingDays: String(session.subscription.remainingDays || 0),
+      });
+      return res.redirect(`nexusstudios://auth-callback?${cbParams.toString()}`);
+    }
+
+    const safeJson = JSON.stringify({ success: true, ...session }).replace(/</g, '\\u003c');
+    return res.status(200).send(`<!doctype html><html><body style="background:#000;color:#fff;font-family:-apple-system,sans-serif;display:flex;align-items:center;justify-content:center;height:100vh;text-align:center;"><div><h2>Cuenta conectada ✓</h2><p style="opacity:.7">Ya puedes volver a Nexus Studios.</p></div><script>try{if(window.opener){window.opener.postMessage({type:'nexus_google_auth',payload:${safeJson}},'*');window.close();}}catch(e){}</script></body></html>`);
+  } catch (err) {
+    console.error('[Auth] Google callback error:', err.message);
+    return sendError('No se pudo completar el acceso con Google.');
+  }
+});
+
+router.post('/google', strictLimiter, async (req, res) => {
+  try {
+    const idToken = String(req.body?.idToken || '').trim();
+    if (!idToken) {
+      return res.status(400).json({ success: false, error: 'idToken de Google requerido' });
+    }
+    const verifyResp = await axios.get(
+      `https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(idToken)}`,
+      { timeout: 12000 }
+    );
+    const info = verifyResp.data || {};
+    const expectedAud = String(process.env.GOOGLE_CLIENT_ID || '').trim();
+    if (expectedAud && info.aud !== expectedAud) {
+      return res.status(401).json({ success: false, error: 'Token de Google no corresponde a esta aplicación' });
+    }
+    const session = await upsertGoogleUserAndIssueSession({
+      email: info.email,
+      name: info.name || info.given_name || '',
+    });
+    return res.status(200).json({ success: true, ...session });
+  } catch (err) {
+    console.error('[Auth] POST /google error:', err.message);
+    return res.status(err.statusCode || 401).json({
+      success: false,
+      error: err.message || 'No se pudo verificar la cuenta de Google',
+    });
   }
 });
 

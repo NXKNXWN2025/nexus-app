@@ -3,6 +3,7 @@ import UIKit
 import PhotosUI
 import UniformTypeIdentifiers
 import LocalAuthentication
+import AuthenticationServices
 import AVFoundation
 
 struct PendingAttachment: Identifiable {
@@ -124,6 +125,7 @@ struct ContentView: View {
     @State private var showDeluxePaywall = false
     @State private var pendingChatPrompt: String? = nil
     @State private var updateBannerDismissed = false
+    @State private var isChatSidebarOpen = false
 
     var body: some View {
         ZStack {
@@ -188,6 +190,7 @@ struct ContentView: View {
                     NexusChatView(
                         isProfessional: $isProfessionalMode,
                         pendingPrompt: $pendingChatPrompt,
+                        isSidebarOpen: $isChatSidebarOpen,
                         onRequestProfessionalUpgrade: { showDeluxePaywall = true }
                     )
                     .tabItem {
@@ -236,11 +239,21 @@ struct ContentView: View {
                 .simultaneousGesture(
                     DragGesture(minimumDistance: 28, coordinateSpace: .local)
                         .onEnded { value in
+                            // No interferir con el sidebar vertical cuando está abierto
+                            guard !isChatSidebarOpen else { return }
                             let dx = value.translation.width
                             let dy = value.translation.height
                             let predX = value.predictedEndTranslation.width
                             // Solo cambia de pestaña cuando el deslizamiento es claramente horizontal
                             guard abs(dx) > abs(dy) * 1.65 else { return }
+                            if selectedTab == 0 && (dx > 55 || predX > 110) && value.startLocation.x < 46 {
+                                // Deslizar desde el borde izquierdo en Chat → abrir sidebar vertical estilo ChatGPT
+                                NexusHaptics.light()
+                                withAnimation(.spring(response: 0.30, dampingFraction: 0.88)) {
+                                    isChatSidebarOpen = true
+                                }
+                                return
+                            }
                             if dx < -65 || predX < -130 {
                                 // Deslizar hacia la izquierda → siguiente apartado (Nexus → Bienestar → Progreso → Ajustes)
                                 if selectedTab < 3 {
@@ -550,7 +563,7 @@ struct FaceIDLockView: View {
     }
 }
 
-/// Reproductor de voz neuronal real de la IA (Gemini TTS / OpenAI TTS) para leer mensajes del chat.
+/// Reproductor de voz natural de la IA (Gemini TTS / OpenAI TTS) con pipelining por frases para inicio en ~1 s.
 final class NexusChatSpeechPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate {
     @Published var playingMessageId: UUID? = nil
     @Published var loadingMessageId: UUID? = nil
@@ -559,6 +572,42 @@ final class NexusChatSpeechPlayer: NSObject, ObservableObject, AVAudioPlayerDele
     private var player: AVAudioPlayer?
     private var loadTask: Task<Void, Never>?
     private var didActivateSession = false
+    private var chunkContinuation: CheckedContinuation<Void, Never>?
+    private var playbackToken: Int = 0
+
+    private static func cleanForSpeech(_ raw: String) -> String {
+        var s = raw
+        if let codeRx = try? NSRegularExpression(pattern: "```[\\s\\S]*?```") {
+            s = codeRx.stringByReplacingMatches(in: s, range: NSRange(s.startIndex..., in: s), withTemplate: " ")
+        }
+        s = s.replacingOccurrences(of: "[#*_`>|]", with: " ", options: .regularExpression)
+        s = s.replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return String(s.prefix(2400))
+    }
+
+    private static func splitChunks(_ clean: String) -> [String] {
+        var sentences: [String] = []
+        clean.enumerateSubstrings(in: clean.startIndex..<clean.endIndex, options: .bySentences) { sub, _, _, _ in
+            if let s = sub?.trimmingCharacters(in: .whitespacesAndNewlines), !s.isEmpty {
+                sentences.append(s)
+            }
+        }
+        if sentences.isEmpty { return [clean] }
+        var chunks: [String] = []
+        var cur = ""
+        for s in sentences {
+            let limit = chunks.isEmpty ? 180 : 420
+            if !cur.isEmpty && (cur.count + s.count + 1) > limit {
+                chunks.append(cur)
+                cur = s
+            } else {
+                cur = cur.isEmpty ? s : "\(cur) \(s)"
+            }
+        }
+        if !cur.isEmpty { chunks.append(cur) }
+        return chunks
+    }
 
     func toggleSpeak(messageId: UUID, text: String, api: NexusAPIClient) {
         if playingMessageId == messageId || loadingMessageId == messageId {
@@ -566,47 +615,109 @@ final class NexusChatSpeechPlayer: NSObject, ObservableObject, AVAudioPlayerDele
             return
         }
         stop()
+        playbackToken += 1
+        let myToken = playbackToken
         loadingMessageId = messageId
         NexusHaptics.light()
+
+        let cleaned = Self.cleanForSpeech(text)
+        guard !cleaned.isEmpty else {
+            loadingMessageId = nil
+            lastError = "No hay texto para leer en voz alta."
+            return
+        }
+        let chunks = Self.splitChunks(cleaned)
+
         loadTask = Task { [weak self] in
-            let result = await api.synthesizeSpeech(text: text)
+            guard let self = self else { return }
+            var nextTask: Task<(audioData: Data?, mimeType: String?, error: String?), Never>? = Task {
+                await api.synthesizeSpeech(text: chunks[0])
+            }
+
+            for i in 0..<chunks.count {
+                if Task.isCancelled { return }
+                guard let currentResult = await nextTask?.value else { break }
+                if Task.isCancelled { return }
+
+                if i + 1 < chunks.count {
+                    let nextChunk = chunks[i + 1]
+                    nextTask = Task { await api.synthesizeSpeech(text: nextChunk) }
+                } else {
+                    nextTask = nil
+                }
+
+                guard let audioData = currentResult.audioData else {
+                    await MainActor.run {
+                        guard self.playbackToken == myToken else { return }
+                        if i == 0 {
+                            self.loadingMessageId = nil
+                            self.playingMessageId = nil
+                            self.lastError = currentResult.error ?? "No se pudo reproducir la voz de la IA."
+                        }
+                    }
+                    break
+                }
+
+                let started = await MainActor.run { () -> Bool in
+                    guard self.playbackToken == myToken else { return false }
+                    return self.startChunkPlayback(data: audioData, messageId: messageId)
+                }
+                if !started { break }
+
+                await withCheckedContinuation { (cont: CheckedContinuation<Void, Never>) in
+                    DispatchQueue.main.async {
+                        if self.playbackToken != myToken || self.player == nil {
+                            cont.resume()
+                        } else {
+                            self.chunkContinuation = cont
+                        }
+                    }
+                }
+            }
+
             await MainActor.run {
-                guard let self = self, !Task.isCancelled, self.loadingMessageId == messageId else { return }
-                self.startPlayback(data: result.audioData, error: result.error, messageId: messageId)
+                guard self.playbackToken == myToken else { return }
+                self.player = nil
+                self.loadingMessageId = nil
+                self.playingMessageId = nil
+                self.releaseSessionIfNeeded()
             }
         }
     }
 
-    private func startPlayback(data: Data?, error: String?, messageId: UUID) {
-        guard let audioData = data else {
-            loadingMessageId = nil
-            lastError = error ?? "No se pudo reproducir la voz de la IA."
-            return
-        }
+    private func startChunkPlayback(data: Data, messageId: UUID) -> Bool {
         do {
-            let session = AVAudioSession.sharedInstance()
-            try session.setCategory(.playback, mode: .spokenAudio, options: [.duckOthers])
-            try session.setActive(true)
-            didActivateSession = true
-            let p = try AVAudioPlayer(data: audioData)
+            if !didActivateSession {
+                let session = AVAudioSession.sharedInstance()
+                try session.setCategory(.playback, mode: .spokenAudio, options: [.duckOthers])
+                try session.setActive(true)
+                didActivateSession = true
+            }
+            let p = try AVAudioPlayer(data: data)
             p.delegate = self
             p.prepareToPlay()
             player = p
             loadingMessageId = nil
             playingMessageId = messageId
-            p.play()
+            return p.play()
         } catch {
             loadingMessageId = nil
             playingMessageId = nil
             lastError = "No se pudo reproducir el audio."
+            return false
         }
     }
 
     func stop() {
+        playbackToken += 1
         loadTask?.cancel()
         loadTask = nil
         player?.stop()
         player = nil
+        if let cont = chunkContinuation {
+            chunkContinuation = nil
+            cont.resume()
+        }
         playingMessageId = nil
         loadingMessageId = nil
         releaseSessionIfNeeded()
@@ -622,8 +733,13 @@ final class NexusChatSpeechPlayer: NSObject, ObservableObject, AVAudioPlayerDele
         DispatchQueue.main.async { [weak self] in
             guard let self = self else { return }
             self.player = nil
-            self.playingMessageId = nil
-            self.releaseSessionIfNeeded()
+            if let cont = self.chunkContinuation {
+                self.chunkContinuation = nil
+                cont.resume()
+            } else {
+                self.playingMessageId = nil
+                self.releaseSessionIfNeeded()
+            }
         }
     }
 }
@@ -688,12 +804,12 @@ struct NexusChatView: View {
     @EnvironmentObject var api: NexusAPIClient
     @Binding var isProfessional: Bool
     @Binding var pendingPrompt: String?
+    @Binding var isSidebarOpen: Bool
     var onRequestProfessionalUpgrade: () -> Void
 
     @State private var threads: [ChatThreadItem] = []
     @State private var activeThreadId: UUID = UUID()
     @State private var messages: [ChatBubbleItem] = []
-    @State private var showThreadsSheet = false
     @State private var inputText: String = ""
     @State private var isSending: Bool = false
     @State private var streamingMessageId: UUID? = nil
@@ -906,37 +1022,74 @@ struct NexusChatView: View {
                 }
                 .preferredColorScheme(.dark)
             }
-            .sheet(isPresented: $showThreadsSheet) {
-                ChatThreadsSheetView(
-                    threads: $threads,
-                    activeThreadId: activeThreadId,
-                    onSelect: { selected in
-                        selectThread(selected.id)
-                        showThreadsSheet = false
-                    },
-                    onNewChat: {
-                        startNewThread(isLive: false)
-                        showThreadsSheet = false
-                    },
-                    onNewLiveChat: { customTitle in
-                        let newLive = startNewThread(isLive: true, customTitle: customTitle)
-                        showThreadsSheet = false
-                        liveSessionThreadId = newLive.id
-                        liveInitialTitle = newLive.title
-                        liveInitialHistory = []
-                        showAureaVoice = true
-                    },
-                    onRename: { id, newTitle in
-                        renameThread(id: id, to: newTitle)
-                    },
-                    onTogglePin: { id in
-                        togglePinThread(id: id)
-                    },
-                    onDelete: { id in
-                        deleteThread(id: id)
+            .overlay {
+                if isSidebarOpen {
+                    ZStack(alignment: .leading) {
+                        Color.black.opacity(0.62)
+                            .ignoresSafeArea()
+                            .onTapGesture {
+                                withAnimation(.spring(response: 0.30, dampingFraction: 0.88)) {
+                                    isSidebarOpen = false
+                                }
+                            }
+
+                        ChatThreadsSheetView(
+                            threads: $threads,
+                            activeThreadId: activeThreadId,
+                            onSelect: { selected in
+                                selectThread(selected.id)
+                                withAnimation(.spring(response: 0.30, dampingFraction: 0.88)) {
+                                    isSidebarOpen = false
+                                }
+                            },
+                            onNewChat: {
+                                startNewThread(isLive: false)
+                                withAnimation(.spring(response: 0.30, dampingFraction: 0.88)) {
+                                    isSidebarOpen = false
+                                }
+                            },
+                            onNewLiveChat: { customTitle in
+                                let newLive = startNewThread(isLive: true, customTitle: customTitle)
+                                withAnimation(.spring(response: 0.30, dampingFraction: 0.88)) {
+                                    isSidebarOpen = false
+                                }
+                                liveSessionThreadId = newLive.id
+                                liveInitialTitle = newLive.title
+                                liveInitialHistory = []
+                                showAureaVoice = true
+                            },
+                            onRename: { id, newTitle in
+                                renameThread(id: id, to: newTitle)
+                            },
+                            onTogglePin: { id in
+                                togglePinThread(id: id)
+                            },
+                            onDelete: { id in
+                                deleteThread(id: id)
+                            },
+                            onClose: {
+                                withAnimation(.spring(response: 0.30, dampingFraction: 0.88)) {
+                                    isSidebarOpen = false
+                                }
+                            }
+                        )
+                        .frame(maxWidth: min(UIScreen.main.bounds.width * 0.84, 340))
+                        .transition(.move(edge: .leading))
+                        .gesture(
+                            DragGesture(minimumDistance: 24)
+                                .onEnded { val in
+                                    if val.translation.width < -50 {
+                                        withAnimation(.spring(response: 0.28, dampingFraction: 0.88)) {
+                                            isSidebarOpen = false
+                                        }
+                                    }
+                                }
+                        )
                     }
-                )
+                    .zIndex(50)
+                }
             }
+            .animation(.spring(response: 0.30, dampingFraction: 0.88), value: isSidebarOpen)
             .fullScreenCover(isPresented: $showAureaVoice) {
                 AureaLiveVoiceView(
                     initialTitle: liveInitialTitle,
@@ -1047,7 +1200,10 @@ struct NexusChatView: View {
             HStack(spacing: 0) {
                 Button(action: {
                     isInputFocused = false
-                    showThreadsSheet = true
+                    NexusHaptics.light()
+                    withAnimation(.spring(response: 0.30, dampingFraction: 0.88)) {
+                        isSidebarOpen = true
+                    }
                 }) {
                     VStack(alignment: .leading, spacing: 5) {
                         Capsule().fill(Color.white).frame(width: 18, height: 1.8)
@@ -1131,47 +1287,101 @@ struct NexusChatView: View {
             .padding(.vertical, 6)
 
             Rectangle()
-                .fill(Color.white.opacity(0.08))
-                .frame(height: 1)
+                .fill(Color.white.opacity(0.09))
+                .frame(height: 0.5)
         }
-        .background(Color.black)
+        .background(.ultraThinMaterial)
+        .background(Color.black.opacity(0.68))
+    }
+
+    private func shouldShowTimeDivider(at index: Int) -> Bool {
+        guard index < messages.count else { return false }
+        if index == 0 { return true }
+        return messages[index].timestamp.timeIntervalSince(messages[index - 1].timestamp) > 1500
     }
 
     private var chatScrollArea: some View {
         ScrollViewReader { proxy in
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 12) {
-                    if messages.isEmpty {
-                        chatEmptyState
-                    }
-                    ForEach(messages) { msg in
-                        chatMessageRow(msg)
-                    }
-                    if isSending {
-                        HStack(spacing: 8) {
-                            ProgressView().tint(.white)
-                            Text(tr(api.appLanguage, "Nexus está respondiendo...", "Nexus is responding...", "Nexus antwortet...", "Nexus répond...", "Nexus está respondendo...", "Nexus sta rispondendo..."))
-                                .font(.caption)
-                                .foregroundColor(.gray)
+            ZStack(alignment: .bottomTrailing) {
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 14) {
+                        if messages.isEmpty {
+                            chatEmptyState
                         }
-                        .padding(.top, 4)
+                        ForEach(Array(messages.enumerated()), id: \.element.id) { idx, msg in
+                            if shouldShowTimeDivider(at: idx) {
+                                Text(msg.timestamp.formatted(date: .abbreviated, time: .shortened))
+                                    .font(.system(size: 11, weight: .medium))
+                                    .foregroundColor(.white.opacity(0.32))
+                                    .frame(maxWidth: .infinity, alignment: .center)
+                                    .padding(.vertical, 4)
+                            }
+                            chatMessageRow(msg)
+                                .transition(.asymmetric(
+                                    insertion: .move(edge: .bottom).combined(with: .opacity),
+                                    removal: .opacity
+                                ))
+                        }
+                        if isSending {
+                            HStack(spacing: 10) {
+                                Text("Ψ")
+                                    .font(.system(size: 18, weight: .regular, design: .serif))
+                                    .foregroundColor(.white.opacity(0.6))
+                                    .frame(width: 24)
+                                HStack(spacing: 6) {
+                                    Circle().fill(Color.white.opacity(0.75)).frame(width: 5.5, height: 5.5)
+                                    Text(tr(api.appLanguage, "Pensando…", "Thinking…", "Denkt nach…", "Réfléchit…", "Pensando…", "Sta pensando…"))
+                                        .font(.system(size: 13.5, weight: .medium))
+                                        .foregroundColor(.white.opacity(0.55))
+                                }
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 7)
+                                .background(.ultraThinMaterial)
+                                .clipShape(Capsule())
+                                .overlay(Capsule().stroke(Color.white.opacity(0.10), lineWidth: 0.5))
+                            }
+                            .padding(.top, 4)
+                        }
+                        Color.clear
+                            .frame(height: 1)
+                            .id("chat_bottom")
                     }
-                    Color.clear
-                        .frame(height: 1)
-                        .id("chat_bottom")
-                }
-                .padding()
-                .contentShape(Rectangle())
-                .onTapGesture {
-                    isInputFocused = false
-                }
-            }
-            .scrollDismissesKeyboard(.interactively)
-            .onChange(of: messages.count) { _ in
-                if messages.last?.isUser == true {
-                    withAnimation(.easeOut(duration: 0.2)) {
-                        proxy.scrollTo("chat_bottom", anchor: .bottom)
+                    .padding()
+                    .contentShape(Rectangle())
+                    .onTapGesture {
+                        isInputFocused = false
                     }
+                }
+                .scrollDismissesKeyboard(.interactively)
+                .onChange(of: messages.count) { _ in
+                    if messages.last?.isUser == true {
+                        withAnimation(.spring(response: 0.30, dampingFraction: 0.86)) {
+                            proxy.scrollTo("chat_bottom", anchor: .bottom)
+                        }
+                    }
+                }
+
+                if messages.count >= 5 {
+                    Button(action: {
+                        NexusHaptics.light()
+                        withAnimation(.spring(response: 0.32, dampingFraction: 0.86)) {
+                            proxy.scrollTo("chat_bottom", anchor: .bottom)
+                        }
+                    }) {
+                        Image(systemName: "arrow.down")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundColor(.white.opacity(0.88))
+                            .frame(width: 34, height: 34)
+                            .background(.ultraThinMaterial)
+                            .background(Color.black.opacity(0.45))
+                            .clipShape(Circle())
+                            .overlay(Circle().stroke(Color.white.opacity(0.16), lineWidth: 0.5))
+                            .shadow(color: .black.opacity(0.45), radius: 8, x: 0, y: 4)
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.trailing, 16)
+                    .padding(.bottom, 12)
+                    .accessibilityLabel(tr(api.appLanguage, "Ir al final", "Scroll to bottom"))
                 }
             }
         }
@@ -1358,9 +1568,26 @@ struct NexusChatView: View {
                         Label(tr(api.appLanguage, "Guardar en mi diario", "Save to journal", "Im Tagebuch speichern", "Enregistrer dans le journal", "Salvar no diário", "Salva nel diario"), systemImage: "bookmark")
                     }
                     Button(action: {
+                        speechPlayer.toggleSpeak(messageId: msg.id, text: msg.text, api: api)
+                    }) {
+                        Label(tr(api.appLanguage, "Escuchar mensaje", "Listen", "Anhören", "Écouter", "Ouvir", "Ascolta"), systemImage: "speaker.wave.2")
+                    }
+                    Button(action: {
+                        NexusMemoryStore.addInsight(category: "destacado", content: msg.text)
+                        NexusHaptics.success()
+                        showActionBanner(tr(api.appLanguage, "Guardado en la memoria de Nexus", "Saved to Nexus memory"))
+                    }) {
+                        Label(tr(api.appLanguage, "Guardar en memoria", "Save to memory"), systemImage: "brain")
+                    }
+                    Button(action: {
                         analyzeThoughtsForText(msg.text)
                     }) {
                         Label(tr(api.appLanguage, "Analizar pensamientos", "Analyze thoughts", "Gedanken analysieren", "Analyser les pensées", "Analisar pensamentos", "Analizza pensieri"), systemImage: "sparkles")
+                    }
+                    if isProfessional || messages.count >= 2 {
+                        Button(action: { generateRealSoapFromChat() }) {
+                            Label(tr(api.appLanguage, "Convertir en Nota SOAP", "Generate SOAP note"), systemImage: "doc.text")
+                        }
                     }
                 }
             }
@@ -2196,7 +2423,6 @@ struct NexusChatView: View {
 
 struct ChatThreadsSheetView: View {
     @EnvironmentObject var api: NexusAPIClient
-    @Environment(\.dismiss) private var dismiss
 
     @Binding var threads: [ChatThreadItem]
     let activeThreadId: UUID
@@ -2206,10 +2432,12 @@ struct ChatThreadsSheetView: View {
     let onRename: (UUID, String) -> Void
     let onTogglePin: (UUID) -> Void
     let onDelete: (UUID) -> Void
+    var onClose: () -> Void = {}
 
     @State private var searchText = ""
     @State private var renameTarget: ChatThreadItem? = nil
     @State private var renameDraft = ""
+    @State private var deleteTarget: ChatThreadItem? = nil
     @State private var showNewLiveAlert = false
     @State private var newLiveTitleDraft = ""
 
@@ -2222,6 +2450,39 @@ struct ChatThreadsSheetView: View {
         }
     }
 
+    private var groupedSections: [(title: String, items: [ChatThreadItem])] {
+        let lang = api.appLanguage
+        let cal = Calendar.current
+        let now = Date()
+        let pinned = filteredThreads.filter { $0.isPinned }
+        let unpinned = filteredThreads.filter { !$0.isPinned }
+
+        var today: [ChatThreadItem] = []
+        var yesterday: [ChatThreadItem] = []
+        var last7: [ChatThreadItem] = []
+        var older: [ChatThreadItem] = []
+
+        for item in unpinned {
+            if cal.isDateInToday(item.updatedAt) {
+                today.append(item)
+            } else if cal.isDateInYesterday(item.updatedAt) {
+                yesterday.append(item)
+            } else if let days = cal.dateComponents([.day], from: item.updatedAt, to: now).day, days <= 7 {
+                last7.append(item)
+            } else {
+                older.append(item)
+            }
+        }
+
+        var result: [(String, [ChatThreadItem])] = []
+        if !pinned.isEmpty { result.append((tr(lang, "Fijados", "Pinned", "Angepinnt", "Épinglés", "Fixados", "Fissati"), pinned)) }
+        if !today.isEmpty { result.append((tr(lang, "Hoy", "Today", "Heute", "Aujourd'hui", "Hoje", "Oggi"), today)) }
+        if !yesterday.isEmpty { result.append((tr(lang, "Ayer", "Yesterday", "Gestern", "Hier", "Ontem", "Ieri"), yesterday)) }
+        if !last7.isEmpty { result.append((tr(lang, "Últimos 7 días", "Previous 7 days", "Letzte 7 Tage", "7 derniers jours", "Últimos 7 dias", "Ultimi 7 giorni"), last7)) }
+        if !older.isEmpty { result.append((tr(lang, "Anteriores", "Older", "Älter", "Plus anciens", "Anteriores", "Precedenti"), older)) }
+        return result
+    }
+
     private func matchedSnippet(for thread: ChatThreadItem) -> String? {
         let q = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !q.isEmpty else { return nil }
@@ -2229,138 +2490,304 @@ struct ChatThreadsSheetView: View {
             return nil
         }
         let clean = msg.text.replacingOccurrences(of: "\n", with: " ").trimmingCharacters(in: .whitespacesAndNewlines)
-        return String(clean.prefix(80))
+        return String(clean.prefix(70))
     }
 
     var body: some View {
-        NavigationStack {
-            VStack(spacing: 10) {
-                HStack(spacing: 8) {
-                    Button(action: onNewChat) {
-                        Label(tr(api.appLanguage, "Nuevo chat", "New chat", "Neuer Chat", "Nouveau chat", "Novo chat", "Nuova chat"), systemImage: "plus")
-                            .font(.subheadline.bold())
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 11)
-                            .background(Color.white)
-                            .foregroundColor(.black)
-                            .cornerRadius(12)
-                    }
+        let lang = api.appLanguage
+        VStack(spacing: 0) {
+            // Cabecera del sidebar vertical estilo ChatGPT / Gemini
+            HStack(spacing: 10) {
+                HStack(spacing: 7) {
+                    Text("Ψ")
+                        .font(.system(size: 20, weight: .regular, design: .serif))
+                        .foregroundColor(.white)
+                    Text("NEXUS")
+                        .font(.system(size: 14.5, weight: .semibold))
+                        .tracking(2.2)
+                        .foregroundColor(.white)
+                }
+                Spacer()
+                Button(action: onClose) {
+                    Image(systemName: "sidebar.left")
+                        .font(.system(size: 17, weight: .regular))
+                        .foregroundColor(.white.opacity(0.72))
+                        .frame(width: 34, height: 34)
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, 14)
+            .padding(.bottom, 10)
 
-                    Button(action: {
-                        newLiveTitleDraft = ""
-                        showNewLiveAlert = true
-                    }) {
-                        Label(api.aiAssistantName, systemImage: "waveform")
-                            .font(.subheadline.bold())
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 11)
-                            .background(Color(white: 0.14))
-                            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.white.opacity(0.22), lineWidth: 1))
+            // Buscador limpio
+            HStack(spacing: 8) {
+                Image(systemName: "magnifyingglass")
+                    .font(.system(size: 13))
+                    .foregroundColor(.white.opacity(0.42))
+                TextField(
+                    tr(lang, "Buscar chats…", "Search chats…", "Chats suchen…", "Rechercher…", "Buscar chats…", "Cerca chat…"),
+                    text: $searchText
+                )
+                .font(.system(size: 14))
+                .foregroundColor(.white)
+                .autocorrectionDisabled()
+                if !searchText.isEmpty {
+                    Button(action: { searchText = "" }) {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.system(size: 13))
+                            .foregroundColor(.white.opacity(0.45))
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 9)
+            .background(Color(white: 0.11))
+            .overlay(RoundedRectangle(cornerRadius: 11).stroke(Color.white.opacity(0.09), lineWidth: 1))
+            .cornerRadius(11)
+            .padding(.horizontal, 14)
+            .padding(.bottom, 10)
+
+            // Acciones principales en columna vertical (igual que ChatGPT / Gemini)
+            VStack(spacing: 6) {
+                Button(action: onNewChat) {
+                    HStack(spacing: 10) {
+                        Image(systemName: "square.and.pencil")
+                            .font(.system(size: 15, weight: .medium))
+                        Text(tr(lang, "Nuevo chat", "New chat", "Neuer Chat", "Nouveau chat", "Novo chat", "Nuova chat"))
+                            .font(.system(size: 14.5, weight: .semibold))
+                        Spacer()
+                    }
+                    .foregroundColor(.black)
+                    .padding(.horizontal, 13)
+                    .padding(.vertical, 10)
+                    .background(Color.white)
+                    .cornerRadius(11)
+                }
+                .buttonStyle(.plain)
+
+                Button(action: {
+                    newLiveTitleDraft = ""
+                    showNewLiveAlert = true
+                }) {
+                    HStack(spacing: 10) {
+                        Image(systemName: "waveform")
+                            .font(.system(size: 14, weight: .medium))
+                        Text(tr(lang, "Chat de voz en vivo", "Live voice chat", "Live-Sprachchat", "Chat vocal en direct", "Chat de voz ao vivo", "Chat vocale live"))
+                            .font(.system(size: 14, weight: .medium))
+                        Spacer()
+                    }
+                    .foregroundColor(.white.opacity(0.92))
+                    .padding(.horizontal, 13)
+                    .padding(.vertical, 10)
+                    .background(Color(white: 0.11))
+                    .overlay(RoundedRectangle(cornerRadius: 11).stroke(Color.white.opacity(0.10), lineWidth: 1))
+                    .cornerRadius(11)
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(.horizontal, 14)
+            .padding(.bottom, 12)
+
+            Rectangle()
+                .fill(Color.white.opacity(0.08))
+                .frame(height: 1)
+
+            // Lista vertical agrupada por fecha con menú ··· visible (Renombrar, Fijar, Eliminar)
+            ScrollView(showsIndicators: false) {
+                LazyVStack(alignment: .leading, spacing: 14) {
+                    if groupedSections.isEmpty {
+                        Text(tr(lang, "Sin conversaciones todavía.", "No conversations yet."))
+                            .font(.caption)
+                            .foregroundColor(.white.opacity(0.45))
+                            .frame(maxWidth: .infinity, alignment: .center)
+                            .padding(.top, 36)
+                    } else {
+                        ForEach(groupedSections, id: \.title) { section in
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(section.title.uppercased())
+                                    .font(.system(size: 10.5, weight: .semibold))
+                                    .tracking(0.8)
+                                    .foregroundColor(.white.opacity(0.40))
+                                    .padding(.horizontal, 16)
+                                    .padding(.bottom, 2)
+
+                                ForEach(section.items) { item in
+                                    sidebarRow(item)
+                                }
+                            }
+                        }
+                    }
+                }
+                .padding(.vertical, 12)
+            }
+
+            Rectangle()
+                .fill(Color.white.opacity(0.08))
+                .frame(height: 1)
+
+            // Pie de perfil estilo ChatGPT
+            HStack(spacing: 10) {
+                ZStack {
+                    Circle()
+                        .fill(Color.white.opacity(0.14))
+                        .frame(width: 34, height: 34)
+                    Text(String((api.currentUserName.isEmpty ? "N" : api.currentUserName).prefix(1)).uppercased())
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundColor(.white)
+                }
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(api.currentUserName.isEmpty ? "Nexus" : api.currentUserName)
+                        .font(.system(size: 13.5, weight: .semibold))
+                        .foregroundColor(.white)
+                        .lineLimit(1)
+                    Text(api.isPremium
+                         ? tr(lang, "Plan Profesional", "Professional Plan")
+                         : tr(lang, "Plan Personal", "Personal Plan"))
+                        .font(.system(size: 11))
+                        .foregroundColor(.white.opacity(0.5))
+                }
+                Spacer()
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+        }
+        .frame(maxHeight: .infinity)
+        .background(Color(white: 0.055).ignoresSafeArea())
+        .overlay(
+            Rectangle()
+                .fill(Color.white.opacity(0.10))
+                .frame(width: 1),
+            alignment: .trailing
+        )
+        .alert(tr(lang, "Renombrar conversación", "Rename conversation", "Chat umbenennen", "Renommer", "Renomear conversa", "Rinomina"), isPresented: Binding(
+            get: { renameTarget != nil },
+            set: { if !$0 { renameTarget = nil } }
+        )) {
+            TextField(tr(lang, "Nuevo nombre", "New name", "Neuer Name", "Nouveau nom", "Novo nome", "Nuovo nome"), text: $renameDraft)
+            Button(tr(lang, "Guardar", "Save", "Speichern", "Enregistrer", "Salvar", "Salva")) {
+                if let t = renameTarget {
+                    onRename(t.id, renameDraft)
+                }
+                renameTarget = nil
+            }
+            Button(tr(lang, "Cancelar", "Cancel", "Abbrechen", "Annuler", "Cancelar", "Annulla"), role: .cancel) { renameTarget = nil }
+        }
+        .alert(tr(lang, "¿Eliminar conversación?", "Delete conversation?", "Chat löschen?", "Supprimer la discussion ?", "Excluir conversa?", "Eliminare chat?"), isPresented: Binding(
+            get: { deleteTarget != nil },
+            set: { if !$0 { deleteTarget = nil } }
+        )) {
+            Button(tr(lang, "Eliminar", "Delete", "Löschen", "Supprimer", "Excluir", "Elimina"), role: .destructive) {
+                if let t = deleteTarget {
+                    NexusHaptics.light()
+                    onDelete(t.id)
+                }
+                deleteTarget = nil
+            }
+            Button(tr(lang, "Cancelar", "Cancel", "Abbrechen", "Annuler", "Cancelar", "Annulla"), role: .cancel) { deleteTarget = nil }
+        } message: {
+            Text(deleteTarget?.title ?? "")
+        }
+        .alert(tr(lang, "Nuevo chat de voz con \(api.aiAssistantName)", "New voice chat with \(api.aiAssistantName)", "Neuer Sprachchat mit \(api.aiAssistantName)", "Nouveau chat vocal", "Novo chat de voz", "Nuova chat vocale"), isPresented: $showNewLiveAlert) {
+            TextField(tr(lang, "Nombre de la sesión (opcional)", "Session name (optional)", "Name (optional)", "Nom (facultatif)", "Nome (opcional)", "Nome (opzionale)"), text: $newLiveTitleDraft)
+            Button(tr(lang, "Iniciar", "Start", "Starten", "Démarrer", "Iniciar", "Avvia")) {
+                onNewLiveChat(newLiveTitleDraft)
+            }
+            Button(tr(lang, "Cancelar", "Cancel", "Abbrechen", "Annuler", "Cancelar", "Annulla"), role: .cancel) {}
+        }
+    }
+
+    @ViewBuilder
+    private func sidebarRow(_ item: ChatThreadItem) -> some View {
+        let lang = api.appLanguage
+        let isActive = item.id == activeThreadId
+        HStack(spacing: 10) {
+            Image(systemName: item.isLiveSession ? "waveform" : "bubble.left")
+                .font(.system(size: 13))
+                .foregroundColor(isActive ? .white : .white.opacity(0.45))
+                .frame(width: 20)
+
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 5) {
+                    Text(item.title)
+                        .font(.system(size: 14, weight: isActive ? .semibold : .regular))
+                        .foregroundColor(isActive ? .white : .white.opacity(0.86))
+                        .lineLimit(1)
+                    if item.isPinned {
+                        Image(systemName: "pin.fill")
+                            .font(.system(size: 9))
+                            .foregroundColor(.white.opacity(0.55))
+                    }
+                    if item.isLiveSession {
+                        Text("LIVE")
+                            .font(.system(size: 8.5, weight: .bold))
+                            .padding(.horizontal, 4)
+                            .padding(.vertical, 1.5)
+                            .background(Color.white.opacity(0.14))
                             .foregroundColor(.white)
-                            .cornerRadius(12)
+                            .cornerRadius(4)
                     }
                 }
-                .padding(.horizontal)
-                .padding(.top, 8)
+                if let snippet = matchedSnippet(for: item) {
+                    Text("“\(snippet)”")
+                        .font(.caption2)
+                        .foregroundColor(.white.opacity(0.55))
+                        .lineLimit(1)
+                }
+            }
 
-                List {
-                    ForEach(filteredThreads) { item in
-                        HStack(spacing: 12) {
-                            Image(systemName: item.isLiveSession ? "waveform" : "bubble.left")
-                                .font(.system(size: 14))
-                                .foregroundColor(item.id == activeThreadId ? .white : .gray)
-                                .frame(width: 24)
+            Spacer(minLength: 4)
 
-                            VStack(alignment: .leading, spacing: 3) {
-                                HStack(spacing: 6) {
-                                    Text(item.title)
-                                        .font(.subheadline.weight(item.id == activeThreadId ? .bold : .regular))
-                                        .foregroundColor(.white)
-                                        .lineLimit(1)
-                                    if item.isPinned {
-                                        Image(systemName: "pin.fill")
-                                            .font(.system(size: 10))
-                                            .foregroundColor(.white.opacity(0.7))
-                                    }
-                                    if item.isLiveSession {
-                                        Text(tr(api.appLanguage, "VOZ", "LIVE", "LIVE", "VOIX", "VOZ", "VOCE"))
-                                            .font(.system(size: 9, weight: .bold))
-                                            .padding(.horizontal, 5)
-                                            .padding(.vertical, 2)
-                                            .background(Color.white.opacity(0.14))
-                                            .foregroundColor(.white)
-                                            .cornerRadius(4)
-                                    }
-                                }
-                                Text(item.updatedAt.formatted(date: .abbreviated, time: .shortened))
-                                    .font(.caption2)
-                                    .foregroundColor(.gray)
-                                if let snippet = matchedSnippet(for: item) {
-                                    Text("“\(snippet)”")
-                                        .font(.caption2)
-                                        .foregroundColor(.white.opacity(0.72))
-                                        .lineLimit(1)
-                                }
-                            }
-                            Spacer()
-                            Button(action: {
-                                renameTarget = item
-                                renameDraft = item.title
-                            }) {
-                                Image(systemName: "pencil")
-                                    .font(.caption)
-                                    .foregroundColor(.gray)
-                                    .padding(6)
-                            }
-                            .buttonStyle(.plain)
-                        }
-                        .contentShape(Rectangle())
-                        .onTapGesture { onSelect(item) }
-                        .listRowBackground(item.id == activeThreadId ? Color(white: 0.14) : Color.black)
-                        .swipeActions(edge: .leading, allowsFullSwipe: false) {
-                            Button(action: { onTogglePin(item.id) }) {
-                                Label(item.isPinned ? tr(api.appLanguage, "Desfijar", "Unpin") : tr(api.appLanguage, "Fijar", "Pin"), systemImage: item.isPinned ? "pin.slash" : "pin")
-                            }
-                            .tint(Color(white: 0.28))
-                        }
-                        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                            Button(role: .destructive, action: { onDelete(item.id) }) {
-                                Label(tr(api.appLanguage, "Borrar", "Delete"), systemImage: "trash")
-                            }
-                        }
-                    }
+            Menu {
+                Button(action: {
+                    renameTarget = item
+                    renameDraft = item.title
+                }) {
+                    Label(tr(lang, "Renombrar", "Rename", "Umbenennen", "Renommer", "Renomear", "Rinomina"), systemImage: "pencil")
                 }
-                .listStyle(.plain)
-                .scrollContentBackground(.hidden)
-                .searchable(text: $searchText, prompt: tr(api.appLanguage, "Buscar conversaciones...", "Search conversations...", "Chats suchen...", "Rechercher...", "Buscar conversas...", "Cerca conversazioni..."))
+                Button(action: { onTogglePin(item.id) }) {
+                    Label(
+                        item.isPinned ? tr(lang, "Desfijar", "Unpin") : tr(lang, "Fijar arriba", "Pin to top"),
+                        systemImage: item.isPinned ? "pin.slash" : "pin"
+                    )
+                }
+                Divider()
+                Button(role: .destructive, action: {
+                    deleteTarget = item
+                }) {
+                    Label(tr(lang, "Eliminar chat", "Delete chat", "Chat löschen", "Supprimer", "Excluir chat", "Elimina chat"), systemImage: "trash")
+                }
+            } label: {
+                Image(systemName: "ellipsis")
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundColor(.white.opacity(0.52))
+                    .frame(width: 30, height: 30)
+                    .contentShape(Rectangle())
             }
-            .background(Color.black)
-            .navigationTitle(tr(api.appLanguage, "Conversaciones", "Conversations", "Gespräche", "Conversations", "Conversas", "Conversazioni"))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(tr(api.appLanguage, "Cerrar", "Close", "Schließen", "Fermer", "Fechar", "Chiudi")) { dismiss() }
-                }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 9)
+        .background(isActive ? Color.white.opacity(0.11) : Color.clear)
+        .cornerRadius(10)
+        .padding(.horizontal, 8)
+        .contentShape(Rectangle())
+        .onTapGesture {
+            NexusHaptics.light()
+            onSelect(item)
+        }
+        .contextMenu {
+            Button(action: {
+                renameTarget = item
+                renameDraft = item.title
+            }) {
+                Label(tr(lang, "Renombrar", "Rename"), systemImage: "pencil")
             }
-            .alert(tr(api.appLanguage, "Renombrar conversación", "Rename conversation", "Chat umbenennen", "Renommer", "Renomear conversa", "Rinomina"), isPresented: Binding(
-                get: { renameTarget != nil },
-                set: { if !$0 { renameTarget = nil } }
-            )) {
-                TextField(tr(api.appLanguage, "Nuevo nombre", "New name", "Neuer Name", "Nouveau nom", "Novo nome", "Nuovo nome"), text: $renameDraft)
-                Button(tr(api.appLanguage, "Guardar", "Save", "Speichern", "Enregistrer", "Salvar", "Salva")) {
-                    if let t = renameTarget {
-                        onRename(t.id, renameDraft)
-                    }
-                    renameTarget = nil
-                }
-                Button(tr(api.appLanguage, "Cancelar", "Cancel", "Abbrechen", "Annuler", "Cancelar", "Annulla"), role: .cancel) { renameTarget = nil }
+            Button(action: { onTogglePin(item.id) }) {
+                Label(item.isPinned ? tr(lang, "Desfijar", "Unpin") : tr(lang, "Fijar", "Pin"), systemImage: item.isPinned ? "pin.slash" : "pin")
             }
-            .alert(tr(api.appLanguage, "Nuevo chat de voz con \(api.aiAssistantName)", "New voice chat with \(api.aiAssistantName)", "Neuer Sprachchat mit \(api.aiAssistantName)", "Nouveau chat vocal", "Novo chat de voz", "Nuova chat vocale"), isPresented: $showNewLiveAlert) {
-                TextField(tr(api.appLanguage, "Nombre de la sesión (opcional)", "Session name (optional)", "Name (optional)", "Nom (facultatif)", "Nome (opcional)", "Nome (opzionale)"), text: $newLiveTitleDraft)
-                Button(tr(api.appLanguage, "Iniciar", "Start", "Starten", "Démarrer", "Iniciar", "Avvia")) {
-                    onNewLiveChat(newLiveTitleDraft)
-                }
-                Button(tr(api.appLanguage, "Cancelar", "Cancel", "Abbrechen", "Annuler", "Cancelar", "Annulla"), role: .cancel) {}
+            Button(role: .destructive, action: { deleteTarget = item }) {
+                Label(tr(lang, "Eliminar chat", "Delete chat"), systemImage: "trash")
             }
         }
     }
@@ -2872,6 +3299,42 @@ struct NexusAuthView: View {
     @State private var resetEmail = ""
     @State private var resetNewPassword = ""
     @State private var resetStatus = ""
+    @State private var googleCoordinator = NexusGoogleAuthCoordinator()
+
+    private func startGoogleSignIn() {
+        guard let url = api.googleOAuthStartURL else {
+            status = "URL de Google inválida."
+            return
+        }
+        isLoading = true
+        status = ""
+        NexusHaptics.light()
+        googleCoordinator.start(url: url, callbackScheme: "nexusstudios") { callbackURL, err in
+            Task {
+                if let cb = callbackURL {
+                    let res = await api.applyGoogleOAuthCallback(url: cb)
+                    await MainActor.run {
+                        isLoading = false
+                        if res.0 {
+                            NexusHaptics.success()
+                            dismiss()
+                        } else {
+                            status = res.1
+                        }
+                    }
+                } else {
+                    await MainActor.run {
+                        isLoading = false
+                        if let err = err as? ASWebAuthenticationSessionError, err.code == .canceledLogin {
+                            status = ""
+                        } else if let err = err {
+                            status = err.localizedDescription
+                        }
+                    }
+                }
+            }
+        }
+    }
 
     private func authenticateFaceIDForReset() {
         let context = LAContext()
@@ -2919,6 +3382,7 @@ struct NexusAuthView: View {
     var body: some View {
         NavigationStack {
             Form {
+                Section {
                 Picker(tr(api.appLanguage, "Modo", "Mode", "Modus", "Mode", "Modo", "Modalità"), selection: $isRegister) {
                     Text(tr(api.appLanguage, "Iniciar sesión", "Sign in", "Anmelden", "Connexion", "Entrar", "Accedi")).tag(false)
                     Text(tr(api.appLanguage, "Crear cuenta", "Create account", "Konto erstellen", "Créer un compte", "Criar conta", "Crea account")).tag(true)
@@ -2968,6 +3432,7 @@ struct NexusAuthView: View {
                 }
                 .disabled(isLoading)
                 .fontWeight(.bold)
+                }
             }
             .navigationTitle(isRegister ? tr(api.appLanguage, "Crear cuenta", "Create account", "Konto erstellen", "Créer un compte", "Criar conta", "Crea account") : tr(api.appLanguage, "Iniciar sesión", "Sign in", "Anmelden", "Connexion", "Entrar", "Accedi"))
             .toolbar {
@@ -3022,6 +3487,28 @@ struct NexusAuthView: View {
                 }
             }
         }
+    }
+}
+
+final class NexusGoogleAuthCoordinator: NSObject, ASWebAuthenticationPresentationContextProviding {
+    private var authSession: ASWebAuthenticationSession?
+
+    func start(url: URL, callbackScheme: String, completion: @escaping (URL?, Error?) -> Void) {
+        let session = ASWebAuthenticationSession(url: url, callbackURLScheme: callbackScheme) { [weak self] callbackURL, error in
+            self?.authSession = nil
+            completion(callbackURL, error)
+        }
+        session.presentationContextProvider = self
+        session.prefersEphemeralWebBrowserSession = false
+        self.authSession = session
+        session.start()
+    }
+
+    func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
+        UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .flatMap { $0.windows }
+            .first(where: { $0.isKeyWindow }) ?? ASPresentationAnchor()
     }
 }
 

@@ -229,7 +229,16 @@ router.post('/live-token', async (req, res, next) => {
       continuitySummary = '',
       socraticMirror = false,
       relationshipGraph = '',
+      turnPace = 'natural',
+      clientContext = null,
     } = req.body || {};
+
+    const mergedClientContext = {
+      ...(clientContext && typeof clientContext === 'object' ? clientContext : {}),
+      ...(req.headers['cf-ipcountry'] && !(clientContext && clientContext.country)
+        ? { country: String(req.headers['cf-ipcountry']) }
+        : {}),
+    };
 
     const cleanUserId = String(userId || 'anonymous').trim();
     const isResuming = Boolean(resumeHandle && String(resumeHandle).trim().length > 0);
@@ -267,6 +276,8 @@ router.post('/live-token', async (req, res, next) => {
       continuitySummary,
       socraticMirror: Boolean(socraticMirror),
       relationshipGraph,
+      turnPace,
+      clientContext: mergedClientContext,
     });
 
     const quotaAfter = isResuming

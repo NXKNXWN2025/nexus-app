@@ -637,7 +637,7 @@ fun PanicGroundingDialog(onDismiss: () -> Unit) {
                     if (isLoadingVoice) {
                         CircularProgressIndicator(color = Color.Black, strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
                     } else {
-                        Text(if (isPlayingVoice) tr(lang, "Detener guía", "Stop guide") else tr(lang, "Voz neuronal", "Neural voice"), fontWeight = FontWeight.Bold)
+                        Text(if (isPlayingVoice) tr(lang, "Detener guía", "Stop guide") else tr(lang, "Voz guiada", "Guided voice"), fontWeight = FontWeight.Bold)
                     }
                 }
                 OutlinedButton(

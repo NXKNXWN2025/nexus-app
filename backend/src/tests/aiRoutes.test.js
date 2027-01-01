@@ -166,9 +166,9 @@ describe('AI Proxy Routes (/api/ai)', () => {
     expect(sentBody.bidiGenerateContentSetup.systemInstruction.parts[0].text).toContain('Comprensión Activa');
     expect(sentBody.bidiGenerateContentSetup.contextWindowCompression).toEqual({ slidingWindow: {} });
     expect(sentBody.bidiGenerateContentSetup.sessionResumption).toEqual({});
-    expect(sentBody.bidiGenerateContentSetup.realtimeInputConfig.automaticActivityDetection.startOfSpeechSensitivity).toBe('START_SENSITIVITY_HIGH');
-    expect(sentBody.bidiGenerateContentSetup.realtimeInputConfig.automaticActivityDetection.prefixPaddingMs).toBe(300);
-    expect(sentBody.bidiGenerateContentSetup.realtimeInputConfig.automaticActivityDetection.silenceDurationMs).toBe(950);
+    expect(sentBody.bidiGenerateContentSetup.realtimeInputConfig.automaticActivityDetection.startOfSpeechSensitivity).toBe('START_SENSITIVITY_MEDIUM');
+    expect(sentBody.bidiGenerateContentSetup.realtimeInputConfig.automaticActivityDetection.prefixPaddingMs).toBe(320);
+    expect(sentBody.bidiGenerateContentSetup.realtimeInputConfig.automaticActivityDetection.silenceDurationMs).toBe(1550);
   });
 
   test('POST /api/ai/live-token soporta nombre de IA personalizado, memoria y resumeHandle sin doble cuota', async () => {
@@ -245,7 +245,7 @@ describe('AI Proxy Routes (/api/ai)', () => {
     expect(res.status).toBe(200);
     expect(res.body.sessionMode).toBe('mediation');
     const sentBody = axios.post.mock.calls[0][1];
-    expect(sentBody.bidiGenerateContentSetup.realtimeInputConfig.automaticActivityDetection.silenceDurationMs).toBe(1350);
+    expect(sentBody.bidiGenerateContentSetup.realtimeInputConfig.automaticActivityDetection.silenceDurationMs).toBe(1650);
     const prompt = sentBody.bidiGenerateContentSetup.systemInstruction.parts[0].text;
     expect(prompt).toContain('Jhon');
     expect(prompt).toContain('Camila');
@@ -274,7 +274,7 @@ describe('AI Proxy Routes (/api/ai)', () => {
     expect(res.status).toBe(200);
     expect(res.body.sessionMode).toBe('mediation');
     const sentBody = axios.post.mock.calls[0][1];
-    expect(sentBody.bidiGenerateContentSetup.realtimeInputConfig.automaticActivityDetection.silenceDurationMs).toBe(2000);
+    expect(sentBody.bidiGenerateContentSetup.realtimeInputConfig.automaticActivityDetection.silenceDurationMs).toBe(2200);
     const prompt = sentBody.bidiGenerateContentSetup.systemInstruction.parts[0].text;
     expect(prompt).toContain('Regla de Debate / Escucha Activa ACTIVA');
     expect(prompt).toContain('SIN interrumpirlos');
