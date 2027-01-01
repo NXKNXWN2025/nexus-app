@@ -31,22 +31,22 @@ Portal oficial de descargas: **[https://nxknxwn2025.github.io/nexus-app/](https:
 - **Razonamiento profundo automático:** activa `thinkingLevel: medium` (hasta `3584` tokens) para consultas clínicas, diagnósticos diferenciales, apego, trauma, gaslighting, roleplay o genograma.
 - **Respaldo multi-proveedor:** Gemini principal con failover automático a **OpenAI** (`OPENAI_API_KEY`), **OpenRouter** y **Groq**.
 
-### 2. Interfaz Editorial del Chat + Lectura por Voz Neuronal Real (`/api/ai/tts`)
-- **Diseño editorial monocromático:** cabecera minimalista (`[=]` · `Ψ NEXUS / Asistente Clínico` · nuevo chat), render nativo de **negritas, encabezados y viñetas** en iOS y Android, y barra inferior flotante con nuestro botón circular blanco de ondas (`|ı|ı|`).
-- **3 iconos funcionales bajo cada respuesta de la IA:**
+### 2. Interfaz Editorial del Chat y Lectura en Voz Alta (`/api/ai/tts`)
+- **Diseño editorial monocromático:** cabecera minimalista (`[=]` · `Ψ NEXUS / Asistente Clínico` · nuevo chat), render nativo de **negritas, encabezados y viñetas** en Windows, iOS y Android, y barra inferior flotante con nuestro botón circular blanco de ondas (`|ı|ı|`).
+- **3 iconos funcionales bajo cada respuesta:**
   - **Copiar** con confirmación háptica y visual (`✓`).
-  - **Escuchar (`POST /api/ai/tts`):** reproduce la respuesta con la **voz neuronal natural de la IA** (Gemini TTS + respaldo OpenAI TTS, sin TTS robótico del sistema).
+  - **Escuchar (`POST /api/ai/tts`):** lectura en voz alta natural y fluida directamente en el chat.
   - **Regenerar:** re-genera cualquier respuesta del historial.
-- **Botón de detener generación** cancelable en tiempo real tanto en iOS como en Android.
+- **Botón de detener generación** cancelable en tiempo real.
 
-### 3. Voz en Vivo con Ondas de Seda Dinámicas, Mapa Emocional Vocal y Mediación a 2 Voces
-- **Interfaz Live rediseñada:** ondas de seda luminosas de borde a borde a 60–120 fps con micro-partículas ascendentes, mini barras de audio (`|ı|`) junto al estado (`Escuchando` / `Hablando` / `Pensando...`) y dock flotante oscuro con 4 botones modernos (**Cámara**, **Pausa/Interrumpir**, **Micrófono** y **Finalizar** blanco sólido).
-- **8 voces neuronales de estudio** (`Aoede`, `Kore`, `Leda`, `Zephyr`, `Puck`, `Fenrir`, `Orus`, `Charon`) intercambiables en vivo sin cerrar la sesión.
+### 3. Conversación por Voz en Tiempo Real y Mediación a 2 Voces
+- **Interfaz Live rediseñada:** ondas de seda dinámicas a 60–120 fps, mini barras de audio (`|ı|`) junto al estado (`Escuchando` / `Hablando` / `Pensando...`) y dock flotante con 4 botones (**Cámara**, **Pausa/Interrumpir**, **Micrófono** y **Finalizar** blanco sólido).
+- **8 voces de estudio** (`Aoede`, `Kore`, `Leda`, `Zephyr`, `Puck`, `Fenrir`, `Orus`, `Charon`) intercambiables en vivo sin cerrar la sesión.
 - **Mapa Emocional Vocal en tiempo real:** analiza prosodia, energía y ritmo (`Tono sereno`, `Ritmo acelerado`, `Tono tenso`, `Voz pausada`) en iOS y Android.
 - **Mediación y Debate a 2 Voces:** calibración vocal en 2 segundos, selector `Auto · Tú · <Persona>`, termómetro de tensión con **pausa guiada de calma (30s)**, **Mediar ahora** y **Plan del caso** con expediente por persona.
 
-### 4. Laboratorio Psicológico Avanzado (iOS y Android)
-- **Protocolo de Pánico / Tierra 1-Toque:** pantalla negra inmersiva con ondas de seda sincronizadas a respiración fisiológica (`4-2-6`), anclaje **5-4-3-2-1** y guía por **voz neuronal real**.
+### 4. Laboratorio Psicológico Avanzado (Windows, iOS y Android)
+- **Protocolo de Pánico / Tierra 1-Toque:** pantalla negra inmersiva con ondas sincronizadas a respiración fisiológica (`4-2-6`), anclaje **5-4-3-2-1** y guía por voz.
 - **Análisis de Chats / Capturas de WhatsApp (`POST /api/ai/analyze-chat`):** sube hasta 10 capturas o pega texto para detectar estilo de apego, señales de gaslighting/manipulación, carga emocional y **3 respuestas asertivas listas para copiar**.
 - **Roleplay Terapéutico (`POST /api/ai/roleplay-feedback`):** ensaya conversaciones difíciles con la IA interpretando a la otra persona y recibe **feedback táctico línea por línea**.
 - **Genograma y Mapa de Vínculos Interactivo:** grafo visual táctil (`TÚ` + vínculos sano/tenso/distante/dependiente) sincronizado automáticamente con la IA.

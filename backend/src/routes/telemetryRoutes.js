@@ -46,7 +46,7 @@ function getVersionHandler(req, res) {
       'https://github.com/NXKNXWN2025/nexus-app/releases/download/v2.1.0/Nexus-Studios-2.1.0.exe',
     releaseNotes:
       process.env.APP_RELEASE_NOTES ||
-      'Esta versión incluye el nuevo diseño editorial del chat, lectura por voz neuronal en tiempo real, mejoras en el asistente clínico y nuevas herramientas de bienestar emocional. Actualiza para continuar disfrutando de la mejor experiencia en Nexus Studios.',
+      'Esta versión incluye el nuevo diseño editorial del chat, conversaciones por voz en tiempo real, lectura en voz alta, mejoras en el asistente clínico y nuevas herramientas de bienestar emocional. Actualiza para continuar disfrutando de la mejor experiencia en Nexus Studios.',
     checkedAt: new Date().toISOString(),
   });
 }
