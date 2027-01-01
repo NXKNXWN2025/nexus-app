@@ -166,7 +166,7 @@ describe('AI Proxy Routes (/api/ai)', () => {
     expect(sentBody.bidiGenerateContentSetup.systemInstruction.parts[0].text).toContain('Comprensión Activa');
     expect(sentBody.bidiGenerateContentSetup.contextWindowCompression).toEqual({ slidingWindow: {} });
     expect(sentBody.bidiGenerateContentSetup.sessionResumption).toEqual({});
-    expect(sentBody.bidiGenerateContentSetup.realtimeInputConfig.automaticActivityDetection.startOfSpeechSensitivity).toBe('START_SENSITIVITY_MEDIUM');
+    expect(sentBody.bidiGenerateContentSetup.realtimeInputConfig.automaticActivityDetection.startOfSpeechSensitivity).toBe('START_SENSITIVITY_HIGH');
     expect(sentBody.bidiGenerateContentSetup.realtimeInputConfig.automaticActivityDetection.prefixPaddingMs).toBe(320);
     expect(sentBody.bidiGenerateContentSetup.realtimeInputConfig.automaticActivityDetection.silenceDurationMs).toBe(1550);
   });
