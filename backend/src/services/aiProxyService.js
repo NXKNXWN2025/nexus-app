@@ -1198,7 +1198,7 @@ async function synthesizeNeuralSpeech({ text = '', voiceName = 'Aoede', language
               role: 'user',
               parts: [
                 {
-                  text: `Lee el siguiente texto en voz alta con tono cálido, natural, humano y fluido en su idioma original (${language || 'es'}), sin añadir comentarios:\n\n${cleanText}`,
+                  text: cleanText,
                 },
               ],
             },

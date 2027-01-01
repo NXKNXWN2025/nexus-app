@@ -70,6 +70,50 @@ ipcMain.handle('window:openExternal', (_event, url) => {
 
 ipcMain.handle('app:getVersion', () => app.getVersion());
 
+ipcMain.handle('contacts:loadSystem', async () => {
+  const results = [];
+  const seen = new Set();
+  const addContact = (name, phone) => {
+    const n = String(name || '').trim();
+    const p = String(phone || '').trim();
+    if (!n || !p) return;
+    const key = `${n.toLowerCase()}|${p.replace(/[^\d]/g, '')}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    results.push({ name: n, phone: p, source: 'Windows' });
+  };
+
+  try {
+    const contactsDir = path.join(app.getPath('home'), 'Contacts');
+    if (fs.existsSync(contactsDir)) {
+      for (const file of fs.readdirSync(contactsDir)) {
+        if (!file.toLowerCase().endsWith('.contact')) continue;
+        const xml = fs.readFileSync(path.join(contactsDir, file), 'utf8');
+        const name = (xml.match(/<c:FormattedName>([^<]+)<\/c:FormattedName>/i)?.[1] || file.replace(/\.contact$/i, '')).trim();
+        const phone = (xml.match(/<c:Number>([^<]+)<\/c:Number>/i)?.[1] || '').trim();
+        addContact(name, phone);
+      }
+    }
+  } catch {}
+
+  try {
+    const dlDir = app.getPath('downloads');
+    if (fs.existsSync(dlDir)) {
+      for (const file of fs.readdirSync(dlDir).slice(0, 40)) {
+        if (!file.toLowerCase().endsWith('.vcf')) continue;
+        const raw = fs.readFileSync(path.join(dlDir, file), 'utf8');
+        for (const card of raw.split(/BEGIN:VCARD/i).slice(1)) {
+          const fn = (card.match(/FN[^:]*:([^\r\n]+)/i)?.[1] || '').trim();
+          const tel = (card.match(/TEL[^:]*:([^\r\n]+)/i)?.[1] || '').trim();
+          addContact(fn, tel);
+        }
+      }
+    }
+  } catch {}
+
+  return results;
+});
+
 ipcMain.handle('pdf:export', async (_event, { html, defaultFileName }) => {
   const win = new BrowserWindow({
     show: false,

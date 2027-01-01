@@ -27,6 +27,8 @@ const state = {
   journal: JSON.parse(localStorage.getItem('nexus_journal') || '[]'),
   habits: JSON.parse(localStorage.getItem('nexus_habits') || '[{"name":"Dormir 7–8 horas","done":false},{"name":"Hidratación y pausa activa","done":false},{"name":"Medicación / rutina diaria","done":false},{"name":"5 min de respiración consciente","done":false}]'),
   contacts: JSON.parse(localStorage.getItem('nexus_contacts') || '[]'),
+  crisisContacts: JSON.parse(localStorage.getItem('nexus_crisis_contacts') || '[]'),
+  importedAgenda: JSON.parse(localStorage.getItem('nexus_imported_agenda') || '[]'),
   capsules: JSON.parse(localStorage.getItem('nexus_capsules') || '[]'),
   patients: JSON.parse(localStorage.getItem('nexus_patients') || '[]'),
   selectedMood: 3,
@@ -62,6 +64,8 @@ function persistState() {
   localStorage.setItem('nexus_journal', JSON.stringify(state.journal.slice(0, 90)));
   localStorage.setItem('nexus_habits', JSON.stringify(state.habits));
   localStorage.setItem('nexus_contacts', JSON.stringify(state.contacts));
+  localStorage.setItem('nexus_crisis_contacts', JSON.stringify(state.crisisContacts));
+  localStorage.setItem('nexus_imported_agenda', JSON.stringify(state.importedAgenda.slice(0, 300)));
   localStorage.setItem('nexus_capsules', JSON.stringify(state.capsules));
   localStorage.setItem('nexus_patients', JSON.stringify(state.patients));
   localStorage.setItem('nexus_assistant_name', state.assistantName);
@@ -296,11 +300,11 @@ function renderChatList(filter = '') {
     const div = document.createElement('div');
     div.className = `chat-item ${s.id === state.activeSessionId ? 'active' : ''}`;
     div.innerHTML = `
-      <span class="chat-item-title">${s.pinned ? '• ' : ''}${escapeHtml(s.title)}</span>
+      <span class="chat-item-title">${s.pinned ? '· ' : ''}${escapeHtml(s.title)}</span>
       <div class="chat-item-actions">
-        <button class="chat-mini-btn btn-pin" title="Fijar">★</button>
-        <button class="chat-mini-btn btn-ren" title="Renombrar">✎</button>
-        <button class="chat-mini-btn btn-del" title="Eliminar">✕</button>
+        <button class="chat-mini-btn btn-pin" title="Fijar"><svg width="12" height="12" viewBox="0 0 24 24" fill="${s.pinned ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="1.8"><polygon points="12 2 15 9 22 9 16.5 14 18.5 21 12 17 5.5 21 7.5 14 2 9 9 9 12 2"/></svg></button>
+        <button class="chat-mini-btn btn-ren" title="Renombrar"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button>
+        <button class="chat-mini-btn btn-del" title="Eliminar"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
       </div>
     `;
     div.addEventListener('click', (e) => {
@@ -342,9 +346,11 @@ function renderMessages() {
   container.innerHTML = '';
 
   if (!session || session.messages.length === 0) {
+    $('viewChat')?.classList.add('is-empty');
     empty.classList.remove('hidden');
     return;
   }
+  $('viewChat')?.classList.remove('is-empty');
   empty.classList.add('hidden');
 
   for (let i = 0; i < session.messages.length; i++) {
@@ -531,7 +537,7 @@ async function executeAiCompletion(session, aiMsg, attachments) {
     reasoningMode: state.reasoningMode || 'auto',
     socraticMirror: state.socraticMirror,
     relationshipGraph: relGraph,
-    attachments: attachments.map((a) => ({ name: a.name, mimeType: a.mimeType, base64: a.base64 })),
+    attachments: attachments.map((a) => ({ name: a.name, mimeType: a.mimeType, data: a.base64 })),
   };
 
   try {
@@ -628,7 +634,17 @@ function stopAudioPlayback() {
     state.currentAudio = null;
   }
   state.speakingMsgId = null;
+  $('audioReadBar')?.classList.add('hidden');
   renderMessages();
+}
+
+function cleanTextForSpeech(raw) {
+  return String(raw || '')
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/[#*_`>|]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 2200);
 }
 
 async function playStudioVoice(text, msgId = null) {
@@ -638,20 +654,28 @@ async function playStudioVoice(text, msgId = null) {
   }
   stopAudioPlayback();
   state.speakingMsgId = msgId;
-  if (msgId) renderMessages();
+  if (msgId) {
+    renderMessages();
+    if ($('audioReadBar')) {
+      $('audioReadBar').classList.remove('hidden');
+      $('audioReadLabel').textContent = `Preparando voz (${state.voiceName || 'Aoede'})…`;
+    }
+  }
 
   try {
+    const cleanSpeech = cleanTextForSpeech(text);
+    if (!cleanSpeech) throw new Error('Sin texto para leer');
     const res = await fetch(`${API_BASE}/api/ai/tts`, {
       method: 'POST',
       headers: authHeaders(),
       body: JSON.stringify({
-        text: String(text || '').slice(0, 2200),
+        text: cleanSpeech,
         voiceName: state.voiceName || 'Aoede',
         language: state.language || 'es',
       }),
     });
     const data = await res.json();
-    if (!res.ok || !data.audioBase64) throw new Error(data.message || 'Audio unavailable');
+    if (!res.ok || !data.audioBase64) throw new Error(data.error || data.message || 'Voz no disponible');
     const audio = new Audio(`data:${data.mimeType || 'audio/wav'};base64,${data.audioBase64}`);
     state.currentAudio = audio;
 
@@ -665,12 +689,15 @@ async function playStudioVoice(text, msgId = null) {
         t += 0.32;
         state.liveEnergy = 0.42 + Math.abs(Math.sin(t * 1.7) * Math.cos(t * 0.9)) * 0.55;
       }, 45);
+    } else if ($('audioReadLabel')) {
+      $('audioReadLabel').textContent = `${state.assistantName || 'Nexus'} leyendo en voz alta (${state.voiceName || 'Aoede'})…`;
     }
 
     audio.onended = () => {
       if (outPulse) clearInterval(outPulse);
       state.currentAudio = null;
       state.speakingMsgId = null;
+      $('audioReadBar')?.classList.add('hidden');
       if (state.liveOpen) {
         $('liveStatusText').textContent = 'Escuchando';
         state.liveEnergy = 0.16;
@@ -681,11 +708,14 @@ async function playStudioVoice(text, msgId = null) {
       if (outPulse) clearInterval(outPulse);
       state.currentAudio = null;
       state.speakingMsgId = null;
+      $('audioReadBar')?.classList.add('hidden');
       renderMessages();
     };
     await audio.play();
-  } catch {
+  } catch (err) {
     state.speakingMsgId = null;
+    $('audioReadBar')?.classList.add('hidden');
+    showToast(err.message || 'No se pudo reproducir el audio');
     renderMessages();
   }
 }
@@ -739,14 +769,77 @@ function switchView(viewName) {
 // ============================================================
 // WELLNESS: JOURNAL, 7-DAY CHART, HABITS, CONTACTS, CAPSULES, CRISIS
 // ============================================================
+function parseContactsFile(rawText) {
+  const results = [];
+  if (/BEGIN:VCARD/i.test(rawText)) {
+    const cards = rawText.split(/BEGIN:VCARD/i).slice(1);
+    for (const card of cards) {
+      const fn = (card.match(/FN[^:]*:([^\r\n]+)/i)?.[1] || '').trim();
+      const tel = (card.match(/TEL[^:]*:([^\r\n]+)/i)?.[1] || '').trim();
+      if (fn && tel) results.push({ name: fn, phone: tel, role: 'Agenda' });
+    }
+  } else {
+    const lines = rawText.split(/\r?\n/).filter(Boolean);
+    for (let i = 0; i < lines.length; i++) {
+      const cols = lines[i].split(',').map((s) => s.replace(/^"|"$/g, '').trim());
+      if (i === 0 && /name|nombre/i.test(cols[0])) continue;
+      const name = cols[0] || '';
+      const phone = cols.find((c) => /\+?\d[\d\s\-()]{6,}/.test(c)) || '';
+      if (name && phone) results.push({ name, phone, role: 'Agenda' });
+    }
+  }
+  return results;
+}
+
+function renderAgendaPicker(filter = '') {
+  const list = $('agendaPickerList');
+  if (!list) return;
+  const q = filter.trim().toLowerCase();
+  list.innerHTML = '';
+
+  const items = state.importedAgenda.filter((c) => !q || c.name.toLowerCase().includes(q) || c.phone.includes(q));
+  if (items.length === 0) {
+    list.innerHTML = '<div style="padding:28px 16px;text-align:center;color:var(--text-3);font-size:12.5px;line-height:1.55;">Pulsa <strong>Contactos PC</strong> o <strong>Sincronizar agenda (.vcf / .csv)</strong> para cargar tus contactos de WhatsApp, iPhone o Google y seleccionarlos en 1 clic.</div>';
+    return;
+  }
+
+  items.slice(0, 80).forEach((c) => {
+    const initials = String(c.name || '?').split(/\s+/).map((w) => w[0] || '').join('').slice(0, 2).toUpperCase();
+    const btn = document.createElement('button');
+    btn.className = 'picker-row';
+    btn.innerHTML = `
+      <span style="display:flex;align-items:center;gap:10px;min-width:0;">
+        <span class="contact-avatar-circle">${escapeHtml(initials)}</span>
+        <span style="min-width:0;">
+          <strong style="color:var(--text);font-weight:500;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(c.name)}</strong>
+          <span style="font-size:11.5px;color:var(--text-3);">${escapeHtml(c.phone)}</span>
+        </span>
+      </span>
+      <span class="timeline-score">Seleccionar</span>
+    `;
+    btn.onclick = () => {
+      if (!state.crisisContacts.some((x) => x.phone === c.phone && x.name === c.name)) {
+        state.crisisContacts.unshift({ name: c.name, phone: c.phone, role: c.source || 'Contacto de confianza' });
+        persistState();
+        renderWellness();
+        showToast(`${c.name} añadido automáticamente`);
+        $('contactPickerModal')?.classList.add('hidden');
+      } else {
+        showToast(`${c.name} ya está en tu red`);
+      }
+    };
+    list.appendChild(btn);
+  });
+}
+
 function renderWellness() {
-  // Journal history
+  // Journal history (clean hairline timeline)
   const jBox = $('journalHistory');
   jBox.innerHTML = '';
-  state.journal.slice(0, 5).forEach((entry) => {
+  state.journal.slice(0, 4).forEach((entry) => {
     const row = document.createElement('div');
-    row.className = 'list-row';
-    row.innerHTML = `<span><strong>${entry.mood}/5</strong> · ${escapeHtml(entry.note || 'Registro emocional')}</span><span style="color:var(--text-3);font-size:11px;">${entry.date}</span>`;
+    row.className = 'timeline-row';
+    row.innerHTML = `<span style="color:var(--text-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(entry.note || 'Registro emocional')}</span><span style="display:flex;align-items:center;gap:8px;flex-shrink:0;"><span style="color:var(--text-3);font-size:11px;">${entry.date}</span><span class="timeline-score">${entry.mood}/5</span></span>`;
     jBox.appendChild(row);
   });
 
@@ -757,21 +850,21 @@ function renderWellness() {
   const days = ['L', 'M', 'X', 'J', 'V', 'S', 'D'];
   for (let i = 0; i < 7; i++) {
     const entry = state.journal[6 - i];
-    const h = entry ? Math.round((entry.mood / 5) * 72) : 8;
+    const h = entry ? Math.round((entry.mood / 5) * 66) : 6;
     const col = document.createElement('div');
     col.className = 'chart-col';
-    col.innerHTML = `<div class="chart-bar" style="height:${h}px;opacity:${entry ? 0.9 : 0.2};"></div><span class="chart-lbl">${days[i]}</span>`;
+    col.innerHTML = `<div class="chart-bar" style="height:${h}px;opacity:${entry ? 0.92 : 0.18};"></div><span class="chart-lbl">${days[i]}</span>`;
     chart.appendChild(col);
   }
 
-  // Habits
+  // Clean interactive monochrome habit checklist
   const hBox = $('habitsList');
   hBox.innerHTML = '';
   state.habits.forEach((hb, idx) => {
     const row = document.createElement('div');
-    row.className = 'habit-item';
-    row.innerHTML = `<span>${hb.done ? '✓ ' : '○ '}${escapeHtml(hb.name)}</span><button class="btn-outline-sm" style="padding:4px 10px;font-size:11px;">${hb.done ? 'Hecho' : 'Marcar'}</button>`;
-    row.querySelector('button').onclick = () => {
+    row.className = `habit-check-row ${hb.done ? 'done' : ''}`;
+    row.innerHTML = `<span class="habit-box">${hb.done ? '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>' : ''}</span><span>${escapeHtml(hb.name)}</span>`;
+    row.onclick = () => {
       state.habits[idx].done = !state.habits[idx].done;
       persistState();
       renderWellness();
@@ -779,16 +872,25 @@ function renderWellness() {
     hBox.appendChild(row);
   });
 
-  // Contacts
+  // Contacts (clinical relational list)
   const cBox = $('contactsList');
   cBox.innerHTML = '';
   state.contacts.forEach((c, idx) => {
     const row = document.createElement('div');
-    row.className = 'list-row';
-    row.innerHTML = `<span><strong>${escapeHtml(c.name)}</strong> · ${escapeHtml(c.rel)}</span><div style="display:flex;gap:6px;"><button class="btn-outline-sm btn-chat-c" style="padding:4px 10px;font-size:11px;">Trabajar vínculo</button><button class="chat-mini-btn btn-del-c">✕</button></div>`;
+    row.className = 'timeline-row';
+    row.innerHTML = `
+      <div style="min-width:0;">
+        <div style="color:var(--text);font-weight:500;">${escapeHtml(c.name)} <span style="color:var(--text-3);font-weight:400;">· ${escapeHtml(c.rel)}</span></div>
+        ${c.note ? `<div style="font-size:11.5px;color:var(--text-3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(c.note)}</div>` : ''}
+      </div>
+      <span style="display:flex;gap:6px;align-items:center;flex-shrink:0;">
+        <button class="btn-outline-sm btn-chat-c" style="padding:3px 9px;font-size:11.5px;">Estudiar</button>
+        <button class="chat-mini-btn btn-del-c" title="Eliminar"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+      </span>
+    `;
     row.querySelector('.btn-chat-c').onclick = () => {
-      createNewSession(`Vínculo: ${c.name}`);
-      sendChatMessage(`Quiero trabajar mi relación con ${c.name} (vínculo ${c.rel}). Ayúdame a ordenar lo que siento y preparar límites sanos.`);
+      createNewSession(`Estudio: ${c.name}`);
+      sendChatMessage(`Analiza clínicamente la dinámica relacional con ${c.name} (patrón: ${c.rel}).${c.note ? ` Observación: ${c.note}.` : ''} Incluye hipótesis sistémicas, límites y estrategias prácticas.`);
     };
     row.querySelector('.btn-del-c').onclick = () => {
       state.contacts.splice(idx, 1);
@@ -798,19 +900,34 @@ function renderWellness() {
     cBox.appendChild(row);
   });
 
-  // Capsules
+  // Apple Notes style list
   const capBox = $('capsulesList');
   capBox.innerHTML = '';
   if (state.capsules.length === 0) {
-    capBox.innerHTML = '<p style="color:var(--text-3);font-size:13px;">Aún no has sellado cápsulas del futuro.</p>';
+    capBox.innerHTML = '<div style="padding:20px 12px;text-align:center;color:var(--text-3);font-size:12.5px;">Sin apuntes guardados.<br>Escribe a la derecha y pulsa Guardar.</div>';
   }
-  state.capsules.forEach((cap) => {
-    const unlocked = Date.now() >= cap.unlockAt;
-    const row = document.createElement('div');
-    row.className = 'list-row';
-    row.innerHTML = `<span><strong>${cap.days} días</strong> · ${unlocked ? escapeHtml(cap.text.slice(0, 60)) : `Sellada hasta el ${new Date(cap.unlockAt).toLocaleDateString()}`}</span>`;
-    capBox.appendChild(row);
+  state.capsules.forEach((cap, idx) => {
+    const unlocked = !cap.days || Date.now() >= cap.unlockAt;
+    const btn = document.createElement('button');
+    btn.className = `apple-note-row ${state.selectedCapsuleIdx === idx ? 'active' : ''}`;
+    btn.innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;width:100%;">
+        <span class="apple-note-row-title">${escapeHtml(cap.title || 'Sin título')}</span>
+        <span style="font-size:10.5px;color:var(--text-3);flex-shrink:0;">${cap.days ? `${cap.days}d` : 'Nota'}</span>
+      </div>
+      <div class="apple-note-row-meta">${unlocked ? escapeHtml(cap.text.slice(0, 48)) : `Revisión: ${new Date(cap.unlockAt).toLocaleDateString()}`}</div>
+    `;
+    btn.onclick = () => {
+      state.selectedCapsuleIdx = idx;
+      if ($('capsuleTitle')) $('capsuleTitle').value = cap.title || '';
+      if ($('capsuleText')) $('capsuleText').value = cap.text || '';
+      if ($('capsuleDays')) $('capsuleDays').value = String(cap.days || 0);
+      renderWellness();
+    };
+    capBox.appendChild(btn);
   });
+
+  renderAgendaPicker($('agendaSearchInput')?.value || '');
 
   // KPI overview numbers
   const doneHabits = state.habits.filter((h) => h.done).length;
@@ -821,38 +938,66 @@ function renderWellness() {
   if ($('kpiHabits')) $('kpiHabits').textContent = `${doneHabits} / ${state.habits.length}`;
   if ($('kpiContacts')) $('kpiContacts').textContent = String(state.contacts.length);
 
-  // Interactive SVG Relationship Graph
+  // Interactive SVG Relationship Graph (wide Apple canvas 680x210)
   const svg = $('relGraphSvg');
   if (svg) {
-    const cx = 210, cy = 105, r = 74;
+    const cx = 340, cy = 105, rx = 185, ry = 68;
     let markup = '';
     const nodes = state.contacts.slice(0, 8);
     nodes.forEach((c, idx) => {
       const ang = (idx / Math.max(1, nodes.length)) * Math.PI * 2 - Math.PI / 2;
-      const nx = Math.round(cx + Math.cos(ang) * r);
-      const ny = Math.round(cy + Math.sin(ang) * r);
-      const dashed = c.rel === 'Tenso' || c.rel === 'Distante' ? 'stroke-dasharray="4 4"' : '';
-      markup += `<line x1="${cx}" y1="${cy}" x2="${nx}" y2="${ny}" stroke="rgba(255,255,255,0.28)" stroke-width="1.2" ${dashed}/>`;
-      markup += `<circle cx="${nx}" cy="${ny}" r="22" fill="#141418" stroke="rgba(255,255,255,0.4)" stroke-width="1"/>`;
-      markup += `<text x="${nx}" y="${ny + 3}" text-anchor="middle" fill="#ffffff" font-size="10" font-family="Inter,sans-serif">${escapeHtml(c.name.slice(0, 9))}</text>`;
+      const nx = Math.round(cx + Math.cos(ang) * rx);
+      const ny = Math.round(cy + Math.sin(ang) * ry);
+      const dashed = c.rel === 'Tenso' || c.rel === 'Evitativo' ? 'stroke-dasharray="4 4"' : '';
+      markup += `<line x1="${cx}" y1="${cy}" x2="${nx}" y2="${ny}" stroke="rgba(255,255,255,0.2)" stroke-width="1.2" ${dashed}/>`;
+      markup += `<rect x="${nx - 46}" y="${ny - 15}" width="92" height="30" rx="15" fill="#18181b" stroke="rgba(255,255,255,0.28)" stroke-width="1"/>`;
+      markup += `<text x="${nx}" y="${ny + 4}" text-anchor="middle" fill="#f4f4f5" font-size="11" font-family="Inter,sans-serif">${escapeHtml(c.name.slice(0, 11))}</text>`;
     });
-    markup += `<circle cx="${cx}" cy="${cy}" r="24" fill="#ffffff"/>`;
-    markup += `<text x="${cx}" y="${cy + 4}" text-anchor="middle" fill="#000000" font-size="11" font-weight="700" font-family="Inter,sans-serif">TÚ</text>`;
+    markup += `<circle cx="${cx}" cy="${cy}" r="22" fill="#ffffff"/>`;
+    markup += `<text x="${cx}" y="${cy + 4}" text-anchor="middle" fill="#09090b" font-size="11" font-weight="600" font-family="Inter,sans-serif">TÚ</text>`;
     if (nodes.length === 0) {
-      markup += `<text x="${cx}" y="188" text-anchor="middle" fill="#71717a" font-size="11" font-family="Inter,sans-serif">Añade personas cercanas para visualizar tu mapa</text>`;
+      markup += `<text x="${cx}" y="182" text-anchor="middle" fill="#71717a" font-size="12" font-family="Inter,sans-serif">Pulsa "+ Nuevo vínculo" para construir tu mapa relacional</text>`;
     }
     svg.innerHTML = markup;
   }
 
-  // Crisis Lines (13 countries)
-  const crBox = $('crisisLinesGrid');
-  crBox.innerHTML = '';
-  (window.NEXUS_CRISIS_LINES || []).forEach((item) => {
-    const row = document.createElement('div');
-    row.className = 'list-row';
-    row.innerHTML = `<strong>${escapeHtml(item.country)}</strong><span>${escapeHtml(item.line)}</span>`;
-    crBox.appendChild(row);
-  });
+  // Trusted Crisis Support Contacts (user-added)
+  const crBox = $('crisisContactsList');
+  if (crBox) {
+    crBox.innerHTML = '';
+    if (state.crisisContacts.length === 0) {
+      crBox.innerHTML = '<p style="color:var(--text-3);font-size:12.5px;padding-top:10px;">Aún no has agregado contactos de confianza. Añade al menos una persona cercana.</p>';
+    }
+    state.crisisContacts.forEach((c, idx) => {
+      const cleanDigits = String(c.phone || '').replace(/[^\d]/g, '');
+      const waUrl = cleanDigits ? `https://wa.me/${cleanDigits}?text=${encodeURIComponent('Hola, necesito hablar un momento. ¿Tienes unos minutos?')}` : '';
+      const row = document.createElement('div');
+      row.className = 'timeline-row';
+      row.innerHTML = `
+        <div style="min-width:0;">
+          <div style="color:var(--text);font-weight:500;">${escapeHtml(c.name)} <span style="color:var(--text-3);font-weight:400;">· ${escapeHtml(c.role || 'Apoyo')}</span></div>
+          <div style="font-size:11.5px;color:var(--text-3);">${escapeHtml(c.phone || 'Sin teléfono')}</div>
+        </div>
+        <div style="display:flex;gap:6px;align-items:center;flex-shrink:0;">
+          ${waUrl ? `<button class="btn-solid-sm btn-wa-c" style="padding:4px 10px;font-size:11.5px;">WhatsApp</button>` : ''}
+          <button class="chat-mini-btn btn-del-cc" title="Eliminar"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+        </div>
+      `;
+      const waBtn = row.querySelector('.btn-wa-c');
+      if (waBtn) {
+        waBtn.onclick = () => {
+          if (window.nexusDesktop?.openExternal) window.nexusDesktop.openExternal(waUrl);
+          else window.open(waUrl, '_blank');
+        };
+      }
+      row.querySelector('.btn-del-cc').onclick = () => {
+        state.crisisContacts.splice(idx, 1);
+        persistState();
+        renderWellness();
+      };
+      crBox.appendChild(row);
+    });
+  }
 }
 
 // ============================================================
@@ -1165,133 +1310,208 @@ function startSilkWaveAnimation() {
   state.liveAnimId = requestAnimationFrame(draw);
 }
 
-let liveRecorder = null;
-let liveRecChunks = [];
+let liveProcessor = null;
+let livePcmChunks = [];
+let liveSampleRate = 16000;
 let liveIsSendingAudio = false;
 let liveVoiceDetected = false;
 let liveSilenceStart = 0;
+let liveHistory = [];
+let selectedMicDeviceId = '';
 
-function blobToBase64(blob) {
-  return new Promise((resolve) => {
-    const reader = new FileReader();
-    reader.onloadend = () => resolve(String(reader.result || '').split(',')[1] || '');
-    reader.readAsDataURL(blob);
-  });
-}
+function encodePcmToWavBase64(chunks, inputSampleRate) {
+  let totalLen = 0;
+  for (const c of chunks) totalLen += c.length;
+  if (totalLen === 0) return '';
 
-function startLiveMediaSegment() {
-  if (!state.liveOpen || !state.liveMicStream || state.liveMuted || liveIsSendingAudio) return;
-  try {
-    liveRecChunks = [];
-    liveVoiceDetected = false;
-    liveSilenceStart = 0;
-    const mime = MediaRecorder.isTypeSupported('audio/webm;codecs=opus') ? 'audio/webm;codecs=opus' : 'audio/webm';
-    liveRecorder = new MediaRecorder(state.liveMicStream, { mimeType: mime });
-    liveRecorder.ondataavailable = (ev) => {
-      if (ev.data && ev.data.size > 0) liveRecChunks.push(ev.data);
-    };
-    liveRecorder.onstop = async () => {
-      if (!state.liveOpen || !liveVoiceDetected || liveRecChunks.length === 0) {
-        if (state.liveOpen && !state.liveMuted && !state.currentAudio) setTimeout(startLiveMediaSegment, 150);
-        return;
-      }
-      const blob = new Blob(liveRecChunks, { type: mime });
-      liveRecChunks = [];
-      if (blob.size < 1800) {
-        if (state.liveOpen && !state.liveMuted) setTimeout(startLiveMediaSegment, 150);
-        return;
-      }
-      await handleLiveAudioTurn(blob, mime);
-    };
-    liveRecorder.start(250);
-  } catch {
-    $('liveTextFallback').classList.remove('hidden');
+  // Downsample to 16kHz mono PCM16 for fast upload & crystal-clear Gemini speech recognition
+  const targetRate = 16000;
+  const ratio = inputSampleRate / targetRate;
+  const outLen = Math.max(1, Math.floor(totalLen / ratio));
+  const merged = new Float32Array(totalLen);
+  let offset = 0;
+  for (const c of chunks) { merged.set(c, offset); offset += c.length; }
+
+  const buf = new ArrayBuffer(44 + outLen * 2);
+  const view = new DataView(buf);
+  const writeStr = (off, str) => { for (let i = 0; i < str.length; i++) view.setUint8(off + i, str.charCodeAt(i)); };
+  writeStr(0, 'RIFF');
+  view.setUint32(4, 36 + outLen * 2, true);
+  writeStr(8, 'WAVE');
+  writeStr(12, 'fmt ');
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
+  view.setUint32(24, targetRate, true);
+  view.setUint32(28, targetRate * 2, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
+  writeStr(36, 'data');
+  view.setUint32(40, outLen * 2, true);
+
+  let pos = 44;
+  for (let i = 0; i < outLen; i++) {
+    const s = Math.max(-1, Math.min(1, merged[Math.floor(i * ratio)] || 0));
+    view.setInt16(pos, s < 0 ? s * 0x8000 : s * 0x7fff, true);
+    pos += 2;
   }
+
+  const bytes = new Uint8Array(buf);
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 8192) {
+    bin += String.fromCharCode(...bytes.subarray(i, i + 8192));
+  }
+  return btoa(bin);
 }
 
-async function handleLiveAudioTurn(blob, mimeType) {
+async function flushLiveVoiceTurn(force = false) {
+  if (!state.liveOpen || liveIsSendingAudio) return;
+  if (!force && !liveVoiceDetected) return;
+  const captured = livePcmChunks;
+  livePcmChunks = [];
+  liveVoiceDetected = false;
+  liveSilenceStart = 0;
+
+  let totalSamples = 0;
+  for (const c of captured) totalSamples += c.length;
+  // Require at least ~0.25s of audio
+  if (totalSamples < liveSampleRate * 0.25) return;
+
   liveIsSendingAudio = true;
   $('liveStatusText').textContent = 'Pensando…';
   state.liveEnergy = 0.28;
+
   try {
-    const base64 = await blobToBase64(blob);
+    const wavBase64 = encodePcmToWavBase64(captured, liveSampleRate);
     const medPrefix = state.liveMediation ? `[MODO MEDIACIÓN 2 VOCES · Hablante: ${state.liveSpeaker}] ` : '';
+    const turnMessages = [
+      ...liveHistory.slice(-10),
+      { role: 'user', content: `${medPrefix}Escucha el audio adjunto y responde de forma directa, natural y empática a lo que dijo la persona.` },
+    ];
     const res = await fetch(`${API_BASE}/api/ai/chat`, {
       method: 'POST',
       headers: authHeaders(),
       body: JSON.stringify({
         userId: userIdKey(),
         isPremium: state.isPremium,
-        systemPrompt: `Eres ${state.assistantName || 'NEXUS'}, asistente de voz en tiempo real de Nexus Studios. Escucha el audio del usuario y responde directamente en 1 a 3 frases cálidas y naturales.`,
-        messages: [{ role: 'user', content: `${medPrefix}[Audio en vivo del usuario]` }],
-        attachments: [{ name: 'live_voice.webm', mimeType: mimeType.split(';')[0] || 'audio/webm', base64 }],
+        systemPrompt: `Eres ${state.assistantName || 'Nexus'}, asistente de voz en tiempo real.${state.userName ? ` Hablas con ${state.userName}.` : ''} NUNCA menciones nombres internos del sistema como "NEXUS CLINICAL CORE" ni tecnicismos robóticos. Escucha el audio real, valida brevemente la emoción y responde en 1 a 3 frases humanas, cálidas y directas.`,
+        messages: turnMessages,
+        attachments: [{ name: 'live_voice.wav', mimeType: 'audio/wav', data: wavBase64 }],
         language: state.language || 'es',
       }),
     });
     const data = await res.json();
-    const reply = data.reply || 'Te escucho con atención.';
+    const reply = data.reply || 'Te escucho con atención, cuéntame un poco más.';
+    liveHistory.push({ role: 'user', content: '[Audio del usuario]' }, { role: 'assistant', content: reply });
     $('liveTranscriptPreview').textContent = reply;
     await playStudioVoice(reply, null);
-  } catch {
+  } catch (err) {
     $('liveStatusText').textContent = 'Escuchando';
+    showToast('Error al procesar la voz; intenta hablar de nuevo');
   } finally {
     liveIsSendingAudio = false;
-    if (state.liveOpen && !state.liveMuted && !state.currentAudio) {
-      setTimeout(startLiveMediaSegment, 300);
-    }
+    livePcmChunks = [];
+    liveVoiceDetected = false;
+    liveSilenceStart = 0;
   }
+}
+
+async function populateMicDevices() {
+  const sel = $('liveMicSelect');
+  if (!sel || !navigator.mediaDevices?.enumerateDevices) return;
+  try {
+    const devs = await navigator.mediaDevices.enumerateDevices();
+    const mics = devs.filter((d) => d.kind === 'audioinput');
+    sel.innerHTML = '';
+    mics.forEach((m, idx) => {
+      const opt = document.createElement('option');
+      opt.value = m.deviceId;
+      opt.textContent = m.label || `Micrófono ${idx + 1}`;
+      if (m.deviceId === selectedMicDeviceId) opt.selected = true;
+      sel.appendChild(opt);
+    });
+  } catch {}
+}
+
+async function startLiveMicStream(deviceId = '') {
+  if (liveProcessor) { try { liveProcessor.disconnect(); } catch {} liveProcessor = null; }
+  if (state.liveMicStream) { state.liveMicStream.getTracks().forEach((t) => t.stop()); state.liveMicStream = null; }
+  if (state.liveAudioCtx) { try { await state.liveAudioCtx.close(); } catch {} state.liveAudioCtx = null; }
+
+  const audioConstraints = deviceId
+    ? { deviceId: { exact: deviceId }, echoCancellation: true, noiseSuppression: true, autoGainControl: true }
+    : { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
+
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: audioConstraints });
+  state.liveMicStream = stream;
+  await populateMicDevices();
+
+  const trackLabel = stream.getAudioTracks()[0]?.label || 'Micrófono activo';
+  $('liveTranscriptPreview').textContent = `Micrófono activo: ${trackLabel}. Habla con naturalidad (o pulsa el micrófono para enviar).`;
+
+  const ctx = new AudioContext();
+  await ctx.resume().catch(() => {});
+  state.liveAudioCtx = ctx;
+  liveSampleRate = ctx.sampleRate || 48000;
+
+  const src = ctx.createMediaStreamSource(stream);
+  const proc = ctx.createScriptProcessor(4096, 1, 1);
+  liveProcessor = proc;
+
+  proc.onaudioprocess = (ev) => {
+    if (!state.liveOpen || state.liveMuted || state.currentAudio || liveIsSendingAudio) return;
+    const input = ev.inputBuffer.getChannelData(0);
+    let sumSq = 0;
+    for (let i = 0; i < input.length; i++) sumSq += input[i] * input[i];
+    const rms = Math.sqrt(sumSq / input.length);
+
+    state.liveEnergy = Math.max(0.12, Math.min(1, rms * 10));
+    if ($('liveMicMeterFill')) {
+      $('liveMicMeterFill').style.width = `${Math.min(100, Math.max(4, Math.round(rms * 420)))}%`;
+    }
+
+    // Ultra-sensitive threshold for Windows laptop mics (0.006 RMS)
+    if (rms > 0.006) {
+      liveVoiceDetected = true;
+      liveSilenceStart = 0;
+      $('liveStatusText').textContent = 'Te escucho…';
+      livePcmChunks.push(new Float32Array(input));
+      // Keep max ~15 seconds per turn
+      if (livePcmChunks.length > Math.ceil((liveSampleRate * 15) / 4096)) {
+        flushLiveVoiceTurn(true);
+      }
+    } else if (liveVoiceDetected) {
+      livePcmChunks.push(new Float32Array(input));
+      if (!liveSilenceStart) liveSilenceStart = Date.now();
+      if (Date.now() - liveSilenceStart > 1150) {
+        flushLiveVoiceTurn(false);
+      }
+    }
+  };
+
+  src.connect(proc);
+  proc.connect(ctx.destination);
 }
 
 async function openLiveVoice() {
   state.liveOpen = true;
   state.liveMuted = false;
   liveIsSendingAudio = false;
+  livePcmChunks = [];
+  liveVoiceDetected = false;
+  liveSilenceStart = 0;
+  liveHistory = [];
   $('liveOverlay').classList.remove('hidden');
   $('liveAssistantLabel').textContent = state.assistantName.toUpperCase();
   $('liveVoiceQuick').value = state.voiceName;
   $('liveStatusText').textContent = 'Escuchando';
-  $('liveTranscriptPreview').textContent = 'Habla con naturalidad; al hacer una pausa te responderé con voz.';
   startSilkWaveAnimation();
 
   try {
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-    state.liveMicStream = stream;
-    const ctx = new AudioContext();
-    state.liveAudioCtx = ctx;
-    const analyser = ctx.createAnalyser();
-    analyser.fftSize = 256;
-    ctx.createMediaStreamSource(stream).connect(analyser);
-    const data = new Uint8Array(analyser.frequencyBinCount);
-
-    startLiveMediaSegment();
-
-    // Real-time VAD (Voice Activity Detection) works 100% natively inside compiled .exe
-    const poll = () => {
-      if (!state.liveOpen) return;
-      if (!state.liveMuted && !state.currentAudio && !liveIsSendingAudio) {
-        analyser.getByteFrequencyData(data);
-        let sum = 0;
-        for (let i = 0; i < data.length; i++) sum += data[i];
-        const avg = sum / data.length / 255;
-        state.liveEnergy = Math.max(0.12, Math.min(1, avg * 2.8));
-
-        if (avg > 0.055) {
-          liveVoiceDetected = true;
-          liveSilenceStart = 0;
-          $('liveStatusText').textContent = 'Te escucho…';
-        } else if (liveVoiceDetected) {
-          if (!liveSilenceStart) liveSilenceStart = Date.now();
-          if (Date.now() - liveSilenceStart > 1350 && liveRecorder && liveRecorder.state === 'recording') {
-            liveRecorder.stop();
-          }
-        }
-      }
-      requestAnimationFrame(poll);
-    };
-    requestAnimationFrame(poll);
-  } catch {
+    await startLiveMicStream(selectedMicDeviceId);
+  } catch (err) {
     $('liveTextFallback').classList.remove('hidden');
-    $('liveTranscriptPreview').textContent = 'Micrófono no disponible. Escribe abajo para conversar con voz.';
+    $('liveTranscriptPreview').textContent = `No se pudo abrir el micrófono (${err?.name || 'Permiso requerido'}). Permite el micrófono o escribe abajo para hablar con voz.`;
   }
 }
 
@@ -1323,8 +1543,8 @@ async function handleLiveTurn(userSpeech) {
 function closeLiveVoice() {
   state.liveOpen = false;
   $('liveOverlay').classList.add('hidden');
-  if (liveRecorder && liveRecorder.state === 'recording') { try { liveRecorder.stop(); } catch {} }
-  liveRecorder = null;
+  if (liveProcessor) { try { liveProcessor.disconnect(); } catch {} liveProcessor = null; }
+  livePcmChunks = [];
   if (state.liveAnimId) cancelAnimationFrame(state.liveAnimId);
   if (state.liveRecognition) { try { state.liveRecognition.stop(); } catch {} state.liveRecognition = null; }
   if (state.liveMicStream) { state.liveMicStream.getTracks().forEach((t) => t.stop()); state.liveMicStream = null; }
@@ -1415,8 +1635,20 @@ function bindEvents() {
       $('cmdModal').classList.add('hidden');
       $('renameModal').classList.add('hidden');
       $('confirmModal').classList.add('hidden');
+      $('checkoutModal')?.classList.add('hidden');
     }
   });
+
+  // Focused Checkout Modal triggers
+  const openCheckoutTab = (tabName) => {
+    $('checkoutModal')?.classList.remove('hidden');
+    const targetBtn = document.querySelector(`#paySegTabs [data-paytab="${tabName}"]`);
+    if (targetBtn) targetBtn.click();
+  };
+  if ($('btnOpenCheckoutModal')) $('btnOpenCheckoutModal').onclick = () => openCheckoutTab('binance');
+  if ($('btnOpenCouponModal')) $('btnOpenCouponModal').onclick = () => openCheckoutTab('coupon');
+  if ($('btnCloseCheckout')) $('btnCloseCheckout').onclick = () => $('checkoutModal').classList.add('hidden');
+  if ($('checkoutModal')) $('checkoutModal').onclick = (e) => { if (e.target === $('checkoutModal')) $('checkoutModal').classList.add('hidden'); };
 
   // Zen Mode + Clinical Canvas Panel + Mode Pills + Custom Modals + Welcome Splash
   if ($('btnZenToggle')) {
@@ -1633,7 +1865,7 @@ function bindEvents() {
                 userId: userIdKey(), isPremium: state.isPremium,
                 systemPrompt: 'Transcribe literalmente y de forma clínica limpia el siguiente audio de consulta psicológica. Devuelve solo la transcripción.',
                 messages: [{ role: 'user', content: 'Transcribe este audio de consulta.' }],
-                attachments: [{ name: 'consulta.webm', mimeType: mime.split(';')[0] || 'audio/webm', base64 }],
+                attachments: [{ name: 'consulta.webm', mimeType: mime.split(';')[0] || 'audio/webm', data: base64 }],
                 language: state.language || 'es',
               }),
             });
@@ -1749,38 +1981,170 @@ function bindEvents() {
     persistState();
     renderWellness();
   };
+  // Apple Segmented Switcher (Apuntes clínicos | Mapa de vínculos)
+  document.querySelectorAll('#appleNetworkSeg .apple-seg-btn').forEach((btn) => {
+    btn.onclick = () => {
+      document.querySelectorAll('#appleNetworkSeg .apple-seg-btn').forEach((b) => b.classList.remove('active'));
+      btn.classList.add('active');
+      const v = btn.dataset.netview;
+      $('netView-notes')?.classList.toggle('hidden', v !== 'notes');
+      $('netView-links')?.classList.toggle('hidden', v !== 'links');
+    };
+  });
+  if ($('btnNewAppleNote')) {
+    $('btnNewAppleNote').onclick = () => {
+      state.selectedCapsuleIdx = null;
+      if ($('capsuleTitle')) $('capsuleTitle').value = '';
+      if ($('capsuleText')) $('capsuleText').value = '';
+      if ($('capsuleDays')) $('capsuleDays').value = '0';
+      renderWellness();
+      $('capsuleTitle')?.focus();
+    };
+  }
+  if ($('btnToggleAddLink')) {
+    $('btnToggleAddLink').onclick = () => $('addLinkDrawer')?.classList.toggle('hidden');
+  }
+
+  if ($('btnStopReadAloud')) $('btnStopReadAloud').onclick = stopAudioPlayback;
+
   $('btnAddContact').onclick = () => {
     const name = $('contactNameInput').value.trim();
     if (!name) return;
-    state.contacts.push({ name, rel: $('contactRelSelect').value });
+    const note = $('contactNoteInput')?.value.trim() || '';
+    state.contacts.push({ name, rel: $('contactRelSelect').value, note });
     $('contactNameInput').value = '';
+    if ($('contactNoteInput')) $('contactNoteInput').value = '';
     persistState();
     renderWellness();
+    showToast('Vínculo registrado');
   };
+
+  if ($('btnExportLinksPdf')) {
+    $('btnExportLinksPdf').onclick = () => {
+      const md = state.contacts.map((c) => `- **${c.name}** (${c.rel})${c.note ? `: ${c.note}` : ''}`).join('\n') || 'Sin vínculos registrados.';
+      exportClinicalPdf('Estudio de Vínculos y Dinámica Relacional', md, 'Nexus-Estudio-Vinculos.pdf');
+    };
+  }
+  if ($('btnExportNotesPdf')) {
+    $('btnExportNotesPdf').onclick = () => {
+      const md = state.capsules.map((c) => `### ${c.title || 'Apunte clínico'}\n${c.text}`).join('\n\n') || 'Sin apuntes guardados.';
+      exportClinicalPdf('Apuntes Clínicos y Seguimiento', md, 'Nexus-Apuntes-Clinicos.pdf');
+    };
+  }
+  if ($('btnStudyCapsuleAi')) {
+    $('btnStudyCapsuleAi').onclick = () => {
+      const title = $('capsuleTitle')?.value.trim() || 'Apunte clínico';
+      const text = $('capsuleText').value.trim();
+      if (!text) { showToast('Escribe un apunte primero'); return; }
+      createNewSession(`Estudio: ${title.slice(0, 32)}`);
+      sendChatMessage(`Analiza clínicamente este apunte de estudio (${title}):\n\n${text}`);
+    };
+  }
+
+  // Apple Contact Picker Modal + Auto-Sync Windows Contacts / .vcf / .csv
+  const loadSystemContactsAuto = async (silent = false) => {
+    if (window.nexusDesktop?.loadSystemContacts) {
+      try {
+        const sys = await window.nexusDesktop.loadSystemContacts();
+        if (Array.isArray(sys) && sys.length > 0) {
+          const merged = [...sys, ...state.importedAgenda];
+          const seen = new Set();
+          state.importedAgenda = merged.filter((c) => {
+            const k = `${c.name}|${c.phone}`;
+            if (seen.has(k)) return false;
+            seen.add(k);
+            return true;
+          });
+          persistState();
+          renderAgendaPicker($('agendaSearchInput')?.value || '');
+          if (!silent) showToast(`${sys.length} contactos detectados en tu PC`);
+          return;
+        }
+      } catch {}
+    }
+    if (!silent) showToast('Usa "Sincronizar agenda (.vcf / .csv)" para cargar tus contactos');
+  };
+
+  if ($('btnOpenContactPicker')) {
+    $('btnOpenContactPicker').onclick = async () => {
+      $('contactPickerModal')?.classList.remove('hidden');
+      await loadSystemContactsAuto(true);
+      renderAgendaPicker('');
+      setTimeout(() => $('agendaSearchInput')?.focus(), 20);
+    };
+  }
+  if ($('btnCloseContactPicker')) $('btnCloseContactPicker').onclick = () => $('contactPickerModal')?.classList.add('hidden');
+  if ($('contactPickerModal')) $('contactPickerModal').onclick = (e) => { if (e.target === $('contactPickerModal')) $('contactPickerModal').classList.add('hidden'); };
+  if ($('btnSyncWinContacts')) $('btnSyncWinContacts').onclick = () => loadSystemContactsAuto(false);
+
+  if ($('btnImportAgenda')) {
+    $('btnImportAgenda').onclick = async () => {
+      if ('contacts' in navigator && navigator.contacts && typeof navigator.contacts.select === 'function') {
+        try {
+          const picked = await navigator.contacts.select(['name', 'tel'], { multiple: true });
+          picked.forEach((p) => {
+            const name = Array.isArray(p.name) ? p.name[0] : p.name;
+            const phone = Array.isArray(p.tel) ? p.tel[0] : p.tel;
+            if (name && phone) state.crisisContacts.unshift({ name, phone, role: 'Contacto de confianza' });
+          });
+          persistState(); renderWellness();
+          $('contactPickerModal')?.classList.add('hidden');
+          showToast('Contactos añadidos automáticamente');
+          return;
+        } catch {}
+      }
+      $('contactsFileInput')?.click();
+    };
+  }
+  if ($('contactsFileInput')) {
+    $('contactsFileInput').onchange = (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        const parsed = parseContactsFile(String(reader.result || ''));
+        if (parsed.length === 0) {
+          showToast('No se encontraron contactos con teléfono en el archivo');
+          return;
+        }
+        state.importedAgenda = parsed;
+        persistState();
+        renderAgendaPicker('');
+        showToast(`${parsed.length} contactos listos para seleccionar`);
+      };
+      reader.readAsText(file);
+      e.target.value = '';
+    };
+  }
+  if ($('agendaSearchInput')) $('agendaSearchInput').oninput = (e) => renderAgendaPicker(e.target.value);
   $('btnSaveCapsule').onclick = () => {
     const text = $('capsuleText').value.trim();
-    if (!text) return;
-    const days = Number($('capsuleDays').value || 7);
-    state.capsules.unshift({ text, days, unlockAt: Date.now() + days * 86400000 });
+    if (!text) { showToast('Escribe contenido en el apunte'); return; }
+    const title = $('capsuleTitle')?.value.trim() || 'Apunte clínico';
+    const days = Number($('capsuleDays').value || 0);
+    state.capsules.unshift({ title, text, days, unlockAt: days ? Date.now() + days * 86400000 : Date.now() });
+    if ($('capsuleTitle')) $('capsuleTitle').value = '';
     $('capsuleText').value = '';
     persistState();
     renderWellness();
+    showToast('Apunte clínico guardado');
   };
 
-  // Personal AI tools
+  // Personal AI tools (Split-Pane Studio)
+  state.activeAiTool = 'whatsapp';
   document.querySelectorAll('.open-ai-tool').forEach((btn) => {
     btn.onclick = () => {
       const cfg = AI_TOOLS[btn.dataset.tool];
       if (!cfg) return;
+      document.querySelectorAll('.open-ai-tool').forEach((b) => b.classList.remove('active'));
+      btn.classList.add('active');
       state.activeAiTool = btn.dataset.tool;
       $('aiToolTitle').textContent = cfg.title;
       $('aiToolDesc').textContent = cfg.desc;
       $('aiToolInput').value = '';
       $('aiToolOutput').classList.add('hidden');
-      $('aiToolWorkspace').classList.remove('hidden');
     };
   });
-  $('btnCloseAiTool').onclick = () => $('aiToolWorkspace').classList.add('hidden');
   $('btnRunAiTool').onclick = async () => {
     const cfg = AI_TOOLS[state.activeAiTool];
     const text = $('aiToolInput').value.trim();
@@ -1900,20 +2264,46 @@ function bindEvents() {
     };
   });
 
+  let payPollTimer = null;
   async function submitOfficialPayment(method, amount, reference, phone, bank) {
     const msg = $('payMsg');
     if (!state.email) { msg.textContent = 'Inicia sesión primero (abajo a la izquierda) para asociar el pago a tu cuenta.'; return; }
-    if (!reference) { msg.textContent = 'Ingresa el número de referencia u Order ID.'; return; }
+    if (!reference || reference.trim().length < 4) { msg.textContent = 'Ingresa un número de referencia u Order ID válido (mínimo 4 caracteres).'; return; }
     msg.textContent = 'Verificando pago con Nexus Studios…';
     try {
       const res = await fetch(`${API_BASE}/api/payments/manual/report`, {
         method: 'POST',
         headers: authHeaders(),
-        body: JSON.stringify({ user_id: state.email, payment_method: method, amount, reference, phone: phone || '04147905984', bank }),
+        body: JSON.stringify({ user_id: state.email, payment_method: method, amount, reference: reference.trim(), phone: phone || '04147905984', bank }),
       });
       const data = await res.json();
-      msg.textContent = data.message || data.error || 'Reporte enviado correctamente.';
-      if (data.premiumActivated) { state.isPremium = true; persistState(); updatePlanUI(); }
+      if (!res.ok) {
+        msg.textContent = data.error || data.message || `Error HTTP ${res.status}`;
+        return;
+      }
+      msg.textContent = data.message || 'Pago recibido. Verificando aprobación automática…';
+      if (data.premiumActivated || data.autoApproved) {
+        state.isPremium = true;
+        persistState();
+        updatePlanUI();
+        showToast('¡Plan Profesional activado!');
+        $('checkoutModal')?.classList.add('hidden');
+      } else {
+        // Auto-poll subscription status every 6s for 2 minutes (matching iOS & Android)
+        clearInterval(payPollTimer);
+        let tries = 0;
+        payPollTimer = setInterval(async () => {
+          tries += 1;
+          await syncSubscriptionAndQuota();
+          if (state.isPremium || tries >= 20) {
+            clearInterval(payPollTimer);
+            if (state.isPremium) {
+              showToast('¡Pago confirmado! Plan Profesional activado');
+              $('checkoutModal')?.classList.add('hidden');
+            }
+          }
+        }, 6000);
+      }
       loadPaymentHistory();
     } catch {
       msg.textContent = 'Error de conexión al verificar el pago.';
@@ -1921,10 +2311,10 @@ function bindEvents() {
   }
 
   $('btnSubmitBinance').onclick = () =>
-    submitOfficialPayment('BINANCE', 20.0, $('binanceRef').value.trim(), '0000000000', 'Binance Pay');
+    submitOfficialPayment('BINANCE_PAY', 20.0, $('binanceRef').value.trim(), '0000000000', 'Binance Pay');
 
   $('btnSubmitPm').onclick = () =>
-    submitOfficialPayment('PAGO_MOVIL', liveBcvBs || 1200, $('pmRef').value.trim(), $('pmPhone').value.trim() || '04147905984', 'Bancaribe (0114)');
+    submitOfficialPayment('PAGOMOVIL_MANUAL', liveBcvBs || 1200, $('pmRef').value.trim(), $('pmPhone').value.trim() || '04147905984', 'Bancaribe (0114)');
 
   $('btnRedeemPromo').onclick = async () => {
     const msg = $('promoMsg');
@@ -1957,7 +2347,19 @@ function bindEvents() {
   $('btnCloseLive').onclick = closeLiveVoice;
   $('btnLiveModeToggle').onclick = () => $('liveTextFallback').classList.toggle('hidden');
   $('btnLivePause').onclick = () => { stopAudioPlayback(); $('liveStatusText').textContent = 'Escuchando'; state.liveEnergy = 0.14; };
+  if ($('liveMicSelect')) {
+    $('liveMicSelect').onchange = async (e) => {
+      selectedMicDeviceId = e.target.value;
+      if (state.liveOpen) {
+        try { await startLiveMicStream(selectedMicDeviceId); showToast('Micrófono cambiado'); } catch {}
+      }
+    };
+  }
   $('btnLiveMic').onclick = () => {
+    if (livePcmChunks.length > 0 && !liveIsSendingAudio) {
+      flushLiveVoiceTurn(true);
+      return;
+    }
     state.liveMuted = !state.liveMuted;
     $('btnLiveMic').classList.toggle('active', !state.liveMuted);
     $('liveStatusText').textContent = state.liveMuted ? 'Micrófono silenciado' : 'Escuchando';
@@ -2000,17 +2402,23 @@ function bindEvents() {
   };
   $('liveManualInput').onkeydown = (e) => { if (e.key === 'Enter') $('btnLiveManualSend').click(); };
 
-  // Settings + Cloud Backup + Delete Account
-  $('btnSaveSettings').onclick = () => {
+  // Instant Auto-Save in Settings (no manual Save button needed)
+  let saveToastTimer = null;
+  const autoSaveSettings = () => {
     state.assistantName = $('settingAssistantName').value.trim() || 'NEXUS';
     state.userName = $('settingUserName').value.trim();
     state.voiceName = $('settingVoice').value;
     state.language = $('settingLang').value;
     persistState();
     updateAccountUI();
-    $('settingsSavedMsg').classList.remove('hidden');
-    setTimeout(() => $('settingsSavedMsg').classList.add('hidden'), 1800);
+    $('settingsSavedMsg')?.classList.remove('hidden');
+    clearTimeout(saveToastTimer);
+    saveToastTimer = setTimeout(() => $('settingsSavedMsg')?.classList.add('hidden'), 1400);
   };
+  document.querySelectorAll('.auto-save-setting').forEach((el) => {
+    el.addEventListener('change', autoSaveSettings);
+    if (el.tagName === 'INPUT') el.addEventListener('input', autoSaveSettings);
+  });
   $('btnOpenPortal').onclick = () => {
     if (window.nexusDesktop?.openExternal) window.nexusDesktop.openExternal(PORTAL_URL);
     else window.open(PORTAL_URL, '_blank');

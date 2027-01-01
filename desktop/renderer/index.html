@@ -20,11 +20,21 @@
       <span id="topPlanChip" class="plan-chip-top">Personal</span>
     </div>
     <div class="titlebar-controls">
-      <button id="btnCmdOpen" class="win-btn" style="width:auto;padding:0 10px;font-size:11px;" title="Paleta de comandos (Ctrl+Space)">⌘ Comandos</button>
-      <button id="btnPrivacyLock" class="win-btn" style="width:auto;padding:0 9px;font-size:11px;" title="Pantalla discreta (Ctrl+Shift+H)">Privacidad</button>
-      <button id="btnMin" class="win-btn" title="Minimizar">─</button>
-      <button id="btnMax" class="win-btn" title="Maximizar">□</button>
-      <button id="btnClose" class="win-btn win-close" title="Cerrar">✕</button>
+      <button id="btnCmdOpen" class="win-btn" title="Comandos (Ctrl+Space)">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+      </button>
+      <button id="btnPrivacyLock" class="win-btn" title="Pantalla discreta (Ctrl+Shift+H)">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+      </button>
+      <button id="btnMin" class="win-btn" title="Minimizar">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><line x1="5" y1="12" x2="19" y2="12"/></svg>
+      </button>
+      <button id="btnMax" class="win-btn" title="Maximizar">
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="4" width="16" height="16" rx="2"/></svg>
+      </button>
+      <button id="btnClose" class="win-btn win-close" title="Cerrar">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
     </div>
   </header>
 
@@ -120,23 +130,17 @@
     <!-- Main Workspace -->
     <main class="main-stage">
       <!-- ==================== VIEW 1: CHAT ==================== -->
-      <section id="viewChat" class="view active">
+      <section id="viewChat" class="view active is-empty">
         <div class="chat-header">
           <button id="btnToggleSidebar" class="icon-btn" title="Mostrar u ocultar menú">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><line x1="4" y1="8" x2="20" y2="8"/><line x1="4" y1="16" x2="14" y2="16"/></svg>
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="9" y1="3" x2="9" y2="21"/></svg>
           </button>
-          <div class="chat-header-center">
-            <div class="chat-brand-row">
-              <span class="psi-header">Ψ</span>
-              <span class="nexus-wordmark" id="headerAssistantName">NEXUS</span>
-            </div>
-            <div class="chat-subtitle" data-i18n="clinicalAssistant">Asistente Clínico</div>
-          </div>
+          <div class="chat-header-center"><span id="headerAssistantName">NEXUS</span></div>
           <div class="chat-header-actions">
             <button id="btnZenToggle" class="pill-toggle" title="Modo Foco (Ctrl+Shift+F)">Foco</button>
-            <button id="btnCanvasToggle" class="pill-toggle" title="Abrir Inspector / Canvas Clínico">Canvas</button>
+            <button id="btnCanvasToggle" class="pill-toggle" title="Abrir Canvas Clínico">Canvas</button>
             <button id="btnHeaderNewChat" class="icon-btn" title="Nuevo chat (Ctrl+N)">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
             </button>
           </div>
         </div>
@@ -146,46 +150,54 @@
             <div id="messagesContainer" class="messages-container">
               <div id="emptyState" class="empty-state">
                 <div class="empty-psi">Ψ</div>
-                <h1 data-i18n="emptyGreeting">¿En qué puedo acompañarte hoy?</h1>
-                <p data-i18n="emptySub">Espacio confidencial de acompañamiento emocional y razonamiento clínico basado en evidencia.</p>
-                <div class="quick-prompts">
-                  <button class="quick-chip" data-prompt="¿Cómo estructuro el examen mental en un caso de ansiedad?">Examen mental en ansiedad</button>
-                  <button class="quick-chip" data-prompt="Me siento sobrecargado y no logro ordenar mis pensamientos hoy. Ayúdame paso a paso.">Ordenar pensamientos</button>
-                  <button class="quick-chip" data-prompt="Guíame en un ejercicio breve de reestructuración cognitiva TCC para un pensamiento intrusivo.">Reestructuración TCC</button>
-                  <button class="quick-chip" data-prompt="Ayúdame a redactar una nota clínica SOAP clara y profesional.">Redactar nota SOAP</button>
-                </div>
+                <h1 data-i18n="emptyGreeting">¿En qué podemos trabajar hoy?</h1>
+                <p data-i18n="emptySub">Acompañamiento emocional confidencial y razonamiento clínico basado en evidencia.</p>
               </div>
               <div id="messagesList" class="messages-list"></div>
             </div>
 
             <div id="attachmentsStrip" class="attachments-strip hidden"></div>
 
+            <!-- Live Chat Read-Aloud Bar -->
+            <div id="audioReadBar" class="audio-read-bar hidden">
+              <div style="display:flex;align-items:center;gap:10px;">
+                <span class="mini-bars"><i></i><i></i><i></i></span>
+                <span id="audioReadLabel">Preparando lectura en voz alta…</span>
+              </div>
+              <button id="btnStopReadAloud" class="btn-outline-sm" style="padding:4px 10px;font-size:11.5px;">Detener</button>
+            </div>
+
             <div class="composer-wrap">
               <div class="composer-mode-bar">
                 <div class="mode-pills" id="chatModePills">
                   <button class="mode-pill active" data-mode="auto">Estándar</button>
-                  <button class="mode-pill" data-mode="deep">Clínico Profundo</button>
-                  <button class="mode-pill" data-mode="socratic">Espejo Socrático</button>
+                  <button class="mode-pill" data-mode="deep">Profundo</button>
+                  <button class="mode-pill" data-mode="socratic">Socrático</button>
                 </div>
-                <span style="font-size:11px;color:var(--text-3);">Enter enviar · Shift+Enter nueva línea</span>
               </div>
               <div class="composer-capsule">
                 <input id="fileInput" type="file" multiple accept="image/*,.pdf,.txt,.md,.csv" hidden />
                 <button id="btnAttach" class="composer-plus" title="Adjuntar hasta 15 archivos">
-                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
                 </button>
-                <textarea id="chatInput" rows="1" placeholder="Escribe a NEXUS…"></textarea>
+                <textarea id="chatInput" rows="1" placeholder="Escribe a Nexus…"></textarea>
                 <button id="btnStopGen" class="composer-stop hidden" title="Detener generación">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><rect x="5" y="5" width="14" height="14" rx="2"/></svg>
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><rect x="5" y="5" width="14" height="14" rx="2"/></svg>
                 </button>
                 <button id="btnSend" class="composer-send hidden" title="Enviar mensaje">
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg>
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg>
                 </button>
                 <button id="btnOpenLive" class="composer-wave" title="Iniciar Voz en Tiempo Real">
-                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#000000" stroke-width="2.2" stroke-linecap="round">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#09090b" stroke-width="2.1" stroke-linecap="round">
                     <line x1="5" y1="10" x2="5" y2="14"/><line x1="9" y1="6" x2="9" y2="18"/><line x1="13" y1="8" x2="13" y2="16"/><line x1="17" y1="5" x2="17" y2="19"/><line x1="21" y1="10" x2="21" y2="14"/>
                   </svg>
                 </button>
+              </div>
+              <div class="quick-prompts-under">
+                <button class="quick-chip-pill quick-chip" data-prompt="¿Cómo estructuro el examen mental en un caso de ansiedad?">Examen mental en ansiedad</button>
+                <button class="quick-chip-pill quick-chip" data-prompt="Me siento sobrecargado y no logro ordenar mis pensamientos hoy. Ayúdame paso a paso.">Ordenar pensamientos</button>
+                <button class="quick-chip-pill quick-chip" data-prompt="Guíame en un ejercicio breve de reestructuración cognitiva TCC para un pensamiento intrusivo.">Reestructuración TCC</button>
+                <button class="quick-chip-pill quick-chip" data-prompt="Ayúdame a redactar una nota clínica SOAP clara y profesional.">Redactar nota SOAP</button>
               </div>
             </div>
           </div>
@@ -209,167 +221,182 @@
         </div>
       </section>
 
-      <!-- ==================== VIEW 2: BIENESTAR (PERSONAL SPACE) ==================== -->
+      <!-- ==================== VIEW 2: BIENESTAR (REDESIGNED STUDIO) ==================== -->
       <section id="viewWellness" class="view">
         <div class="section-header">
-          <div>
-            <h2 data-i18n="wellnessTitle">Espacio Personal y Bienestar</h2>
-            <p data-i18n="wellnessSub">Diario emocional, hábitos, red de apoyo, protocolos de calma y herramientas de introspección.</p>
+          <div class="section-header-inner">
+            <div>
+              <h2 data-i18n="wellnessTitle">Bienestar</h2>
+              <p data-i18n="wellnessSub">Seguimiento emocional diario, hábitos, herramientas de reflexión y red de apoyo.</p>
+            </div>
+            <button id="btnPanicQuick" class="btn-solid-sm">Respiración 4-2-6</button>
           </div>
-          <button id="btnPanicQuick" class="btn-solid-sm">Calma 4-2-6</button>
         </div>
 
-      <div class="scroll-body"><div class="page-container">
-          <!-- Wellness KPI Overview -->
+        <div class="scroll-body"><div class="page-container">
           <div class="kpi-grid">
-            <div class="kpi-card"><div class="kpi-val" id="kpiStreak">0 días</div><div class="kpi-lbl">Racha emocional</div></div>
-            <div class="kpi-card"><div class="kpi-val" id="kpiAvgMood">—</div><div class="kpi-lbl">Promedio semanal</div></div>
+            <div class="kpi-card"><div class="kpi-val" id="kpiStreak">0 días</div><div class="kpi-lbl">Racha actual</div></div>
+            <div class="kpi-card"><div class="kpi-val" id="kpiAvgMood">—</div><div class="kpi-lbl">Promedio 7 días</div></div>
             <div class="kpi-card"><div class="kpi-val" id="kpiHabits">0 / 4</div><div class="kpi-lbl">Hábitos hoy</div></div>
             <div class="kpi-card"><div class="kpi-val" id="kpiContacts">0</div><div class="kpi-lbl">Vínculos activos</div></div>
           </div>
 
           <div class="sub-tabs" id="wellnessTabs">
-            <button class="sub-tab active" data-sub="w-journal">Diario y Hábitos</button>
-            <button class="sub-tab" data-sub="w-tools">Laboratorio Personal</button>
-            <button class="sub-tab" data-sub="w-network">Red de Apoyo y Vínculos</button>
-            <button class="sub-tab" data-sub="w-capsules">Cápsulas del Futuro</button>
+            <button class="sub-tab active" data-sub="w-journal">Hoy</button>
+            <button class="sub-tab" data-sub="w-tools">Herramientas</button>
+            <button class="sub-tab" data-sub="w-network">Vínculos y Apuntes</button>
             <button class="sub-tab" data-sub="w-crisis">Apoyo en Crisis</button>
           </div>
 
-          <!-- Sub: Journal & Habits -->
+          <!-- Sub 1: HOY -->
           <div id="w-journal" class="sub-panel">
             <div class="grid-2">
               <div class="card">
-                <div class="card-badge">Check-in Diario</div>
-                <h3>¿Cómo te sientes hoy?</h3>
-                <div class="mood-row" id="moodPicker">
-                  <button class="mood-btn" data-mood="1">1 · Bajo</button>
-                  <button class="mood-btn" data-mood="2">2 · Tenso</button>
-                  <button class="mood-btn active" data-mood="3">3 · Neutro</button>
-                  <button class="mood-btn" data-mood="4">4 · Bien</button>
-                  <button class="mood-btn" data-mood="5">5 · Pleno</button>
+                <h3>Registro emocional de hoy</h3>
+                <p>Selecciona cómo te sientes y guarda una nota breve para tu seguimiento semanal.</p>
+                <div class="mood-scale" id="moodPicker">
+                  <button class="mood-btn" data-mood="1"><strong>1</strong><span>Bajo</span></button>
+                  <button class="mood-btn" data-mood="2"><strong>2</strong><span>Tenso</span></button>
+                  <button class="mood-btn active" data-mood="3"><strong>3</strong><span>Neutro</span></button>
+                  <button class="mood-btn" data-mood="4"><strong>4</strong><span>Bien</span></button>
+                  <button class="mood-btn" data-mood="5"><strong>5</strong><span>Pleno</span></button>
                 </div>
-                <textarea id="journalNote" class="textarea-input" rows="3" placeholder="Escribe brevemente qué ocurrió o qué sientes hoy…"></textarea>
-                <button id="btnSaveJournal" class="btn-solid-sm">Guardar registro</button>
-                <div id="journalHistory" style="display:flex;flex-direction:column;gap:6px;margin-top:6px;"></div>
+                <textarea id="journalNote" class="textarea-input" rows="3" placeholder="¿Qué ocurrió hoy o qué pensamiento destaca?"></textarea>
+                <button id="btnSaveJournal" class="btn-solid full">Registrar estado</button>
+                <div id="journalHistory" class="timeline-list"></div>
               </div>
 
               <div class="card">
-                <div class="card-badge">Progreso Semanal</div>
-                <h3>Últimos 7 días · Racha: <span id="streakCount">0</span> días</h3>
+                <div style="display:flex;justify-content:space-between;align-items:baseline;">
+                  <h3>Evolución de 7 días</h3>
+                  <span style="font-size:12px;color:var(--text-3);">Racha: <strong id="streakCount" style="color:var(--text);">0</strong> días</span>
+                </div>
                 <div id="weeklyChart" class="chart-bars"></div>
-                <div style="border-top:1px solid var(--border);padding-top:12px;margin-top:6px;">
-                  <div class="card-badge" style="margin-bottom:8px;">Hábitos, Sueño y Medicación</div>
-                  <div id="habitsList" style="display:flex;flex-direction:column;gap:6px;"></div>
+                <div style="margin-top:8px;">
+                  <h3 style="margin-bottom:6px;">Rutina diaria</h3>
+                  <div id="habitsList"></div>
                 </div>
               </div>
             </div>
           </div>
 
-          <!-- Sub: Personal Lab Tools -->
+          <!-- Sub 2: HERRAMIENTAS (Split-Pane Studio) -->
           <div id="w-tools" class="sub-panel hidden">
-            <div class="grid-2">
-              <div class="card">
-                <div class="card-badge">Relaciones</div>
-                <h3>Análisis de Conversaciones</h3>
-                <p>Pega un chat o diálogo para detectar estilo de apego, carga emocional y 3 respuestas asertivas listas para copiar.</p>
-                <button class="btn-outline-sm open-ai-tool" data-tool="whatsapp">Abrir herramienta</button>
+            <div class="pro-split">
+              <div id="wellnessToolNav" class="pro-list-nav">
+                <button class="scale-nav-item active open-ai-tool" data-tool="whatsapp">
+                  <div><div class="scale-nav-code">Análisis de chats</div><div class="scale-nav-sub">Apego y respuestas</div></div>
+                </button>
+                <button class="scale-nav-item open-ai-tool" data-tool="roleplay">
+                  <div><div class="scale-nav-code">Roleplay terapéutico</div><div class="scale-nav-sub">Ensayo guiado</div></div>
+                </button>
+                <button class="scale-nav-item open-ai-tool" data-tool="cbt">
+                  <div><div class="scale-nav-code">Reestructuración TCC</div><div class="scale-nav-sub">Ejercicio en 4 pasos</div></div>
+                </button>
+                <button class="scale-nav-item open-ai-tool" data-tool="semantic">
+                  <div><div class="scale-nav-code">Búsqueda longitudinal</div><div class="scale-nav-sub">Patrones en historial</div></div>
+                </button>
               </div>
-              <div class="card">
-                <div class="card-badge">Entrenamiento</div>
-                <h3>Roleplay Terapéutico</h3>
-                <p>Ensaya una conversación difícil y recibe retroalimentación práctica línea por línea.</p>
-                <button class="btn-outline-sm open-ai-tool" data-tool="roleplay">Abrir simulador</button>
-              </div>
-              <div class="card">
-                <div class="card-badge">TCC · 4 Pasos</div>
-                <h3>Reestructuración Cognitiva</h3>
-                <p>Cuestiona un pensamiento automático y evalúa el alivio emocional antes y después.</p>
-                <button class="btn-outline-sm open-ai-tool" data-tool="cbt">Iniciar ejercicio</button>
-              </div>
-              <div class="card">
-                <div class="card-badge">Memoria Longitudinal</div>
-                <h3>Búsqueda Semántica</h3>
-                <p>Cruza tu historial de conversaciones y diario emocional para detectar ciclos y evolución.</p>
-                <button class="btn-outline-sm open-ai-tool" data-tool="semantic">Analizar historial</button>
-              </div>
-            </div>
 
-            <div id="aiToolWorkspace" class="card hidden" style="margin-top:16px;">
-              <div style="display:flex;justify-content:space-between;align-items:center;">
-                <h3 id="aiToolTitle">Herramienta</h3>
-                <button id="btnCloseAiTool" class="icon-btn-sm">✕</button>
+              <div id="aiToolWorkspace" class="card">
+                <div style="display:flex;justify-content:space-between;align-items:center;">
+                  <h3 id="aiToolTitle">Análisis de Conversaciones</h3>
+                  <button id="btnPrintTool" class="btn-outline-sm">Exportar PDF</button>
+                </div>
+                <p id="aiToolDesc">Pega un fragmento de chat para detectar estilo de apego, carga emocional y 3 respuestas asertivas listas para copiar.</p>
+                <textarea id="aiToolInput" class="textarea-input" rows="5" placeholder="Escribe o pega el texto aquí…"></textarea>
+                <div>
+                  <button id="btnRunAiTool" class="btn-solid">Analizar con Nexus</button>
+                </div>
+                <div id="aiToolOutput" class="lab-output hidden"></div>
               </div>
-              <p id="aiToolDesc"></p>
-              <textarea id="aiToolInput" class="textarea-input" rows="4" placeholder="Escribe o pega el contenido aquí…"></textarea>
-              <div style="display:flex;gap:10px;">
-                <button id="btnRunAiTool" class="btn-solid-sm">Analizar con Nexus</button>
-                <button id="btnPrintTool" class="btn-outline-sm">Exportar PDF</button>
-              </div>
-              <div id="aiToolOutput" class="lab-output hidden"></div>
             </div>
           </div>
 
-          <!-- Sub: Support Network & Relationship Map -->
+          <!-- Sub 3: VÍNCULOS Y APUNTES (Apple Notes + Apple Health macOS Design) -->
           <div id="w-network" class="sub-panel hidden">
-            <div class="grid-2">
-              <div class="card">
-                <div class="card-badge">Red de Apoyo</div>
-                <h3>Personas cercanas</h3>
-                <p>Agrega contactos clave y abre un chat dedicado para trabajar vínculos o límites saludables.</p>
-                <div style="display:flex;gap:8px;">
-                  <input id="contactNameInput" class="text-input full" placeholder="Nombre (ej. Mamá, Pareja, Alex)" />
-                  <select id="contactRelSelect" class="select-input" style="min-width:120px;">
-                    <option value="Sano">Sano</option>
+            <div class="apple-seg" id="appleNetworkSeg">
+              <button class="apple-seg-btn active" data-netview="notes">Apuntes clínicos</button>
+              <button class="apple-seg-btn" data-netview="links">Mapa de vínculos</button>
+            </div>
+
+            <!-- APPLE NOTES 2-PANE STUDIO -->
+            <div id="netView-notes" class="apple-notes-shell">
+              <div class="apple-notes-list-col">
+                <div class="apple-notes-list-head">
+                  <span>Mis apuntes</span>
+                  <button id="btnNewAppleNote" class="icon-btn-sm" title="Nuevo apunte">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                  </button>
+                </div>
+                <div id="capsulesList" class="apple-notes-items"></div>
+              </div>
+
+              <div class="apple-notes-editor">
+                <div class="apple-editor-toolbar">
+                  <select id="capsuleDays" class="select-input" style="min-width:155px;padding:5px 10px;font-size:12px;">
+                    <option value="0">Apunte abierto</option>
+                    <option value="7">Seguimiento · 7 días</option>
+                    <option value="30">Seguimiento · 30 días</option>
+                    <option value="90">Seguimiento · 90 días</option>
+                  </select>
+                  <div style="display:flex;gap:6px;align-items:center;">
+                    <button id="btnStudyCapsuleAi" class="btn-outline-sm" style="padding:5px 11px;font-size:12px;">Analizar</button>
+                    <button id="btnExportNotesPdf" class="btn-outline-sm" style="padding:5px 11px;font-size:12px;">PDF</button>
+                    <button id="btnSaveCapsule" class="btn-solid-sm" style="padding:5px 12px;font-size:12px;">Guardar</button>
+                  </div>
+                </div>
+                <input id="capsuleTitle" class="apple-title-input" type="text" placeholder="Título del caso o apunte…" />
+                <textarea id="capsuleText" class="apple-body-input" placeholder="Escribe tus observaciones clínicas, hipótesis, patrones detectados o notas de seguimiento…"></textarea>
+              </div>
+            </div>
+
+            <!-- APPLE HEALTH / FREEFORM RELATIONAL MAP -->
+            <div id="netView-links" class="hidden">
+              <svg id="relGraphSvg" class="apple-links-canvas" viewBox="0 0 680 210"></svg>
+
+              <div class="apple-group-card">
+                <div class="apple-group-head">
+                  <h3>Vínculos registrados</h3>
+                  <div style="display:flex;gap:8px;">
+                    <button id="btnExportLinksPdf" class="btn-outline-sm" style="padding:5px 11px;font-size:12px;">PDF</button>
+                    <button id="btnToggleAddLink" class="btn-solid-sm" style="padding:5px 12px;font-size:12px;">+ Nuevo vínculo</button>
+                  </div>
+                </div>
+
+                <div id="addLinkDrawer" class="hidden" style="padding:14px 18px;border-bottom:1px solid var(--border);background:#0f0f12;display:grid;grid-template-columns:1fr 130px 1.3fr auto;gap:8px;">
+                  <input id="contactNameInput" class="text-input full" placeholder="Nombre o rol" />
+                  <select id="contactRelSelect" class="select-input full">
+                    <option value="Seguro">Seguro</option>
+                    <option value="Ansioso">Ansioso</option>
+                    <option value="Evitativo">Evitativo</option>
                     <option value="Tenso">Tenso</option>
-                    <option value="Distante">Distante</option>
                     <option value="Dependiente">Dependiente</option>
                   </select>
+                  <input id="contactNoteInput" class="text-input full" placeholder="Observación clínica breve" />
+                  <button id="btnAddContact" class="btn-solid-sm">Añadir</button>
                 </div>
-                <button id="btnAddContact" class="btn-solid-sm">Añadir vínculo</button>
-                <div id="contactsList" style="display:flex;flex-direction:column;gap:6px;margin-top:6px;"></div>
-              </div>
-              <div class="card">
-                <div class="card-badge">Mapa de Vínculos</div>
-                <h3>Grafo Relacional Interactivo</h3>
-                <svg id="relGraphSvg" class="rel-graph-box" viewBox="0 0 420 210"></svg>
-                <div class="card-badge" style="margin-top:6px;">Anclaje Sensorial · 5-4-3-2-1</div>
-                <div class="list-row"><strong>5 · 4 · 3 · 2 · 1</strong><span>5 cosas que ves · 4 tocas · 3 oyes · 2 hueles · 1 respiración</span></div>
+
+                <div id="contactsList" style="padding:0 18px;"></div>
               </div>
             </div>
           </div>
 
-          <!-- Sub: Future Capsules -->
-          <div id="w-capsules" class="sub-panel hidden">
-            <div class="grid-2">
-              <div class="card">
-                <div class="card-badge">Cápsulas del Futuro</div>
-                <h3>Sella una carta para tu yo futuro</h3>
-                <textarea id="capsuleText" class="textarea-input" rows="4" placeholder="Escribe cómo te sientes hoy y qué deseas recordar en el futuro…"></textarea>
-                <div style="display:flex;gap:8px;">
-                  <select id="capsuleDays" class="select-input" style="min-width:140px;">
-                    <option value="7">Abrir en 7 días</option>
-                    <option value="30">Abrir en 30 días</option>
-                    <option value="90">Abrir en 90 días</option>
-                  </select>
-                  <button id="btnSaveCapsule" class="btn-solid-sm">Sellar cápsula</button>
-                </div>
-              </div>
-              <div class="card">
-                <div class="card-badge">Mis Cápsulas</div>
-                <h3>Cartas guardadas</h3>
-                <div id="capsulesList" style="display:flex;flex-direction:column;gap:8px;"></div>
-              </div>
-            </div>
-          </div>
-
-          <!-- Sub: Crisis Lines -->
+          <!-- Sub 4: APOYO EN CRISIS (Selector automático estilo Apple Contacts) -->
           <div id="w-crisis" class="sub-panel hidden">
-            <div class="card">
-              <div class="card-badge">Atención Inmediata · 13 Países</div>
-              <h3>Líneas oficiales de apoyo en crisis</h3>
-              <p>Si tú o alguien cercano está en peligro inmediato, contacta estos recursos gratuitos y confidenciales:</p>
-              <div id="crisisLinesGrid" class="grid-2" style="margin-top:8px;"></div>
+            <div class="apple-group-card">
+              <div class="apple-group-head">
+                <div>
+                  <h3>Red de apoyo inmediato</h3>
+                  <p style="font-size:12.5px;color:var(--text-3);margin-top:2px;">Selecciona contactos de tu agenda o WhatsApp en un clic para escribirles al instante.</p>
+                </div>
+                <button id="btnOpenContactPicker" class="btn-solid-sm">+ Seleccionar contacto</button>
+              </div>
+              <div id="crisisContactsList" style="padding:4px 18px 14px;"></div>
+              <div style="padding:12px 18px;border-top:1px solid var(--border);background:#121214;font-size:12px;color:var(--text-3);display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+                <span>Anclaje 5-4-3-2-1 · 5 cosas que ves · 4 tocas · 3 oyes · 2 hueles · 1 respiración</span>
+                <button class="btn-outline-sm" onclick="document.getElementById('btnPanicQuick').click()" style="padding:5px 12px;font-size:11.5px;">Respiración 4-2-6</button>
+              </div>
             </div>
           </div>
         </div></div>
@@ -582,117 +609,49 @@ Fecha: ________________   Firma: ________________</textarea>
       <!-- ==================== VIEW 4: PLANES Y PAGOS ==================== -->
       <section id="viewPlans" class="view">
         <div class="section-header">
-          <div>
-            <h2 data-i18n="plansTitle">Planes de Nexus Studios</h2>
-            <p data-i18n="plansSub">Empieza gratis o activa el Plan Profesional ($20 / mes) con Binance Pay, Pago Móvil o cupón.</p>
+          <div class="section-header-inner">
+            <div>
+              <h2 data-i18n="plansTitle">Planes</h2>
+              <p data-i18n="plansSub">Elige el nivel de acceso que mejor se adapte a tu práctica o uso personal.</p>
+            </div>
+            <span id="planStatusBadge" class="plan-chip-top">Plan Personal activo</span>
           </div>
-          <span id="planStatusBadge" class="version-pill" style="font-size:12px;padding:5px 12px;">Plan Personal activo</span>
         </div>
 
         <div class="scroll-body"><div class="page-container">
           <div class="grid-2">
             <div class="card">
-              <div class="card-badge">Plan Gratuito</div>
-              <h3>Personal · $0 / mes</h3>
-              <p>Espacio Personal completo, 30 mensajes cada 24 horas, hasta 30 adjuntos al mes, voz en tiempo real, historial persistente y 6 idiomas.</p>
+              <h3>Personal</h3>
+              <div class="plan-price-big">$0 <span>/ mes</span></div>
+              <p>Acompañamiento diario, registro emocional y herramientas base de bienestar.</p>
+              <ul class="plan-ul">
+                <li><span>✓</span><span>Espacio Personal completo, Diario emocional y Red de apoyo</span></li>
+                <li><span>✓</span><span>30 consultas cada 24 horas y voz en tiempo real</span></li>
+                <li><span>✓</span><span>Hasta 30 archivos adjuntos al mes y 6 idiomas</span></li>
+              </ul>
+              <button class="btn-outline-sm full" disabled style="opacity:0.55;cursor:default;">Incluido por defecto</button>
             </div>
+
             <div class="card highlight">
-              <div class="card-badge">Recomendado</div>
-              <h3>Profesional · $20 / mes</h3>
-              <p>17 módulos profesionales (DSM-5-TR / CIE-11), 100 consultas cada 24 horas, 100 adjuntos/mes, 7 escalas psicométricas, expedientes y hasta 30 PDFs firmados al mes.</p>
+              <h3>Profesional</h3>
+              <div class="plan-price-big">$20 <span>/ mes</span></div>
+              <p>Suite clínica completa para psicólogos, estudiantes y usuarios avanzados.</p>
+              <ul class="plan-ul">
+                <li><span>✓</span><span>17 módulos profesionales (DSM-5-TR / CIE-11, SOAP, PDF)</span></li>
+                <li><span>✓</span><span>100 consultas cada 24 horas y 100 archivos adjuntos al mes</span></li>
+                <li><span>✓</span><span>7 escalas psicométricas oficiales y expedientes con evolución</span></li>
+              </ul>
+              <div style="display:flex;gap:8px;">
+                <button id="btnOpenCheckoutModal" class="btn-solid" style="flex:1;">Activar Plan Profesional</button>
+                <button id="btnOpenCouponModal" class="btn-outline-sm">Cupón</button>
+              </div>
             </div>
           </div>
 
-          <!-- Official Flagship Checkout (Binance QR + Pago Móvil Bancaribe QR + Promo Coupon) -->
+          <!-- Clean Payment History -->
           <div class="card" style="margin-top:20px;">
-            <div class="card-badge">Activación Profesional · Verificación Oficial</div>
-            <h3>Selecciona tu método de pago</h3>
-
-            <div class="pay-seg" id="paySegTabs">
-              <button class="pay-seg-btn active" data-paytab="binance">Binance Pay · 20 USDT</button>
-              <button class="pay-seg-btn" data-paytab="pagomovil">Pago Móvil · Bancaribe</button>
-              <button class="pay-seg-btn" data-paytab="coupon">Cupón Promocional</button>
-            </div>
-
-            <!-- TAB 1: BINANCE PAY QR -->
-            <div id="payPanel-binance" class="pay-panel">
-              <div class="qr-checkout-grid">
-                <div class="qr-white-box">
-                  <img src="assets/qr_binance_pay.png" alt="QR oficial Binance Pay Nexus Studios" />
-                  <span class="qr-caption">BINANCE PAY · 20.00 USDT</span>
-                </div>
-                <div style="display:flex;flex-direction:column;gap:10px;">
-                  <div class="copy-row">
-                    <div><div class="copy-row-lbl">ID de usuario Binance</div><div class="copy-row-val">1141200812</div></div>
-                    <button class="btn-copy-pill copy-val-btn" data-copy="1141200812">Copiar</button>
-                  </div>
-                  <div class="copy-row">
-                    <div><div class="copy-row-lbl">Usuario</div><div class="copy-row-val">Nxknxwn</div></div>
-                    <button class="btn-copy-pill copy-val-btn" data-copy="Nxknxwn">Copiar</button>
-                  </div>
-                  <div class="copy-row">
-                    <div><div class="copy-row-lbl">Monto exacto</div><div class="copy-row-val">20.00 USDT</div></div>
-                    <button class="btn-copy-pill copy-val-btn" data-copy="20.00">Copiar</button>
-                  </div>
-                  <input id="binanceRef" class="text-input full" placeholder="Order ID / Referencia de Binance Pay" />
-                  <button id="btnSubmitBinance" class="btn-solid full">Verificar y activar Plan Profesional</button>
-                </div>
-              </div>
-            </div>
-
-            <!-- TAB 2: PAGO MOVIL BANCARIBE QR -->
-            <div id="payPanel-pagomovil" class="pay-panel hidden">
-              <div class="qr-checkout-grid">
-                <div class="qr-white-box">
-                  <img src="assets/qr_bancaribe_pagomovil.png" alt="QR oficial Pago Móvil Bancaribe" />
-                  <span class="qr-caption">BANCARIBE (0114)</span>
-                </div>
-                <div style="display:flex;flex-direction:column;gap:10px;">
-                  <div class="copy-row">
-                    <div><div class="copy-row-lbl">Banco</div><div class="copy-row-val">Bancaribe (0114)</div></div>
-                    <button class="btn-copy-pill copy-val-btn" data-copy="0114">Copiar</button>
-                  </div>
-                  <div class="copy-row">
-                    <div><div class="copy-row-lbl">Teléfono</div><div class="copy-row-val">04147905984</div></div>
-                    <button class="btn-copy-pill copy-val-btn" data-copy="04147905984">Copiar</button>
-                  </div>
-                  <div class="copy-row">
-                    <div><div class="copy-row-lbl">Cédula</div><div class="copy-row-val">32349107</div></div>
-                    <button class="btn-copy-pill copy-val-btn" data-copy="32349107">Copiar</button>
-                  </div>
-                  <div class="copy-row">
-                    <div><div class="copy-row-lbl">Monto exacto (20 € tasa Euro BCV)</div><div class="copy-row-val" id="bcvBsAmount">Calculando tasa Euro BCV…</div></div>
-                    <button id="btnCopyBs" class="btn-copy-pill copy-val-btn" data-copy="">Copiar</button>
-                  </div>
-                  <div style="display:flex;gap:8px;">
-                    <input id="pmRef" class="text-input full" placeholder="Número de referencia Pago Móvil" />
-                    <input id="pmPhone" class="text-input" style="min-width:150px;" placeholder="Tu teléfono emisor" />
-                  </div>
-                  <button id="btnSubmitPm" class="btn-solid full">Verificar y activar Plan Profesional</button>
-                </div>
-              </div>
-            </div>
-
-            <!-- TAB 3: PROMO COUPON -->
-            <div id="payPanel-coupon" class="pay-panel hidden">
-              <p style="margin-bottom:12px;">Introduce tu cupón promocional de uso único para activar el Plan Profesional de forma inmediata.</p>
-              <div style="display:flex;gap:10px;max-width:520px;">
-                <input id="promoCodeInput" class="text-input full" placeholder="Código de cupón (ej. NEXUS-PRO)" />
-                <button id="btnRedeemPromo" class="btn-solid">Canjear cupón</button>
-              </div>
-              <div id="promoMsg" class="modal-sub" style="margin-top:8px;"></div>
-            </div>
-
-            <div id="payMsg" class="modal-sub" style="margin-top:8px;color:#ffffff;"></div>
-          </div>
-
-          <!-- Payment History -->
-          <div class="card" style="margin-top:18px;">
             <div style="display:flex;justify-content:space-between;align-items:center;">
-              <div>
-                <div class="card-badge">Facturación</div>
-                <h3>Historial de Pagos</h3>
-              </div>
+              <h3>Historial de pagos</h3>
               <button id="btnRefreshPayments" class="btn-outline-sm">Actualizar</button>
             </div>
             <div id="paymentHistoryList" style="display:flex;flex-direction:column;gap:8px;font-size:13px;color:var(--text-3);">Inicia sesión para consultar tu historial y comprobantes.</div>
@@ -700,91 +659,94 @@ Fecha: ________________   Firma: ________________</textarea>
         </div></div>
       </section>
 
-      <!-- ==================== VIEW 5: AJUSTES ==================== -->
+      <!-- ==================== VIEW 5: AJUSTES (INSTANT AUTO-SAVE) ==================== -->
       <section id="viewSettings" class="view">
         <div class="section-header">
-          <div>
-            <h2 data-i18n="settingsTitle">Ajustes de Nexus Studios</h2>
-            <p data-i18n="settingsSub">Personaliza tu asistente, voz de estudio, idioma y respaldos en la nube.</p>
+          <div class="section-header-inner">
+            <div>
+              <h2 data-i18n="settingsTitle">Ajustes</h2>
+              <p data-i18n="settingsSub">Los cambios se guardan automáticamente.</p>
+            </div>
+            <span id="settingsSavedMsg" class="saved-msg hidden" data-i18n="savedOk">Guardado ✓</span>
           </div>
         </div>
 
         <div class="scroll-body"><div class="page-container">
           <div class="settings-panel">
-            <div class="setting-row">
-              <div>
-                <div class="setting-title">Nombre del asistente</div>
-                <div class="setting-desc">El asistente reconocerá y usará este nombre en chat y voz en tiempo real.</div>
+            <div class="settings-group-title" style="margin-top:0;">Perfil y asistente</div>
+            <div class="settings-group">
+              <div class="setting-row">
+                <div>
+                  <div class="setting-title">Nombre del asistente</div>
+                  <div class="setting-desc">Nombre que usará la IA en chat y voz en tiempo real.</div>
+                </div>
+                <input id="settingAssistantName" class="text-input auto-save-setting" type="text" placeholder="Nexus" />
               </div>
-              <input id="settingAssistantName" class="text-input" type="text" placeholder="Áurea" />
-            </div>
-
-            <div class="setting-row">
-              <div>
-                <div class="setting-title">Tu nombre</div>
-                <div class="setting-desc">Para personalizar las sesiones clínicas y de acompañamiento.</div>
-              </div>
-              <input id="settingUserName" class="text-input" type="text" placeholder="Tu nombre" />
-            </div>
-
-            <div class="setting-row">
-              <div>
-                <div class="setting-title">Voz de estudio</div>
-                <div class="setting-desc">Usada para lectura en voz alta del chat y durante Voz en Tiempo Real.</div>
-              </div>
-              <select id="settingVoice" class="select-input">
-                <option value="Aoede">Aoede (Cálida · Femenina)</option>
-                <option value="Kore">Kore (Clara · Femenina)</option>
-                <option value="Leda">Leda (Serena · Femenina)</option>
-                <option value="Zephyr">Zephyr (Brillante · Neutra)</option>
-                <option value="Puck">Puck (Cercana · Masculina)</option>
-                <option value="Fenrir">Fenrir (Profunda · Masculina)</option>
-                <option value="Orus">Orus (Firme · Masculina)</option>
-                <option value="Charon">Charon (Pausada · Masculina)</option>
-              </select>
-            </div>
-
-            <div class="setting-row">
-              <div>
-                <div class="setting-title">Idioma de la aplicación (6 idiomas)</div>
-                <div class="setting-desc">Traduce la interfaz completa y las respuestas del asistente.</div>
-              </div>
-              <select id="settingLang" class="select-input">
-                <option value="es">Español</option>
-                <option value="en">English</option>
-                <option value="de">Deutsch</option>
-                <option value="fr">Français</option>
-                <option value="pt">Português</option>
-                <option value="it">Italiano</option>
-              </select>
-            </div>
-
-            <div class="setting-row">
-              <div>
-                <div class="setting-title">Respaldo cifrado en la nube</div>
-                <div class="setting-desc">Guarda o restaura tus chats, diario y expedientes con tu cuenta Nexus.</div>
-              </div>
-              <div style="display:flex;gap:8px;">
-                <button id="btnCloudBackup" class="btn-outline-sm">Subir respaldo</button>
-                <button id="btnCloudRestore" class="btn-outline-sm">Restaurar</button>
+              <div class="setting-row">
+                <div>
+                  <div class="setting-title">Tu nombre</div>
+                  <div class="setting-desc">Para personalizar tus sesiones y encabezados PDF.</div>
+                </div>
+                <input id="settingUserName" class="text-input auto-save-setting" type="text" placeholder="Tu nombre" />
               </div>
             </div>
 
-            <div class="setting-row">
-              <div>
-                <div class="setting-title">Portal Oficial y Cuenta</div>
-                <div class="setting-desc">Nexus Studios Desktop v2.1.0 · Atajos: Ctrl+N (nuevo), Ctrl+K (buscar), Esc (cerrar).</div>
+            <div class="settings-group-title">Voz e idioma</div>
+            <div class="settings-group">
+              <div class="setting-row">
+                <div>
+                  <div class="setting-title">Voz de estudio</div>
+                  <div class="setting-desc">Lectura en voz alta y conversación en tiempo real.</div>
+                </div>
+                <select id="settingVoice" class="select-input auto-save-setting">
+                  <option value="Aoede">Aoede · Femenina cálida</option>
+                  <option value="Kore">Kore · Femenina clara</option>
+                  <option value="Leda">Leda · Femenina serena</option>
+                  <option value="Zephyr">Zephyr · Neutra</option>
+                  <option value="Puck">Puck · Masculina cercana</option>
+                  <option value="Fenrir">Fenrir · Masculina profunda</option>
+                  <option value="Orus">Orus · Masculina firme</option>
+                  <option value="Charon">Charon · Masculina pausada</option>
+                </select>
               </div>
-              <div style="display:flex;gap:8px;">
-                <button id="btnOpenPortal" class="btn-outline-sm">Portal web</button>
-                <button id="btnDeleteAccount" class="btn-danger-sm">Eliminar cuenta</button>
+              <div class="setting-row">
+                <div>
+                  <div class="setting-title">Idioma</div>
+                  <div class="setting-desc">Interfaz completa y respuestas en 6 idiomas.</div>
+                </div>
+                <select id="settingLang" class="select-input auto-save-setting">
+                  <option value="es">Español</option>
+                  <option value="en">English</option>
+                  <option value="de">Deutsch</option>
+                  <option value="fr">Français</option>
+                  <option value="pt">Português</option>
+                  <option value="it">Italiano</option>
+                </select>
               </div>
             </div>
 
-            <div style="display:flex;align-items:center;">
-              <button id="btnSaveSettings" class="btn-solid" data-i18n="saveChanges">Guardar cambios</button>
-              <span id="settingsSavedMsg" class="saved-msg hidden" data-i18n="savedOk">Guardado ✓</span>
-              <span id="backupStatusMsg" class="saved-msg"></span>
+            <div class="settings-group-title">Datos y cuenta</div>
+            <div class="settings-group">
+              <div class="setting-row">
+                <div>
+                  <div class="setting-title">Respaldo cifrado en la nube</div>
+                  <div class="setting-desc" id="backupStatusMsg">Sincroniza tus conversaciones, diario y expedientes.</div>
+                </div>
+                <div style="display:flex;gap:8px;">
+                  <button id="btnCloudBackup" class="btn-outline-sm">Subir</button>
+                  <button id="btnCloudRestore" class="btn-outline-sm">Restaurar</button>
+                </div>
+              </div>
+              <div class="setting-row">
+                <div>
+                  <div class="setting-title">Portal web y cuenta</div>
+                  <div class="setting-desc">Nexus Studios Desktop v2.1.0</div>
+                </div>
+                <div style="display:flex;gap:8px;">
+                  <button id="btnOpenPortal" class="btn-outline-sm">Portal web</button>
+                  <button id="btnDeleteAccount" class="btn-danger-sm">Eliminar cuenta</button>
+                </div>
+              </div>
             </div>
           </div>
         </div></div>
@@ -800,7 +762,10 @@ Fecha: ________________   Firma: ________________</textarea>
         <span class="nexus-wordmark" id="liveAssistantLabel">NEXUS</span>
         <span class="live-badge"><span class="live-dot"></span> Live</span>
       </div>
-      <div style="display:flex;gap:8px;align-items:center;">
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+        <select id="liveMicSelect" class="select-pill" style="max-width:190px;" title="Seleccionar micrófono">
+          <option value="">Micrófono predeterminado</option>
+        </select>
         <button id="btnMediationToggle" class="pill-toggle">Mediación 2 voces</button>
         <select id="liveVoiceQuick" class="select-pill">
           <option value="Aoede">Aoede</option>
@@ -821,6 +786,9 @@ Fecha: ________________   Firma: ________________</textarea>
       <div class="live-status-row">
         <span id="liveStatusText">Escuchando</span>
         <span class="mini-bars"><i></i><i></i><i></i></span>
+      </div>
+      <div style="width:180px;height:4px;background:rgba(255,255,255,0.12);border-radius:99px;overflow:hidden;margin-top:10px;">
+        <div id="liveMicMeterFill" style="height:100%;width:4%;background:#ffffff;transition:width 0.06s linear;"></div>
       </div>
       <p id="liveTranscriptPreview" class="live-transcript"></p>
 
@@ -960,6 +928,111 @@ Fecha: ________________   Firma: ________________</textarea>
       <div class="welcome-actions">
         <button id="btnWelcomeAuth" class="btn-solid">Iniciar sesión / Crear cuenta</button>
         <button id="btnWelcomeGuest" class="btn-outline-sm">Continuar como invitado</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- FOCUSED CHECKOUT MODAL (Binance Pay QR + Pago Móvil Bancaribe QR + Coupon) -->
+  <div id="checkoutModal" class="modal-backdrop hidden">
+    <div class="modal-card checkout-wide">
+      <div class="modal-head">
+        <h3>Activar Plan Profesional · $20 / mes</h3>
+        <button id="btnCloseCheckout" class="icon-btn-sm">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+
+      <div class="pay-seg" id="paySegTabs">
+        <button class="pay-seg-btn active" data-paytab="binance">Binance Pay · 20 USDT</button>
+        <button class="pay-seg-btn" data-paytab="pagomovil">Pago Móvil · Bancaribe</button>
+        <button class="pay-seg-btn" data-paytab="coupon">Cupón Promocional</button>
+      </div>
+
+      <div id="payPanel-binance" class="pay-panel">
+        <div class="qr-checkout-grid">
+          <div class="qr-white-box">
+            <img src="assets/qr_binance_pay.png" alt="QR oficial Binance Pay Nexus Studios" />
+            <span class="qr-caption">BINANCE PAY · 20.00 USDT</span>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:9px;">
+            <div class="copy-row">
+              <div><div class="copy-row-lbl">ID de usuario Binance</div><div class="copy-row-val">1141200812</div></div>
+              <button class="btn-copy-pill copy-val-btn" data-copy="1141200812">Copiar</button>
+            </div>
+            <div class="copy-row">
+              <div><div class="copy-row-lbl">Usuario</div><div class="copy-row-val">Nxknxwn</div></div>
+              <button class="btn-copy-pill copy-val-btn" data-copy="Nxknxwn">Copiar</button>
+            </div>
+            <div class="copy-row">
+              <div><div class="copy-row-lbl">Monto exacto</div><div class="copy-row-val">20.00 USDT</div></div>
+              <button class="btn-copy-pill copy-val-btn" data-copy="20.00">Copiar</button>
+            </div>
+            <input id="binanceRef" class="text-input full" placeholder="Order ID / Referencia de Binance Pay" />
+            <button id="btnSubmitBinance" class="btn-solid full">Verificar y activar suscripción</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="payPanel-pagomovil" class="pay-panel hidden">
+        <div class="qr-checkout-grid">
+          <div class="qr-white-box">
+            <img src="assets/qr_bancaribe_pagomovil.png" alt="QR oficial Pago Móvil Bancaribe" />
+            <span class="qr-caption">BANCARIBE (0114)</span>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:9px;">
+            <div class="copy-row">
+              <div><div class="copy-row-lbl">Banco</div><div class="copy-row-val">Bancaribe (0114)</div></div>
+              <button class="btn-copy-pill copy-val-btn" data-copy="0114">Copiar</button>
+            </div>
+            <div class="copy-row">
+              <div><div class="copy-row-lbl">Teléfono</div><div class="copy-row-val">04147905984</div></div>
+              <button class="btn-copy-pill copy-val-btn" data-copy="04147905984">Copiar</button>
+            </div>
+            <div class="copy-row">
+              <div><div class="copy-row-lbl">Cédula</div><div class="copy-row-val">32349107</div></div>
+              <button class="btn-copy-pill copy-val-btn" data-copy="32349107">Copiar</button>
+            </div>
+            <div class="copy-row">
+              <div><div class="copy-row-lbl">Monto exacto (20 € Euro BCV)</div><div class="copy-row-val" id="bcvBsAmount">Calculando tasa Euro BCV…</div></div>
+              <button id="btnCopyBs" class="btn-copy-pill copy-val-btn" data-copy="">Copiar</button>
+            </div>
+            <div style="display:flex;gap:8px;">
+              <input id="pmRef" class="text-input full" placeholder="Referencia Pago Móvil" />
+              <input id="pmPhone" class="text-input" style="min-width:140px;" placeholder="Tu teléfono" />
+            </div>
+            <button id="btnSubmitPm" class="btn-solid full">Verificar y activar suscripción</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="payPanel-coupon" class="pay-panel hidden">
+        <p class="modal-sub" style="margin-bottom:10px;">Introduce tu cupón promocional de uso único para activar el Plan Profesional de forma inmediata.</p>
+        <div style="display:flex;gap:8px;">
+          <input id="promoCodeInput" class="text-input full" placeholder="Código de cupón" />
+          <button id="btnRedeemPromo" class="btn-solid">Canjear</button>
+        </div>
+        <div id="promoMsg" class="modal-sub" style="margin-top:8px;"></div>
+      </div>
+
+      <div id="payMsg" class="modal-sub" style="color:var(--text);"></div>
+    </div>
+  </div>
+
+  <!-- APPLE CONTACT PICKER SHEET (Auto-loads Windows Contacts + .vcf/.csv agenda) -->
+  <div id="contactPickerModal" class="modal-backdrop hidden">
+    <div class="modal-card" style="width:460px;">
+      <div class="modal-head">
+        <h3>Seleccionar contacto</h3>
+        <button id="btnCloseContactPicker" class="icon-btn-sm">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <input id="contactsFileInput" type="file" accept=".vcf,.vcard,.csv,text/vcard,text/csv" hidden />
+      <input id="agendaSearchInput" class="text-input full" placeholder="Buscar por nombre o número…" />
+      <div id="agendaPickerList" class="picker-list" style="min-height:160px;max-height:260px;"></div>
+      <div style="display:flex;gap:8px;justify-content:space-between;align-items:center;">
+        <button id="btnImportAgenda" class="btn-outline-sm" style="flex:1;">Sincronizar agenda (.vcf / .csv)</button>
+        <button id="btnSyncWinContacts" class="btn-solid-sm">Contactos PC</button>
       </div>
     </div>
   </div>
