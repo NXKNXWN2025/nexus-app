@@ -510,7 +510,7 @@ struct IOSPaymentCheckoutSheet: View {
                 await MainActor.run {
                     statusMsg = "Verificando confirmación automática (\(attempt)/12)..."
                 }
-                let ok = await api.syncSubscription()
+                let (ok, _) = await api.syncSubscription()
                 if ok && api.isPremium {
                     await MainActor.run {
                         isPollingApproval = false
