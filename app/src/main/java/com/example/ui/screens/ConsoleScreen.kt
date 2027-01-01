@@ -4579,7 +4579,7 @@ private fun AureaLiveVoiceOverlay(
                         .size(54.dp)
                         .clip(CircleShape)
                         .background(
-                            if (isMuted) Color.White.copy(alpha = 0.08f)
+                            brush = if (isMuted) SolidColor(Color.White.copy(alpha = 0.08f))
                             else Brush.radialGradient(
                                 colors = listOf(Color.White.copy(alpha = 0.24f), Color.Transparent)
                             )
