@@ -2008,46 +2008,46 @@ struct NexusSilkWaveVisualizerView: View {
     var body: some View {
         TimelineView(.animation(minimumInterval: 1.0 / 60.0)) { timeline in
             let t = timeline.date.timeIntervalSinceReferenceDate
-            let spec = isMuted
-                ? AudioSpectrumSnapshot(level: 0, low: 0, mid: 0, high: 0)
-                : levelMeter.readSpectrumDecayed()
-            let energy = Double(min(1.0, max(0.0, spec.level)))
-            let low = Double(min(1.0, max(0.0, spec.low)))
-            let mid = Double(min(1.0, max(0.0, spec.mid)))
-            let high = Double(min(1.0, max(0.0, spec.high)))
-            let muteScale = isMuted ? 0.32 : 1.0
-
-            let stateSpeed: Double = {
-                switch stateMode {
-                case 3: return 1.65
-                case 2: return 2.25
-                case 1: return 1.05
-                default: return 0.72
-                }
-            }()
-            let stateBoost: Double = {
-                switch stateMode {
-                case 3: return 1.24
-                case 2: return 0.78
-                case 1: return 1.0
-                default: return 0.68
-                }
-            }()
-
             Canvas { context, size in
-                let w = Double(size.width)
-                let h = Double(size.height)
-                let baseline = h * 0.66
-                let glowCenter = CGPoint(x: size.width * 0.5, y: size.height * 0.62)
-                let glowRadius = max(size.width * 0.52, size.height * (0.98 + energy * 0.24))
+                drawSilkWaves(in: context, size: size, t: t)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .frame(height: 225)
+    }
 
-                // Resplandor atmosférico ascendente (neblina aurora)
-                let glowAlpha = (0.10 + energy * 0.14 + low * 0.06) * muteScale
-                let glowGradient = Gradient(colors: [
-                    Color.white.opacity(glowAlpha),
-                    Color.white.opacity(glowAlpha * 0.42),
-                    Color.clear
-                ])
+    private func drawSilkWaves(in context: GraphicsContext, size: CGSize, t: Double) {
+        let spec = isMuted
+            ? AudioSpectrumSnapshot(level: 0, low: 0, mid: 0, high: 0)
+            : levelMeter.readSpectrumDecayed()
+        let energy = Double(min(1.0, max(0.0, spec.level)))
+        let low = Double(min(1.0, max(0.0, spec.low)))
+        let mid = Double(min(1.0, max(0.0, spec.mid)))
+        let high = Double(min(1.0, max(0.0, spec.high)))
+        let muteScale = isMuted ? 0.32 : 1.0
+
+        let stateSpeed: Double
+        let stateBoost: Double
+        switch stateMode {
+        case 3: stateSpeed = 1.65; stateBoost = 1.24
+        case 2: stateSpeed = 2.25; stateBoost = 0.78
+        case 1: stateSpeed = 1.05; stateBoost = 1.0
+        default: stateSpeed = 0.72; stateBoost = 0.68
+        }
+
+        let w = Double(size.width)
+        let h = Double(size.height)
+        let baseline = h * 0.66
+        let glowCenter = CGPoint(x: size.width * 0.5, y: size.height * 0.62)
+        let glowRadius = max(size.width * 0.52, size.height * (0.98 + energy * 0.24))
+
+        // Resplandor atmosférico ascendente (neblina aurora)
+        let glowAlpha = (0.10 + energy * 0.14 + low * 0.06) * muteScale
+        let glowGradient = Gradient(colors: [
+            Color.white.opacity(glowAlpha),
+            Color.white.opacity(glowAlpha * 0.42),
+            Color.clear
+        ])
                 context.fill(
                     Path(ellipseIn: CGRect(
                         x: glowCenter.x - glowRadius,
@@ -2170,10 +2170,6 @@ struct NexusSilkWaveVisualizerView: View {
                         style: StrokeStyle(lineWidth: 0.85, lineCap: .round, lineJoin: .round)
                     )
                 }
-            }
-        }
-        .frame(maxWidth: .infinity)
-        .frame(height: 225)
     }
 }
 
