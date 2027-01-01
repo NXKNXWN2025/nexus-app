@@ -58,6 +58,10 @@ import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.Balance
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Air
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.material.icons.outlined.Cameraswitch
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Mic
@@ -172,14 +176,34 @@ fun ConsoleScreen(
         contract = ActivityResultContracts.RequestPermission()
     ) { granted: Boolean ->
         if (granted) {
+            com.example.util.NexusSoundEngine.playLiveConnect(context)
             viewModel.startLiveSession()
         } else {
             android.widget.Toast.makeText(
                 context,
-                "Activa el micrófono para hablar con Áurea.",
+                "Activa el micrófono para hablar en Nexus Live.",
                 android.widget.Toast.LENGTH_SHORT
             ).show()
         }
+    }
+
+    val launchNexusLive: () -> Unit = {
+        hapticFeedback.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+        viewModel.stopAudio()
+        val micGranted = androidx.core.content.ContextCompat.checkSelfPermission(
+            context,
+            android.Manifest.permission.RECORD_AUDIO
+        ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        if (micGranted) {
+            com.example.util.NexusSoundEngine.playLiveConnect(context)
+            viewModel.startLiveSession()
+        } else {
+            aureaPermissionLauncher.launch(android.Manifest.permission.RECORD_AUDIO)
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        com.example.util.NexusSoundEngine.playAppOpen(context)
     }
 
     var inputText by remember { mutableStateOf("") }
@@ -371,210 +395,530 @@ fun ConsoleScreen(
         drawerState = drawerState,
         drawerContent = {
             ModalDrawerSheet(
-                drawerContainerColor = Color(0xFF000000),
+                drawerContainerColor = Color(0xFF0A0A0D),
                 drawerContentColor = Color.White,
-                modifier = Modifier.width(300.dp)
-            ) {
-                Spacer(Modifier.height(24.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    val strings = com.example.ui.i18n.LocalNexusStrings.current
-                    Text(strings.conversations, style = Typography.bodyLarge.copy(fontWeight = FontWeight.Bold, color = Color.White))
-                    Row {
-                        IconButton(onClick = {
-                            newLiveTitleDraft = ""
-                            showNewLiveTitleDialog = true
-                        }) {
-                            Icon(Icons.Default.GraphicEq, contentDescription = aiAssistantName, tint = Color.White)
-                        }
-                        IconButton(onClick = {
-                            viewModel.createNewThread()
-                            scope.launch { drawerState.close() }
-                        }) {
-                            Icon(Icons.Default.Add, contentDescription = "Nuevo Chat", tint = Color.White)
-                        }
-                    }
-                }
-                OutlinedTextField(
-                    value = drawerSearch,
-                    onValueChange = { drawerSearch = it },
-                    placeholder = {
-                        val sLang = com.example.ui.i18n.LocalNexusStrings.current.langCode
-                        Text(
-                            com.example.ui.i18n.tr(sLang, "Buscar chats...", "Search chats...", "Chats suchen...", "Rechercher...", "Buscar chats...", "Cerca chat..."),
-                            color = TextTertiary,
-                            fontSize = 13.sp
-                        )
-                    },
-                    singleLine = true,
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = Color.White,
-                        unfocusedTextColor = Color.White,
-                        focusedBorderColor = Color.White.copy(alpha = 0.5f),
-                        unfocusedBorderColor = Color(0xFF262626),
-                        focusedContainerColor = Color(0xFF111111),
-                        unfocusedContainerColor = Color(0xFF111111)
+                modifier = Modifier
+                    .width(316.dp)
+                    .border(
+                        width = 0.75.dp,
+                        color = Color.White.copy(alpha = 0.08f),
+                        shape = RoundedCornerShape(topEnd = 22.dp, bottomEnd = 22.dp)
                     ),
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
-                )
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 6.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(Color(0xFF141416))
-                        .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(12.dp))
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                        val mLang = com.example.ui.i18n.LocalNexusStrings.current.langCode
-                        Text(
-                            com.example.ui.i18n.tr(mLang, "Espejo Socrático", "Socratic Mirror"),
-                            color = Color.White,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        Text(
-                            com.example.ui.i18n.tr(mLang, "Detecta contradicciones y puntos ciegos", "Detects blind spots & contradictions"),
-                            color = Color.White.copy(alpha = 0.55f),
-                            fontSize = 10.sp
-                        )
-                    }
-                    Switch(
-                        checked = socraticMirrorEnabled,
-                        onCheckedChange = { viewModel.setSocraticMirrorEnabled(it) },
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = Color.Black,
-                            checkedTrackColor = Color.White,
-                            uncheckedThumbColor = Color.White,
-                            uncheckedTrackColor = Color(0xFF2B2B2B)
-                        )
-                    )
+                drawerShape = RoundedCornerShape(topEnd = 22.dp, bottomEnd = 22.dp)
+            ) {
+                val dStrings = com.example.ui.i18n.LocalNexusStrings.current
+                val dLang = dStrings.langCode
+                val authMgr = remember(context) { com.example.auth.AuthManager(context) }
+                val drawerUserName = remember(context) { authMgr.getCurrentName().ifBlank { "Nexus" } }
+                val drawerIsPro = remember(context) {
+                    context.getSharedPreferences("nexus_subscription", android.content.Context.MODE_PRIVATE)
+                        .getBoolean("is_premium", false)
                 }
-                Spacer(Modifier.height(4.dp))
 
-                val filteredThreads = remember(threads, drawerSearch) {
-                    val q = drawerSearch.trim()
-                    if (q.isEmpty()) threads
-                    else threads.filter { thread ->
-                        thread.title.contains(q, ignoreCase = true) ||
-                            thread.messages.any { it.text.contains(q, ignoreCase = true) }
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .statusBarsPadding()
+                        .navigationBarsPadding()
+                ) {
+                    // Cabecera editorial estilo Apple: Ψ NEXUS + botón cerrar circular
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 20.dp, end = 16.dp, top = 14.dp, bottom = 12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = "Ψ",
+                                color = Color.White,
+                                fontSize = 22.sp,
+                                fontFamily = FontFamily.Serif
+                            )
+                            Text(
+                                text = "NEXUS",
+                                color = Color.White,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                letterSpacing = 2.6.sp
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .size(32.dp)
+                                .clip(CircleShape)
+                                .background(Color.White.copy(alpha = 0.08f))
+                                .border(0.75.dp, Color.White.copy(alpha = 0.10f), CircleShape)
+                                .clickable {
+                                    com.example.util.NexusSoundEngine.playSoftTap(context)
+                                    scope.launch { drawerState.close() }
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = "Cerrar",
+                                tint = Color.White.copy(alpha = 0.78f),
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
                     }
-                }
-                LazyColumn(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-                    item {
-                        val strings = com.example.ui.i18n.LocalNexusStrings.current
-                        Text(strings.historyTitle, style = Typography.labelSmall.copy(color = TextSecondary), modifier = Modifier.padding(vertical = 4.dp, horizontal = 8.dp))
+
+                    // Buscador estilo Apple pill
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(Color(0xFF141418))
+                            .border(0.75.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(14.dp))
+                            .padding(horizontal = 12.dp, vertical = 10.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Search,
+                            contentDescription = null,
+                            tint = Color.White.copy(alpha = 0.42f),
+                            modifier = Modifier.size(17.dp)
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Box(modifier = Modifier.weight(1f)) {
+                            if (drawerSearch.isEmpty()) {
+                                Text(
+                                    text = com.example.ui.i18n.tr(dLang, "Buscar conversaciones...", "Search conversations...", "Chats suchen...", "Rechercher...", "Buscar conversas...", "Cerca chat..."),
+                                    color = Color.White.copy(alpha = 0.38f),
+                                    fontSize = 13.5.sp
+                                )
+                            }
+                            BasicTextField(
+                                value = drawerSearch,
+                                onValueChange = { drawerSearch = it },
+                                singleLine = true,
+                                textStyle = androidx.compose.ui.text.TextStyle(
+                                    color = Color.White,
+                                    fontSize = 13.5.sp
+                                ),
+                                cursorBrush = SolidColor(Color.White),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                        if (drawerSearch.isNotEmpty()) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = "Limpiar",
+                                tint = Color.White.copy(alpha = 0.55f),
+                                modifier = Modifier
+                                    .size(16.dp)
+                                    .clickable { drawerSearch = "" }
+                            )
+                        }
                     }
-                    items(filteredThreads, key = { it.id }) { thread ->
-                        val isSelected = thread.id == currentThreadId
+
+                    Spacer(Modifier.height(12.dp))
+
+                    // Acciones principales estilo Apple: Nuevo chat + Nexus Live
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.padding(horizontal = 16.dp)
+                    ) {
+                        // 1. Nuevo chat (CTA blanco limpio)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(Color.White)
+                                .clickable {
+                                    com.example.util.NexusSoundEngine.playSoftTap(context)
+                                    viewModel.createNewThread()
+                                    scope.launch { drawerState.close() }
+                                }
+                                .padding(horizontal = 14.dp, vertical = 12.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Edit,
+                                contentDescription = null,
+                                tint = Color.Black,
+                                modifier = Modifier.size(17.dp)
+                            )
+                            Spacer(Modifier.width(10.dp))
+                            Text(
+                                text = com.example.ui.i18n.tr(dLang, "Nuevo chat", "New chat", "Neuer Chat", "Nouveau chat", "Novo chat", "Nuova chat"),
+                                color = Color.Black,
+                                fontSize = 14.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Icon(
+                                imageVector = Icons.Default.Add,
+                                contentDescription = null,
+                                tint = Color.Black.copy(alpha = 0.65f),
+                                modifier = Modifier.size(17.dp)
+                            )
+                        }
+
+                        // 2. Nexus Live (tarjeta frosted estilo Apple — 1 toque abre Nexus Live directo)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(
+                                    Brush.horizontalGradient(
+                                        colors = listOf(Color(0xFF191920), Color(0xFF131317))
+                                    )
+                                )
+                                .border(0.8.dp, Color.White.copy(alpha = 0.13f), RoundedCornerShape(14.dp))
+                                .clickable {
+                                    scope.launch { drawerState.close() }
+                                    launchNexusLive()
+                                }
+                                .padding(horizontal = 12.dp, vertical = 11.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(CircleShape)
+                                    .background(Color.White.copy(alpha = 0.12f))
+                                    .border(0.75.dp, Color.White.copy(alpha = 0.22f), CircleShape),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.GraphicEq,
+                                    contentDescription = "Nexus Live",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                            Spacer(Modifier.width(11.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Text(
+                                        text = "Nexus Live",
+                                        color = Color.White,
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .size(6.dp)
+                                            .clip(CircleShape)
+                                            .background(Color.White.copy(alpha = 0.85f))
+                                    )
+                                }
+                                Text(
+                                    text = com.example.ui.i18n.tr(dLang, "Voz en tiempo real", "Real-time voice", "Echtzeit-Stimme", "Voix en direct", "Voz ao vivo", "Voce live"),
+                                    color = Color.White.copy(alpha = 0.52f),
+                                    fontSize = 11.5.sp
+                                )
+                            }
+                            Icon(
+                                imageVector = Icons.Default.ChevronRight,
+                                contentDescription = null,
+                                tint = Color.White.copy(alpha = 0.40f),
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+
+                        // 3. Espejo Socrático compacto estilo iOS Settings
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(vertical = 4.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(if (isSelected) Color(0xFF222222) else Color.Transparent)
-                                .clickable {
-                                    viewModel.selectThread(thread.id)
-                                    scope.launch { drawerState.close() }
-                                }
-                                .padding(horizontal = 10.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(Color(0xFF121216))
+                                .border(0.75.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(14.dp))
+                                .padding(horizontal = 12.dp, vertical = 9.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.weight(1f)
+                                modifier = Modifier.weight(1f).padding(end = 8.dp)
                             ) {
-                                Icon(
-                                    imageVector = if (thread.isLiveSession) Icons.Default.GraphicEq else Icons.Default.ChatBubbleOutline,
-                                    contentDescription = null,
-                                    tint = if (isSelected) Color.White else TextSecondary,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(modifier = Modifier.width(10.dp))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                                        Text(
-                                            text = thread.title,
-                                            style = Typography.bodyMedium.copy(fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal),
-                                            color = if (isSelected) Color.White else Color(0xFFB0B0B0),
-                                            maxLines = 1,
-                                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                                            modifier = Modifier.weight(1f, fill = false)
-                                        )
-                                        if (thread.isPinned) {
-                                            Icon(Icons.Default.PushPin, contentDescription = null, tint = Color.White.copy(alpha = 0.7f), modifier = Modifier.size(11.dp))
-                                        }
-                                    }
-                                    if (thread.isLiveSession) {
-                                        val sLang = com.example.ui.i18n.LocalNexusStrings.current.langCode
-                                        Text(
-                                            text = com.example.ui.i18n.tr(sLang, "VOZ", "LIVE", "LIVE", "VOIX", "VOZ", "VOCE"),
-                                            fontSize = 9.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = Color.White.copy(alpha = 0.55f)
-                                        )
-                                    }
-                                    val searchQ = drawerSearch.trim()
-                                    if (searchQ.isNotEmpty()) {
-                                        val matchedMsg = thread.messages.firstOrNull { it.text.contains(searchQ, ignoreCase = true) }
-                                        if (matchedMsg != null) {
-                                            Text(
-                                                text = "“${matchedMsg.text.replace("\n", " ").trim().take(72)}”",
-                                                fontSize = 10.sp,
-                                                color = Color.White.copy(alpha = 0.65f),
-                                                maxLines = 1,
-                                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                IconButton(
-                                    onClick = { viewModel.togglePinThread(thread.id) },
-                                    modifier = Modifier.size(26.dp)
+                                Box(
+                                    modifier = Modifier
+                                        .size(28.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(Color.White.copy(alpha = 0.08f)),
+                                    contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Default.PushPin,
-                                        contentDescription = "Pin",
-                                        tint = if (thread.isPinned) Color.White else Color.Gray.copy(alpha = 0.45f),
-                                        modifier = Modifier.size(14.dp)
-                                    )
-                                }
-                                IconButton(
-                                    onClick = {
-                                        renameThreadTarget = thread
-                                        renameThreadDraft = thread.title
-                                    },
-                                    modifier = Modifier.size(26.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Edit,
-                                        contentDescription = "Rename",
-                                        tint = Color.Gray.copy(alpha = 0.75f),
-                                        modifier = Modifier.size(14.dp)
-                                    )
-                                }
-                                IconButton(
-                                    onClick = { viewModel.deleteThread(thread.id) },
-                                    modifier = Modifier.size(26.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Delete,
-                                        contentDescription = "Borrar",
-                                        tint = Color.Gray.copy(alpha = 0.7f),
+                                        imageVector = Icons.Default.AutoAwesome,
+                                        contentDescription = null,
+                                        tint = Color.White.copy(alpha = 0.85f),
                                         modifier = Modifier.size(15.dp)
                                     )
                                 }
+                                Spacer(Modifier.width(10.dp))
+                                Column {
+                                    Text(
+                                        text = com.example.ui.i18n.tr(dLang, "Espejo Socrático", "Socratic Mirror"),
+                                        color = Color.White,
+                                        fontSize = 12.5.sp,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                    Text(
+                                        text = com.example.ui.i18n.tr(dLang, "Puntos ciegos y reflexión", "Blind spots & reflection"),
+                                        color = Color.White.copy(alpha = 0.46f),
+                                        fontSize = 10.5.sp,
+                                        maxLines = 1
+                                    )
+                                }
                             }
+                            Switch(
+                                checked = socraticMirrorEnabled,
+                                onCheckedChange = {
+                                    com.example.util.NexusSoundEngine.playSoftTap(context)
+                                    viewModel.setSocraticMirrorEnabled(it)
+                                },
+                                colors = SwitchDefaults.colors(
+                                    checkedThumbColor = Color.Black,
+                                    checkedTrackColor = Color.White,
+                                    uncheckedThumbColor = Color.White,
+                                    uncheckedTrackColor = Color(0xFF28282E),
+                                    uncheckedBorderColor = Color.Transparent
+                                )
+                            )
+                        }
+                    }
+
+                    Spacer(Modifier.height(12.dp))
+                    HorizontalDivider(color = Color.White.copy(alpha = 0.07f), thickness = 0.75.dp)
+
+                    val filteredThreads = remember(threads, drawerSearch) {
+                        val q = drawerSearch.trim()
+                        if (q.isEmpty()) threads
+                        else threads.filter { thread ->
+                            thread.title.contains(q, ignoreCase = true) ||
+                                thread.messages.any { it.text.contains(q, ignoreCase = true) }
+                        }
+                    }
+
+                    val nowMs = System.currentTimeMillis()
+                    val oneDayMs = 24L * 60L * 60L * 1000L
+                    val pinnedThreads = remember(filteredThreads) { filteredThreads.filter { it.isPinned } }
+                    val unpinnedThreads = remember(filteredThreads) { filteredThreads.filter { !it.isPinned } }
+                    val todayThreads = remember(unpinnedThreads, nowMs) { unpinnedThreads.filter { nowMs - it.timestamp < oneDayMs } }
+                    val weekThreads = remember(unpinnedThreads, nowMs) { unpinnedThreads.filter { nowMs - it.timestamp in oneDayMs until (7L * oneDayMs) } }
+                    val olderThreads = remember(unpinnedThreads, nowMs) { unpinnedThreads.filter { nowMs - it.timestamp >= 7L * oneDayMs } }
+
+                    val sections = remember(pinnedThreads, todayThreads, weekThreads, olderThreads, dLang) {
+                        buildList {
+                            if (pinnedThreads.isNotEmpty()) add(com.example.ui.i18n.tr(dLang, "Fijados", "Pinned") to pinnedThreads)
+                            if (todayThreads.isNotEmpty()) add(com.example.ui.i18n.tr(dLang, "Hoy", "Today") to todayThreads)
+                            if (weekThreads.isNotEmpty()) add(com.example.ui.i18n.tr(dLang, "Últimos 7 días", "Last 7 days") to weekThreads)
+                            if (olderThreads.isNotEmpty()) add(com.example.ui.i18n.tr(dLang, "Anteriores", "Earlier") to olderThreads)
+                        }
+                    }
+
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                            .padding(horizontal = 12.dp),
+                        contentPadding = PaddingValues(vertical = 10.dp)
+                    ) {
+                        if (sections.isEmpty()) {
+                            item {
+                                Text(
+                                    text = com.example.ui.i18n.tr(dLang, "Sin conversaciones todavía.", "No conversations yet."),
+                                    color = Color.White.copy(alpha = 0.42f),
+                                    fontSize = 12.5.sp,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 28.dp)
+                                )
+                            }
+                        } else {
+                            sections.forEach { (sectionTitle, sectionItems) ->
+                                item(key = "header_$sectionTitle") {
+                                    Text(
+                                        text = sectionTitle.uppercase(),
+                                        color = Color.White.copy(alpha = 0.38f),
+                                        fontSize = 10.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        letterSpacing = 1.sp,
+                                        modifier = Modifier.padding(start = 10.dp, top = 8.dp, bottom = 5.dp)
+                                    )
+                                }
+                                items(sectionItems, key = { it.id }) { thread ->
+                                    val isSelected = thread.id == currentThreadId
+                                    var rowMenuOpen by remember(thread.id) { mutableStateOf(false) }
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(vertical = 2.dp)
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(if (isSelected) Color.White.copy(alpha = 0.10f) else Color.Transparent)
+                                            .then(
+                                                if (isSelected) Modifier.border(0.75.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(12.dp))
+                                                else Modifier
+                                            )
+                                            .clickable {
+                                                com.example.util.NexusSoundEngine.playSoftTap(context)
+                                                viewModel.selectThread(thread.id)
+                                                scope.launch { drawerState.close() }
+                                            }
+                                            .padding(start = 10.dp, end = 6.dp, top = 9.dp, bottom = 9.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(28.dp)
+                                                .clip(RoundedCornerShape(8.dp))
+                                                .background(if (isSelected) Color.White.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.05f)),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(
+                                                imageVector = if (thread.isLiveSession) Icons.Default.GraphicEq else Icons.Default.ChatBubbleOutline,
+                                                contentDescription = null,
+                                                tint = if (isSelected) Color.White else Color.White.copy(alpha = 0.52f),
+                                                modifier = Modifier.size(14.dp)
+                                            )
+                                        }
+                                        Spacer(modifier = Modifier.width(10.dp))
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                            ) {
+                                                Text(
+                                                    text = thread.title,
+                                                    fontSize = 13.5.sp,
+                                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                                    color = if (isSelected) Color.White else Color.White.copy(alpha = 0.84f),
+                                                    maxLines = 1,
+                                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                                    modifier = Modifier.weight(1f, fill = false)
+                                                )
+                                                if (thread.isLiveSession) {
+                                                    Text(
+                                                        text = "LIVE",
+                                                        fontSize = 8.5.sp,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = Color.White,
+                                                        modifier = Modifier
+                                                            .clip(RoundedCornerShape(4.dp))
+                                                            .background(Color.White.copy(alpha = 0.14f))
+                                                            .padding(horizontal = 4.dp, vertical = 1.dp)
+                                                    )
+                                                }
+                                            }
+                                            val searchQ = drawerSearch.trim()
+                                            if (searchQ.isNotEmpty()) {
+                                                val matchedMsg = thread.messages.firstOrNull { it.text.contains(searchQ, ignoreCase = true) }
+                                                if (matchedMsg != null) {
+                                                    Text(
+                                                        text = "“${matchedMsg.text.replace("\n", " ").trim().take(72)}”",
+                                                        fontSize = 10.5.sp,
+                                                        color = Color.White.copy(alpha = 0.55f),
+                                                        maxLines = 1,
+                                                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                                                    )
+                                                }
+                                            }
+                                        }
+                                        Box {
+                                            IconButton(
+                                                onClick = { rowMenuOpen = true },
+                                                modifier = Modifier.size(30.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Default.MoreHoriz,
+                                                    contentDescription = "Opciones",
+                                                    tint = Color.White.copy(alpha = 0.48f),
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                            }
+                                            DropdownMenu(
+                                                expanded = rowMenuOpen,
+                                                onDismissRequest = { rowMenuOpen = false },
+                                                containerColor = Color(0xFF1A1A1F)
+                                            ) {
+                                                DropdownMenuItem(
+                                                    text = { Text(com.example.ui.i18n.tr(dLang, "Renombrar", "Rename"), color = Color.White, fontSize = 13.sp) },
+                                                    leadingIcon = { Icon(Icons.Default.Edit, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp)) },
+                                                    onClick = {
+                                                        rowMenuOpen = false
+                                                        renameThreadTarget = thread
+                                                        renameThreadDraft = thread.title
+                                                    }
+                                                )
+                                                DropdownMenuItem(
+                                                    text = {
+                                                        Text(
+                                                            if (thread.isPinned) com.example.ui.i18n.tr(dLang, "Desfijar", "Unpin")
+                                                            else com.example.ui.i18n.tr(dLang, "Fijar arriba", "Pin to top"),
+                                                            color = Color.White,
+                                                            fontSize = 13.sp
+                                                        )
+                                                    },
+                                                    leadingIcon = { Icon(Icons.Default.PushPin, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp)) },
+                                                    onClick = {
+                                                        rowMenuOpen = false
+                                                        viewModel.togglePinThread(thread.id)
+                                                    }
+                                                )
+                                                DropdownMenuItem(
+                                                    text = { Text(com.example.ui.i18n.tr(dLang, "Eliminar chat", "Delete chat"), color = Color(0xFFFF6B6B), fontSize = 13.sp) },
+                                                    leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null, tint = Color(0xFFFF6B6B), modifier = Modifier.size(16.dp)) },
+                                                    onClick = {
+                                                        rowMenuOpen = false
+                                                        viewModel.deleteThread(thread.id)
+                                                    }
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Pie de perfil estilo Apple / ChatGPT
+                    HorizontalDivider(color = Color.White.copy(alpha = 0.07f), thickness = 0.75.dp)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 12.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(CircleShape)
+                                .background(Color.White.copy(alpha = 0.13f))
+                                .border(0.75.dp, Color.White.copy(alpha = 0.18f), CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = drawerUserName.firstOrNull()?.uppercaseChar()?.toString() ?: "N",
+                                color = Color.White,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                        Spacer(Modifier.width(10.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = drawerUserName,
+                                color = Color.White,
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = if (drawerIsPro) com.example.ui.i18n.tr(dLang, "Plan Profesional", "Professional Plan")
+                                else com.example.ui.i18n.tr(dLang, "Plan Personal", "Personal Plan"),
+                                color = Color.White.copy(alpha = 0.48f),
+                                fontSize = 11.sp
+                            )
                         }
                     }
                 }
@@ -745,15 +1089,7 @@ fun ConsoleScreen(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier
                             .clip(RoundedCornerShape(12.dp))
-                            .clickable {
-                                hapticFeedback.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
-                                viewModel.stopAudio()
-                                if (audioPermissionState.status.isGranted) {
-                                    viewModel.startLiveSession()
-                                } else {
-                                    aureaPermissionLauncher.launch(android.Manifest.permission.RECORD_AUDIO)
-                                }
-                            }
+                            .clickable { launchNexusLive() }
                             .padding(horizontal = 10.dp, vertical = 2.dp)
                     ) {
                         Row(
@@ -1464,46 +1800,53 @@ fun ConsoleScreen(
                                                 )
                                             }
                                         } else {
-                                            // Único botón circular blanco con líneas verticales (tap: nota de voz, mantener: voz en vivo)
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(40.dp)
-                                                    .clip(CircleShape)
-                                                    .background(Color.White)
-                                                    .combinedClickable(
-                                                        onClick = {
-                                                            hapticFeedback.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
-                                                            if (audioPermissionState.status.isGranted) {
-                                                                if (isRecording) {
-                                                                    viewModel.stopRecording()
-                                                                    isRecordingLocked = false
-                                                                } else {
-                                                                    viewModel.stopAudio()
-                                                                    isRecordingLocked = true
-                                                                    viewModel.startRecording()
-                                                                }
-                                                            } else {
-                                                                audioPermissionState.launchPermissionRequest()
-                                                            }
-                                                        },
-                                                        onLongClick = {
-                                                            hapticFeedback.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
-                                                            viewModel.stopAudio()
-                                                            if (audioPermissionState.status.isGranted) {
-                                                                viewModel.startLiveSession()
-                                                            } else {
-                                                                aureaPermissionLauncher.launch(android.Manifest.permission.RECORD_AUDIO)
-                                                            }
-                                                        }
-                                                    ),
-                                                contentAlignment = Alignment.Center
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(4.dp)
                                             ) {
-                                                Icon(
-                                                    imageVector = if (isRecording) Icons.Default.Stop else Icons.Default.GraphicEq,
-                                                    contentDescription = if (isRecording) "Detener y enviar audio" else "Grabar audio o mantener para voz en vivo",
-                                                    tint = Color.Black,
-                                                    modifier = Modifier.size(21.dp)
-                                                )
+                                                // Micrófono discreto para grabar nota de voz rápida
+                                                IconButton(
+                                                    onClick = {
+                                                        hapticFeedback.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                                                        if (audioPermissionState.status.isGranted) {
+                                                            if (isRecording) {
+                                                                viewModel.stopRecording()
+                                                                isRecordingLocked = false
+                                                            } else {
+                                                                viewModel.stopAudio()
+                                                                isRecordingLocked = true
+                                                                viewModel.startRecording()
+                                                            }
+                                                        } else {
+                                                            audioPermissionState.launchPermissionRequest()
+                                                        }
+                                                    },
+                                                    modifier = Modifier.size(36.dp)
+                                                ) {
+                                                    Icon(
+                                                        imageVector = if (isRecording) Icons.Default.Stop else Icons.Default.Mic,
+                                                        contentDescription = if (isRecording) "Detener y enviar audio" else "Grabar nota de voz",
+                                                        tint = if (isRecording) Color.White else TextSecondary,
+                                                        modifier = Modifier.size(20.dp)
+                                                    )
+                                                }
+
+                                                // Botón circular blanco con líneas verticales: abre Nexus Live directo en 1 toque
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(40.dp)
+                                                        .clip(CircleShape)
+                                                        .background(Color.White)
+                                                        .clickable { launchNexusLive() },
+                                                    contentAlignment = Alignment.Center
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Default.GraphicEq,
+                                                        contentDescription = "Iniciar Nexus Live",
+                                                        tint = Color.Black,
+                                                        modifier = Modifier.size(21.dp)
+                                                    )
+                                                }
                                             }
                                         }
                                     }
@@ -1742,12 +2085,7 @@ fun ConsoleScreen(
                         .background(SurfaceElevated)
                         .clickable {
                             showAttachSheet = false
-                            viewModel.stopAudio()
-                            if (audioPermissionState.status.isGranted) {
-                                viewModel.startLiveSession()
-                            } else {
-                                aureaPermissionLauncher.launch(android.Manifest.permission.RECORD_AUDIO)
-                            }
+                            launchNexusLive()
                         }
                         .padding(horizontal = 16.dp, vertical = 14.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -3830,75 +4168,26 @@ private fun AureaLiveVoiceOverlay(
             .navigationBarsPadding(),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        // Barra superior minimalista: Ψ NEXUS · • Live + engranaje
+        // Barra superior minimalista limpia: Nexus Live + engranaje
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 22.dp, vertical = 14.dp),
+                .padding(horizontal = 24.dp, vertical = 16.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.weight(1f)
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(7.dp),
-                    modifier = Modifier.clickable {
-                        aiDraft = assistantName
-                        showRenameAi = true
-                    }
-                ) {
-                    Text(
-                        text = "Ψ",
-                        color = Color.White,
-                        fontSize = 22.sp,
-                        fontFamily = FontFamily.Serif
-                    )
-                    Text(
-                        text = assistantName.uppercase(),
-                        color = Color.White,
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        letterSpacing = 1.6.sp,
-                        maxLines = 1,
-                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-                    )
+            Text(
+                text = "Nexus Live",
+                color = Color.White,
+                fontSize = 23.sp,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = (-0.3).sp,
+                maxLines = 1,
+                modifier = Modifier.clickable {
+                    chatDraft = sessionTitle
+                    showRenameChat = true
                 }
-
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(Color(0xFF1B1B1D))
-                        .border(1.dp, Color.White.copy(alpha = 0.10f), CircleShape)
-                        .clickable {
-                            chatDraft = sessionTitle
-                            showRenameChat = true
-                        }
-                        .padding(horizontal = 10.dp, vertical = 5.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(5.5.dp)
-                            .clip(CircleShape)
-                            .background(if (errorMessage == null && !isConnecting && !isReconnecting) Color.White.copy(alpha = 0.82f) else Color.White.copy(alpha = 0.35f))
-                    )
-                    Text(
-                        text = if (isMediationMode)
-                            com.example.ui.i18n.tr(lang, "Live · 2 voces", "Live · 2 voices", "Live · 2 Stimmen", "Live · 2 voix", "Live · 2 vozes", "Live · 2 voci")
-                        else
-                            "Live",
-                        color = Color.White.copy(alpha = 0.76f),
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium,
-                        maxLines = 1
-                    )
-                }
-            }
+            )
 
             IconButton(
                 onClick = {
@@ -3913,71 +4202,85 @@ private fun AureaLiveVoiceOverlay(
                 Icon(
                     imageVector = Icons.Outlined.Settings,
                     contentDescription = com.example.ui.i18n.tr(lang, "Ajustes en vivo", "Live settings", "Live-Einstellungen", "Paramètres live", "Ajustes ao vivo", "Impostazioni live"),
-                    tint = Color.White.copy(alpha = 0.88f),
+                    tint = Color.White.copy(alpha = 0.85f),
                     modifier = Modifier.size(23.dp)
                 )
             }
         }
 
-        // Centro: estado discreto + mini barras |ı|, transcripciones y mediación
+        // Centro: Onda de seda luminosa + partículas como protagonista + estado limpio debajo
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .weight(1f)
-                .padding(horizontal = 24.dp),
+                .weight(1f),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(290.dp)
+                    .clickable(
+                        interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                        indication = null
+                    ) {
+                        if (isAiSpeaking) onInterruptAi()
+                    }
+            ) {
+                com.example.ui.components.NexusSilkWaveVisualizer(
+                    readSpectrum = readSpectrum,
+                    stateMode = visualState,
+                    isMuted = isMuted,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            val dotTransition = rememberInfiniteTransition(label = "liveDots")
+            val dotPhase by dotTransition.animateFloat(
+                initialValue = 0f,
+                targetValue = 3f,
+                animationSpec = infiniteRepeatable(
+                    animation = tween(durationMillis = 1200, easing = LinearEasing),
+                    repeatMode = RepeatMode.Restart
+                ),
+                label = "dotPhase"
+            )
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Text(
-                    text = localizedStatus,
-                    color = Color.White.copy(alpha = 0.56f),
-                    fontSize = 15.sp,
+                    text = if (errorMessage != null) localizedStatus else "$localizedStatus...",
+                    color = Color.White.copy(alpha = 0.92f),
+                    fontSize = 21.sp,
                     fontWeight = FontWeight.Normal,
-                    letterSpacing = 0.3.sp
+                    letterSpacing = 0.1.sp
                 )
                 if (isConnecting || isReconnecting) {
                     CircularProgressIndicator(
                         color = Color.White.copy(alpha = 0.75f),
-                        strokeWidth = 1.8.dp,
-                        modifier = Modifier.size(13.dp)
+                        strokeWidth = 2.dp,
+                        modifier = Modifier.size(15.dp)
                     )
-                } else {
-                    com.example.ui.components.NexusMiniSoundBars(
-                        readSpectrum = readSpectrum,
-                        isMuted = isMuted,
-                        isActive = errorMessage == null,
-                        modifier = Modifier.size(width = 16.dp, height = 14.dp)
-                    )
+                } else if (errorMessage == null && !isMuted) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+                        for (idx in 0..2) {
+                            val activeDot = ((dotPhase.toInt()) % 3 == idx)
+                            Box(
+                                modifier = Modifier
+                                    .size(if (activeDot) 6.5.dp else 5.5.dp)
+                                    .clip(CircleShape)
+                                    .background(Color.White.copy(alpha = if (activeDot) 0.92f else 0.34f))
+                            )
+                        }
+                    }
                 }
             }
 
-            if (isAiSpeaking) {
-                Spacer(modifier = Modifier.height(6.dp))
-                Text(
-                    text = com.example.ui.i18n.tr(lang, "Toca la onda para interrumpir", "Tap the wave to interrupt", "Welle tippen zum Unterbrechen", "Touchez l'onde pour interrompre", "Toque na onda para interromper", "Tocca l'onda per interrompere"),
-                    color = Color.White.copy(alpha = 0.34f),
-                    fontSize = 11.sp
-                )
-            } else if (vocalProsodyLabel.isNotBlank() && !isMuted) {
-                Spacer(modifier = Modifier.height(6.dp))
-                Text(
-                    text = vocalProsodyLabel,
-                    color = Color.White.copy(alpha = 0.48f),
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Medium,
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.07f))
-                        .padding(horizontal = 10.dp, vertical = 3.dp)
-                )
-            }
-
             if (isMediationMode) {
-                Spacer(modifier = Modifier.height(14.dp))
+                Spacer(modifier = Modifier.height(12.dp))
                 val youLabel = com.example.ui.i18n.tr(lang, "Tú", "You", "Du", "Toi", "Você", "Tu")
                 val speakerOptions = listOf(0 to "Auto", 1 to youLabel, 2 to otherPersonName)
                 Row(
@@ -4058,33 +4361,30 @@ private fun AureaLiveVoiceOverlay(
                 }
             }
 
-            if (userTranscript.isNotBlank() || aiTranscript.isNotBlank() || !errorMessage.isNullOrBlank()) {
-                Spacer(modifier = Modifier.height(16.dp))
-            }
-
             if (userTranscript.isNotBlank()) {
+                Spacer(modifier = Modifier.height(10.dp))
                 Text(
                     text = userTranscript,
-                    color = Color.White.copy(alpha = 0.46f),
+                    color = Color.White.copy(alpha = 0.48f),
                     fontSize = 13.sp,
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                     maxLines = 2,
                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(horizontal = 8.dp)
+                    modifier = Modifier.padding(horizontal = 28.dp)
                 )
-                Spacer(modifier = Modifier.height(8.dp))
             }
 
             if (aiTranscript.isNotBlank()) {
+                Spacer(modifier = Modifier.height(6.dp))
                 Text(
                     text = aiTranscript,
-                    color = Color.White.copy(alpha = 0.86f),
+                    color = Color.White.copy(alpha = 0.84f),
                     fontSize = 14.sp,
-                    lineHeight = 21.sp,
+                    lineHeight = 20.sp,
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                    maxLines = 4,
+                    maxLines = 3,
                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(horizontal = 8.dp)
+                    modifier = Modifier.padding(horizontal = 28.dp)
                 )
             }
 
@@ -4095,7 +4395,7 @@ private fun AureaLiveVoiceOverlay(
                     color = Color.White.copy(alpha = 0.72f),
                     fontSize = 12.sp,
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                    modifier = Modifier.padding(horizontal = 12.dp)
+                    modifier = Modifier.padding(horizontal = 28.dp)
                 )
                 Spacer(modifier = Modifier.height(10.dp))
                 Button(
@@ -4109,26 +4409,6 @@ private fun AureaLiveVoiceOverlay(
                     Text(com.example.ui.i18n.tr(lang, "Reintentar", "Retry", "Erneut", "Réessayer", "Tentar novamente", "Riprova"), fontWeight = FontWeight.Bold, fontSize = 12.sp)
                 }
             }
-        }
-
-        // Hero inferior de ondas de seda dinámicas de borde a borde
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(225.dp)
-                .clickable(
-                    interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
-                    indication = null
-                ) {
-                    if (isAiSpeaking) onInterruptAi()
-                }
-        ) {
-            com.example.ui.components.NexusSilkWaveVisualizer(
-                readSpectrum = readSpectrum,
-                stateMode = visualState,
-                isMuted = isMuted,
-                modifier = Modifier.fillMaxSize()
-            )
         }
 
         // Acciones de terapia y mediación (solo con 2 voces activas) + Dock flotante minimalista
@@ -4293,40 +4573,48 @@ private fun AureaLiveVoiceOverlay(
                     )
                 }
 
-                // 3. Micrófono
+                // 3. Micrófono con brillo suave cuando está activo escuchando
                 Box(
                     modifier = Modifier
                         .size(54.dp)
                         .clip(CircleShape)
-                        .background(if (isMuted) Color.White else Color.White.copy(alpha = 0.07f))
-                        .border(1.dp, Color.White.copy(alpha = if (isMuted) 0.95f else 0.12f), CircleShape)
+                        .background(
+                            if (isMuted) Color.White.copy(alpha = 0.08f)
+                            else Brush.radialGradient(
+                                colors = listOf(Color.White.copy(alpha = 0.24f), Color.Transparent)
+                            )
+                        )
                         .clickable { onToggleMute() },
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = if (isMuted) Icons.Outlined.MicOff else Icons.Outlined.Mic,
+                        imageVector = if (isMuted) Icons.Outlined.MicOff else Icons.Default.Mic,
                         contentDescription = if (isMuted)
                             com.example.ui.i18n.tr(lang, "Activar micrófono", "Unmute microphone", "Mikrofon an", "Activer le micro", "Ativar microfone", "Attiva microfono")
                         else
                             com.example.ui.i18n.tr(lang, "Silenciar micrófono", "Mute microphone", "Mikrofon stumm", "Couper le micro", "Silenciar microfone", "Silenzia microfono"),
-                        tint = if (isMuted) Color.Black else Color.White.copy(alpha = 0.92f),
-                        modifier = Modifier.size(22.dp)
+                        tint = if (isMuted) Color.White.copy(alpha = 0.45f) else Color.White,
+                        modifier = Modifier.size(23.dp)
                     )
                 }
 
-                // 4. Finalizar (botón blanco sólido)
+                // 4. Finalizar (botón oscuro translúcido elegante)
                 Box(
                     modifier = Modifier
                         .size(54.dp)
                         .clip(CircleShape)
-                        .background(Color.White)
-                        .clickable { onClose() },
+                        .background(Color.White.copy(alpha = 0.16f))
+                        .border(0.8.dp, Color.White.copy(alpha = 0.14f), CircleShape)
+                        .clickable {
+                            com.example.util.NexusSoundEngine.playLiveEnd(context)
+                            onClose()
+                        },
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Close,
                         contentDescription = com.example.ui.i18n.tr(lang, "Finalizar", "End", "Beenden", "Terminer", "Encerrar", "Termina"),
-                        tint = Color.Black,
+                        tint = Color.White,
                         modifier = Modifier.size(22.dp)
                     )
                 }
