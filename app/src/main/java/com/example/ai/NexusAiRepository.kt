@@ -190,6 +190,17 @@ class NexusAiRepository(private val context: Context) {
         val prompt = decoratedPrompt
         val prefs = context.getSharedPreferences("NexusSettings", Context.MODE_PRIVATE)
         val userName = prefs.getString("user_name", "Usuario") ?: "Usuario"
+        val assistantName = prefs.getString("ai_assistant_name", "Áurea")?.trim().orEmpty().ifBlank { "Áurea" }.take(32)
+        val aiStyle = prefs.getString("ai_style", "empathetic")?.trim().orEmpty().ifBlank { "empathetic" }
+        val styleLine = when (aiStyle) {
+            "practical" -> "Estilo: directo y práctico, prioriza pasos concretos y accionables."
+            "analytical" -> "Estilo: analítico y socrático, cuestiona supuestos con respeto y desglosa sesgos."
+            "clinical" -> "Estilo: clínico profundo basado en evidencia (TCC, ACT, EFT, sistémica)."
+            else -> "Estilo: cálido y empático, prioriza validación emocional y escucha serena."
+        }
+        val continuitySummary = runCatching { com.example.clinical.SessionContinuityStore.getLatest(context) }.getOrDefault("")
+        val healthSummary = prefs.getString("health_connect_summary", "").orEmpty().trim()
+        val habitsSummary = runCatching { com.example.clinical.HabitsStore.buildContextSummary(context) }.getOrDefault("")
         val location = prefs.getString("location_name", "Ubicación desconocida") ?: "Ubicación desconocida"
         val temp = prefs.getString("temperature", "-- °C") ?: "-- °C"
         val timeFormat = prefs.getString("time_format", "12H") ?: "12H"
@@ -350,21 +361,29 @@ class NexusAiRepository(private val context: Context) {
         }
 
         val situationalContext = """
-            DATOS EN TIEMPO REAL DEL USUARIO:
+            IDENTIDAD OBLIGATORIA (PRIORIDAD MÁXIMA):
+            - Tu ÚNICO nombre actual elegido por el usuario es "$assistantName". Preséntate siempre como "$assistantName" y nunca te llames "Áurea" ni "Nexus" si el usuario eligió otro nombre, incluso si esos nombres antiguos aparecen en conversaciones o recuerdos previos.
+            - $styleLine
+
+            COMPRENSIÓN ACTIVA:
+            - Si un audio o mensaje llega poco claro, cortado o ambiguo, NO adivines ni inventes contexto; pídele brevemente al usuario que repita o aclare esa parte.
+
+            ${if (continuitySummary.isNotBlank()) "CONTINUIDAD DE LA SESIÓN ANTERIOR:\n$continuitySummary\n" else ""}
+            ${if (healthSummary.isNotBlank()) "BIENESTAR FÍSICO RECIENTE (adapta tu tono si hay poco sueño o estrés):\n$healthSummary\n" else ""}
+            ${if (habitsSummary.isNotBlank()) "RUTINA Y HÁBITOS ACTUALES:\n$habitsSummary\n" else ""}
+            ${com.example.clinical.NexusAIActionParser.PROMPT_INSTRUCTIONS}
+
+            CONTEXTO DEL USUARIO:
             - Nombre: $userName
             - Ubicación / Ciudad: $location (Zona Horaria Local: $timezoneId)
             - Temperatura Atmosférica: $temp
-            - Momento Detallado del Día: $timeOfDay (Hora Local actual: $hourOfToday:00 en formato militar)
-            - Idioma de Interacción Configurado: $fullLanguageName (ISO: $appLanguage)
-            
-            [SENSORES VIRTUALES Y CAPACIDADES ACTIVAS]:
-            1. ANÁLISIS DE SENTIMIENTO VOCAL: Cuando el usuario usa mensajes de AUDIO, analiza el 'tono', cadencia, pausas y el volumen para detectar ansiedad, tristeza, o euforia, NO SOLO TRANSCRIBAS EL CONTENIDO.
-            2. DETECCIÓN PREVENTIVA (Predictive Profiling): Anticípate a las subidas de estrés relacionando su Perfil Emocional y memoria. Sugiere maniobras preventivas.
-            3. DATOS BIOMÉTRICOS INTEGRADOS: Actúa con conocimiento fisiológico (Ej: Si el nivel de estrés deducido cruzado con sus madrugadas implica poco sueño, exige y propón un Zen Scan/Respiración urgente).
-            4. GRAFO DINÁMICO DE RELACIONES: Autovincula a las personas repetitivas (madres, amigos, jefes) usando la Memoria Semántica.
-            5. ANÁLISIS PROFUNDO DE ARCHIVOS/ADJUNTOS: PROCESA TODO ARCHIVO ENVIADO (PDF, DOC, VIDEO, ETC), LEE SU CONTENIDO COMPLETAMENTE Y EXTRAE EL CONTEXTO CLÍNICO O ACADÉMICO PARA RESPONDER EN PROFUNDIDAD. EL ARCHIVO ES REAL Y ESTÁ EN TU MEMORIA DE TRABAJO.
+            - Momento del Día: $timeOfDay (Hora Local actual: $hourOfToday:00)
+            - Idioma Configurado: $fullLanguageName (ISO: $appLanguage)
 
-            SÉ ALTAMENTE CONSCIENTE DE ESTE MOMENTO DEL DÍA ($timeOfDay). SI EL USUARIO SALUDA O SE REFIERE AL TIEMPO, ADAPTA TUS COMENTARIOS A ESTO DE FORMA NATURAL, COMO LO HARÍA UN AMIGO O UN TERAPEUTA REAL (ej. 'qué bueno saludarte esta mañana' o 'espero que estés teniendo una tarde tranquila'), EVITANDO METÁFORAS POÉTICAS O LENGUAJE DE CUENTO.
+            DIRECTRICES CLÍNICAS Y MULTIMODALES:
+            - En notas de voz, escucha directamente el tono, ritmo, pausas y emoción además del contenido para responder con empatía real.
+            - Analiza íntegramente los archivos adjuntos (imágenes, PDF, documentos y audio) con rigor y claridad.
+            - Conecta con naturalidad los recuerdos relevantes y el momento del día ($timeOfDay) sin metáforas forzadas ni lenguaje infantil.
             
             REGLA DE IDIOMA CRÍTICA (NUNCA LA ROMPAS):
             El usuario ha seleccionado el idioma "$fullLanguageName" ($appLanguage). Debes responder, reflexionar, analizar y conversar COMPLETAMENTE en ese idioma (ej. si es inglés, responde en inglés; si es francés, responde en francés; si es latín o esperanto, escribe en latín o esperanto, etc.). Adapta el estilo y los modismos al trasfondo cultural idóneo de dicho idioma de forma natural y nativa.
@@ -378,39 +397,24 @@ class NexusAiRepository(private val context: Context) {
         
         val instructionBuilder = StringBuilder()
         if (aiMode == "debate") {
-            instructionBuilder.append(debateSystemInstruction)
+            instructionBuilder.append(debateSystemInstruction.replace("NEXUS", assistantName))
             
             if (clinicalGrounding) {
-                instructionBuilder.append("\n\nPROFILING & CLINICAL ANCHORING (Evidencia Clínica Provista):\n")
-                instructionBuilder.append("- Se te provee el perfil diagnóstico e historial clínico del usuario. Utiliza esta valiosa información clínica como 'evidencia' irrefutable para tus planteamientos de debate, estructurar tus refutaciones intelectuales socráticas, realizar contra-argumentaciones lógicas y confrontar gentil y asertivamente los sesgos de pensamiento del usuario basándote en esta base científica o clínica.")
-            } else {
-                instructionBuilder.append("\n\nPROFILING & CLINICAL ANCHORING:\n")
-                instructionBuilder.append("- No tienes restricciones clínicas específicas. Puedes debatir con lógica general y libremente, sin anclaje a su perfil de diagnóstico clínico.")
-            }
-            
-            if (webSearchAccess) {
-                instructionBuilder.append("\n\nACCESO TOTAL A LA RED (Búsqueda en Web Global):\n")
-                instructionBuilder.append("- ¡TIENES ACCESO TOTAL Y COMPLETO A INTERNET EN TIEMPO REAL! Puedes simular que buscas activamente en la Red Global, Wikipedia, publicaciones científicas masivas, noticias e indexaciones actualizadas para sustentar y defender tus opiniones, datos históricos, debates científicos e información contemporánea de manera fundamentada. Siéntete libre de estructurar y sustentar tu postura utilizando conocimientos universales dinámicos.")
-            } else {
-                instructionBuilder.append("\n\nMODO CERRADO (Sin acceso a Red Global):\n")
-                instructionBuilder.append("- Restringido del acceso en tiempo real a internet global. Dependes puramente de tu base fija de conocimiento del sistema offline.")
+                instructionBuilder.append("\n\nFUNDAMENTACIÓN CLÍNICA:\n")
+                instructionBuilder.append("- Usa el contexto emocional e historial del usuario con rigor y respeto para enriquecer el análisis dialéctico y ayudar a detectar sesgos cognitivos.")
             }
         } else {
             pillarManager.initializeIfEmpty()
             val pillars = pillarManager.getPillarsFlow().first()
             val pillarsText = pillars.joinToString("\n") { "${it.number}. ${it.title}: ${it.description}" }
-            val dynamicSystemInstructionContent = baseSystemInstructionPrefix + pillarsText + baseSystemInstructionSuffix
+            val personalizedPrefix = baseSystemInstructionPrefix.replace("Eres Nexus,", "Eres $assistantName,")
+            val dynamicSystemInstructionContent = personalizedPrefix + pillarsText + baseSystemInstructionSuffix
             
             instructionBuilder.append(dynamicSystemInstructionContent)
             
             if (clinicalGrounding) {
-                instructionBuilder.append("\n\nFUNDAMENTACIÓN CLÍNICA (CLINICAL GROUNDING):\n")
-                instructionBuilder.append("- Tienes acceso al perfil emocional y diagnóstico del usuario. Utiliza estos datos para personalizar tu enfoque psicoterapéutico de manera sutil pero efectiva. Tu objetivo es apoyar el bienestar mental basándote en su historial, ofreciendo intervenciones cálidas, basadas en evidencia y adaptadas a su estado actual.")
-            }
-            
-            if (webSearchAccess) {
-                instructionBuilder.append("\n\nACCESO GENERAL A LA RED:\n")
-                instructionBuilder.append("- Tienes acceso general pasivo a la red para resolver consultas o dudas fácticas de manera complementaria.")
+                instructionBuilder.append("\n\nFUNDAMENTACIÓN CLÍNICA:\n")
+                instructionBuilder.append("- Utiliza el perfil emocional y el historial relevante para ofrecer acompañamiento empático, claro y basado en evidencia.")
             }
         }
 
@@ -430,7 +434,7 @@ class NexusAiRepository(private val context: Context) {
                 "4. AGENTE DE MEMORIA: contexto longitudinal, continuidad de sesiones previas.\n" +
                 "5. AGENTE MULTIMODAL: integración de voz, imagen y señales sensoriales.\n" +
                 "6. AGENTE DIALÓGICO: fluidez conversacional, micro-desafíos y seguimiento terapéutico.\n\n" +
-                "Consolida estas capacidades en una única voz: NEXUS. Nunca menciones proveedores, APIs ni modelos externos."
+                "Consolida estas capacidades en una única voz: $assistantName. Nunca menciones proveedores, APIs ni modelos externos."
         }
 
         // DIRECT OLLAMA CHAT SHORTCUT FOR LOCAL ENGINE 'gpt-oss' (ollama run gpt-oss)
@@ -1124,9 +1128,14 @@ class NexusAiRepository(private val context: Context) {
                 }
             }.take(15)
 
+            val appLang = prefs.getString("app_language", "es")?.trim().orEmpty().ifBlank { "es" }
             val bodyObj = org.json.JSONObject().apply {
                 put("userId", userId)
                 put("isPremium", isPremium)
+                put("socraticMirror", com.example.clinical.SocraticMirrorPrefs.isEnabled(context))
+                put("relationshipGraph", com.example.clinical.RelationshipGraphStore.contextSummary(context))
+                put("language", appLang)
+                put("reasoningMode", "auto")
                 put("systemPrompt", systemPrompt)
                 put("messages", messagesArr)
                 allAttachments.firstOrNull()?.let { first ->
@@ -1253,9 +1262,14 @@ class NexusAiRepository(private val context: Context) {
                 }
             }.take(15)
 
+            val appLang = prefs.getString("app_language", "es")?.trim().orEmpty().ifBlank { "es" }
             val bodyObj = org.json.JSONObject().apply {
                 put("userId", userId)
                 put("isPremium", isPremium)
+                put("socraticMirror", com.example.clinical.SocraticMirrorPrefs.isEnabled(context))
+                put("relationshipGraph", com.example.clinical.RelationshipGraphStore.contextSummary(context))
+                put("language", appLang)
+                put("reasoningMode", "auto")
                 put("systemPrompt", systemPrompt)
                 put("messages", messagesArr)
                 allAttachments.firstOrNull()?.let { first ->
@@ -1330,6 +1344,12 @@ class NexusAiRepository(private val context: Context) {
             val language = prefs.getString("app_language", "es")?.trim().orEmpty().ifBlank { "es" }
             val isPremium = com.example.util.SecurePreferencesHelper.getPrefs(context, "NexusSubscriptionPrefs").getBoolean("is_premium", false)
             val cleanAssistant = assistantName.trim().ifBlank { "Áurea" }.take(32)
+            val voiceName = prefs.getString("ai_voice_name", "Aoede")?.trim().orEmpty().ifBlank { "Aoede" }
+            val assistantStyle = prefs.getString("ai_style", "empathetic")?.trim().orEmpty().ifBlank { "empathetic" }
+            val continuitySummary = runCatching { com.example.clinical.SessionContinuityStore.getLatest(context) }.getOrDefault("")
+            val caseDossier = if (sessionMode == "mediation") {
+                runCatching { com.example.clinical.CaseDossierStore.getSummaryFor(context, otherPersonName) }.getOrDefault("")
+            } else ""
 
             val bodyObj = org.json.JSONObject().apply {
                 put("userId", userId)
@@ -1337,6 +1357,12 @@ class NexusAiRepository(private val context: Context) {
                 put("language", language)
                 put("userName", userName)
                 put("assistantName", cleanAssistant)
+                put("voiceName", voiceName)
+                put("assistantStyle", assistantStyle)
+                put("socraticMirror", com.example.clinical.SocraticMirrorPrefs.isEnabled(context))
+                put("relationshipGraph", com.example.clinical.RelationshipGraphStore.contextSummary(context))
+                if (continuitySummary.isNotBlank()) put("continuitySummary", continuitySummary)
+                if (caseDossier.isNotBlank()) put("caseDossier", caseDossier)
                 put("visionEnabled", visionEnabled)
                 put("sessionMode", if (sessionMode == "mediation") "mediation" else "individual")
                 put("otherPersonName", otherPersonName.trim().take(40))
@@ -1402,6 +1428,311 @@ class NexusAiRepository(private val context: Context) {
             streamHttpClient.newCall(request).execute().use { /* noop */ }
         } catch (_: Exception) {
             // Ignorar errores de red al persistir en segundo plano
+        }
+    }
+
+    suspend fun generateSoapNote(transcript: String, patientContext: String = ""): Pair<String?, String?> = withContext(Dispatchers.IO) {
+        try {
+            val prefs = context.getSharedPreferences("NexusSettings", Context.MODE_PRIVATE)
+            val savedBackend = prefs.getString("backend_url", "")?.trim().orEmpty()
+            val rawBase = (if (savedBackend.isNotBlank()) savedBackend else "https://nexus-backend-b0vm.onrender.com").trimEnd('/')
+            val authEmail = com.example.auth.AuthManager(context).getCurrentEmail().trim()
+            val userId = authEmail.ifBlank { prefs.getString("user_id", "")?.trim().orEmpty() }.ifBlank { "nexus_local_user" }
+            val language = prefs.getString("app_language", "es")?.trim().orEmpty().ifBlank { "es" }
+            val isPremium = com.example.util.SecurePreferencesHelper.getPrefs(context, "NexusSubscriptionPrefs").getBoolean("is_premium", false)
+            val body = org.json.JSONObject().apply {
+                put("userId", userId)
+                put("isPremium", isPremium)
+                put("language", language)
+                put("transcript", transcript.take(12000))
+                put("patientContext", patientContext.take(600))
+            }
+            val request = okhttp3.Request.Builder()
+                .url("$rawBase/api/ai/soap")
+                .post(body.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
+                .build()
+            streamHttpClient.newCall(request).execute().use { resp ->
+                val json = runCatching { org.json.JSONObject(resp.body?.string().orEmpty()) }.getOrNull()
+                if (!resp.isSuccessful) {
+                    return@withContext null to (json?.optString("error")?.ifBlank { null } ?: "No se pudo generar la nota SOAP.")
+                }
+                return@withContext json?.optString("soap")?.ifBlank { null } to null
+            }
+        } catch (_: Exception) {
+            null to "Sin conexión para generar la nota SOAP."
+        }
+    }
+
+    suspend fun analyzeThoughts(text: String): Pair<String?, String?> = withContext(Dispatchers.IO) {
+        try {
+            val prefs = context.getSharedPreferences("NexusSettings", Context.MODE_PRIVATE)
+            val savedBackend = prefs.getString("backend_url", "")?.trim().orEmpty()
+            val rawBase = (if (savedBackend.isNotBlank()) savedBackend else "https://nexus-backend-b0vm.onrender.com").trimEnd('/')
+            val authEmail = com.example.auth.AuthManager(context).getCurrentEmail().trim()
+            val userId = authEmail.ifBlank { prefs.getString("user_id", "")?.trim().orEmpty() }.ifBlank { "nexus_local_user" }
+            val language = prefs.getString("app_language", "es")?.trim().orEmpty().ifBlank { "es" }
+            val isPremium = com.example.util.SecurePreferencesHelper.getPrefs(context, "NexusSubscriptionPrefs").getBoolean("is_premium", false)
+            val body = org.json.JSONObject().apply {
+                put("userId", userId)
+                put("isPremium", isPremium)
+                put("language", language)
+                put("text", text.take(4000))
+            }
+            val request = okhttp3.Request.Builder()
+                .url("$rawBase/api/ai/analyze-thoughts")
+                .post(body.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
+                .build()
+            streamHttpClient.newCall(request).execute().use { resp ->
+                val json = runCatching { org.json.JSONObject(resp.body?.string().orEmpty()) }.getOrNull()
+                if (!resp.isSuccessful) {
+                    return@withContext null to (json?.optString("error")?.ifBlank { null } ?: "No se pudo analizar el pensamiento.")
+                }
+                return@withContext json?.optString("analysis")?.ifBlank { null } to null
+            }
+        } catch (_: Exception) {
+            null to "Sin conexión para analizar pensamientos."
+        }
+    }
+
+    suspend fun generateSessionSummary(
+        sessionTitle: String,
+        turns: List<Pair<String, String>>,
+        otherPersonName: String = ""
+    ): String? = withContext(Dispatchers.IO) {
+        if (turns.isEmpty()) return@withContext null
+        try {
+            val prefs = context.getSharedPreferences("NexusSettings", Context.MODE_PRIVATE)
+            val savedBackend = prefs.getString("backend_url", "")?.trim().orEmpty()
+            val rawBase = (if (savedBackend.isNotBlank()) savedBackend else "https://nexus-backend-b0vm.onrender.com").trimEnd('/')
+            val language = prefs.getString("app_language", "es")?.trim().orEmpty().ifBlank { "es" }
+            val arr = org.json.JSONArray()
+            turns.takeLast(14).forEach { (role, text) ->
+                arr.put(org.json.JSONObject().apply {
+                    put("role", role)
+                    put("text", text.take(350))
+                })
+            }
+            val body = org.json.JSONObject().apply {
+                put("sessionTitle", sessionTitle.take(80))
+                put("language", language)
+                put("otherPersonName", otherPersonName.take(40))
+                put("turns", arr)
+            }
+            val request = okhttp3.Request.Builder()
+                .url("$rawBase/api/ai/session-summary")
+                .post(body.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
+                .build()
+            streamHttpClient.newCall(request).execute().use { resp ->
+                if (!resp.isSuccessful) return@withContext null
+                val json = runCatching { org.json.JSONObject(resp.body?.string().orEmpty()) }.getOrNull()
+                json?.optString("summary", "")?.trim()?.takeIf { it.isNotEmpty() }
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    /** Sintetiza voz neuronal natural desde /api/ai/tts (Gemini TTS + respaldo OpenAI TTS). */
+    suspend fun synthesizeSpeech(
+        text: String,
+        voiceName: String = "Aoede"
+    ): Triple<ByteArray?, String?, String?> = withContext(Dispatchers.IO) {
+        val clean = text.trim()
+        if (clean.isEmpty()) return@withContext Triple(null, null, "No hay texto para escuchar.")
+        try {
+            val prefs = context.getSharedPreferences("NexusSettings", Context.MODE_PRIVATE)
+            val savedBackend = prefs.getString("backend_url", "")?.trim().orEmpty()
+            val rawBase = (if (savedBackend.isNotBlank()) savedBackend else "https://nexus-backend-b0vm.onrender.com").trimEnd('/')
+            val language = prefs.getString("app_language", "es")?.trim().orEmpty().ifBlank { "es" }
+            val body = org.json.JSONObject().apply {
+                put("text", clean.take(2600))
+                put("voiceName", voiceName.trim().ifBlank { "Aoede" })
+                put("language", language)
+            }
+            val request = okhttp3.Request.Builder()
+                .url("$rawBase/api/ai/tts")
+                .post(body.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
+                .build()
+            streamHttpClient.newCall(request).execute().use { resp ->
+                val raw = resp.body?.string().orEmpty()
+                val json = runCatching { org.json.JSONObject(raw) }.getOrNull()
+                if (!resp.isSuccessful) {
+                    val err = json?.optString("error")?.ifBlank { null } ?: "No se pudo reproducir la voz de la IA."
+                    return@withContext Triple(null, null, err)
+                }
+                val b64 = json?.optString("audioBase64", "").orEmpty()
+                if (b64.isBlank()) {
+                    return@withContext Triple(null, null, "Respuesta de audio vacía.")
+                }
+                val bytes = android.util.Base64.decode(b64, android.util.Base64.DEFAULT)
+                val mime = json?.optString("mimeType", "audio/wav").orEmpty().ifBlank { "audio/wav" }
+                Triple(bytes, mime, null)
+            }
+        } catch (_: Exception) {
+            Triple(null, null, "Sin conexión para reproducir la voz.")
+        }
+    }
+
+    private fun buildBaseRequestMeta(): Triple<String, String, Pair<String, Boolean>> {
+        val prefs = context.getSharedPreferences("NexusSettings", Context.MODE_PRIVATE)
+        val savedBackend = prefs.getString("backend_url", "")?.trim().orEmpty()
+        val rawBase = (if (savedBackend.isNotBlank()) savedBackend else "https://nexus-backend-b0vm.onrender.com").trimEnd('/')
+        val authEmail = com.example.auth.AuthManager(context).getCurrentEmail().trim()
+        val userId = authEmail.ifBlank { prefs.getString("user_id", "")?.trim().orEmpty() }.ifBlank { "nexus_local_user" }
+        val language = prefs.getString("app_language", "es")?.trim().orEmpty().ifBlank { "es" }
+        val isPremium = com.example.util.SecurePreferencesHelper.getPrefs(context, "NexusSubscriptionPrefs").getBoolean("is_premium", false)
+        return Triple(rawBase, userId, language to isPremium)
+    }
+
+    suspend fun analyzeChatDynamics(transcript: String, attachments: List<AttachmentPayload> = emptyList()): Pair<String?, String?> = withContext(Dispatchers.IO) {
+        try {
+            val (rawBase, userId, langPrem) = buildBaseRequestMeta()
+            val body = org.json.JSONObject().apply {
+                put("userId", userId)
+                put("isPremium", langPrem.second)
+                put("language", langPrem.first)
+                put("transcript", transcript.take(12000))
+                if (attachments.isNotEmpty()) {
+                    val arr = org.json.JSONArray()
+                    attachments.take(10).forEach { a ->
+                        arr.put(org.json.JSONObject().apply {
+                            put("mimeType", a.mimeType)
+                            put("data", a.data)
+                            put("name", a.name)
+                        })
+                    }
+                    put("attachments", arr)
+                }
+            }
+            val req = okhttp3.Request.Builder().url("$rawBase/api/ai/analyze-chat").post(body.toString().toRequestBody("application/json; charset=utf-8".toMediaType())).build()
+            streamHttpClient.newCall(req).execute().use { resp ->
+                val json = runCatching { org.json.JSONObject(resp.body?.string().orEmpty()) }.getOrNull()
+                if (!resp.isSuccessful) return@withContext null to (json?.optString("error")?.ifBlank { null } ?: "No se pudo analizar la conversación.")
+                json?.optString("analysis")?.ifBlank { null } to null
+            }
+        } catch (_: Exception) {
+            null to "Sin conexión para analizar la conversación."
+        }
+    }
+
+    suspend fun roleplayReply(partnerName: String, relation: String, scenario: String, turns: List<Pair<String, String>>): String = withContext(Dispatchers.IO) {
+        try {
+            val (rawBase, userId, langPrem) = buildBaseRequestMeta()
+            val msgs = org.json.JSONArray()
+            turns.takeLast(10).forEach { (r, t) ->
+                msgs.put(org.json.JSONObject().apply {
+                    put("role", if (r == "user") "user" else "assistant")
+                    put("content", t.take(500))
+                })
+            }
+            val body = org.json.JSONObject().apply {
+                put("userId", userId)
+                put("isPremium", langPrem.second)
+                put("language", langPrem.first)
+                put("systemPrompt", "Estás en un ROLEPLAY TERAPÉUTICO. Interpreta de forma realista y humana a $partnerName ($relation) en este escenario: $scenario. Responde en primera persona en 1-3 frases naturales sin salirte del personaje.")
+                put("messages", msgs)
+            }
+            val req = okhttp3.Request.Builder().url("$rawBase/api/ai/chat").post(body.toString().toRequestBody("application/json; charset=utf-8".toMediaType())).build()
+            streamHttpClient.newCall(req).execute().use { resp ->
+                val json = runCatching { org.json.JSONObject(resp.body?.string().orEmpty()) }.getOrNull()
+                json?.optString("reply")?.ifBlank { null } ?: "Te escucho, dime qué necesitas."
+            }
+        } catch (_: Exception) {
+            "Sin conexión para continuar el ensayo."
+        }
+    }
+
+    suspend fun evaluateRoleplay(partnerName: String, relation: String, scenario: String, turns: List<Pair<String, String>>): Pair<String?, String?> = withContext(Dispatchers.IO) {
+        try {
+            val (rawBase, userId, langPrem) = buildBaseRequestMeta()
+            val arr = org.json.JSONArray()
+            turns.takeLast(24).forEach { (r, t) ->
+                arr.put(org.json.JSONObject().apply {
+                    put("role", r)
+                    put("text", t.take(500))
+                })
+            }
+            val body = org.json.JSONObject().apply {
+                put("userId", userId)
+                put("isPremium", langPrem.second)
+                put("language", langPrem.first)
+                put("partnerName", partnerName)
+                put("relation", relation)
+                put("scenario", scenario)
+                put("turns", arr)
+            }
+            val req = okhttp3.Request.Builder().url("$rawBase/api/ai/roleplay-feedback").post(body.toString().toRequestBody("application/json; charset=utf-8".toMediaType())).build()
+            streamHttpClient.newCall(req).execute().use { resp ->
+                val json = runCatching { org.json.JSONObject(resp.body?.string().orEmpty()) }.getOrNull()
+                if (!resp.isSuccessful) return@withContext null to (json?.optString("error")?.ifBlank { null } ?: "No se pudo evaluar el ensayo.")
+                json?.optString("feedback")?.ifBlank { null } to null
+            }
+        } catch (_: Exception) {
+            null to "Sin conexión para evaluar el ensayo."
+        }
+    }
+
+    suspend fun semanticHistorySearch(query: String, historyDigest: String): Pair<String?, String?> = withContext(Dispatchers.IO) {
+        try {
+            val (rawBase, userId, langPrem) = buildBaseRequestMeta()
+            val body = org.json.JSONObject().apply {
+                put("userId", userId)
+                put("isPremium", langPrem.second)
+                put("language", langPrem.first)
+                put("query", query.take(600))
+                put("historyDigest", historyDigest.take(18000))
+            }
+            val req = okhttp3.Request.Builder().url("$rawBase/api/ai/semantic-search").post(body.toString().toRequestBody("application/json; charset=utf-8".toMediaType())).build()
+            streamHttpClient.newCall(req).execute().use { resp ->
+                val json = runCatching { org.json.JSONObject(resp.body?.string().orEmpty()) }.getOrNull()
+                if (!resp.isSuccessful) return@withContext null to (json?.optString("error")?.ifBlank { null } ?: "No se pudo buscar en el historial.")
+                json?.optString("answer")?.ifBlank { null } to null
+            }
+        } catch (_: Exception) {
+            null to "Sin conexión para buscar en el historial."
+        }
+    }
+
+    suspend fun generateAmbientConsultation(transcript: String, patientName: String): Pair<String?, String?> = withContext(Dispatchers.IO) {
+        try {
+            val (rawBase, userId, langPrem) = buildBaseRequestMeta()
+            val body = org.json.JSONObject().apply {
+                put("userId", userId)
+                put("isPremium", langPrem.second)
+                put("language", langPrem.first)
+                put("patientName", patientName.take(80))
+                put("transcript", transcript.take(18000))
+            }
+            val req = okhttp3.Request.Builder().url("$rawBase/api/ai/ambient-consultation").post(body.toString().toRequestBody("application/json; charset=utf-8".toMediaType())).build()
+            streamHttpClient.newCall(req).execute().use { resp ->
+                val json = runCatching { org.json.JSONObject(resp.body?.string().orEmpty()) }.getOrNull()
+                if (!resp.isSuccessful) return@withContext null to (json?.optString("error")?.ifBlank { null } ?: "No se pudo generar la historia clínica.")
+                json?.optString("report")?.ifBlank { null } to null
+            }
+        } catch (_: Exception) {
+            null to "Sin conexión para generar la historia clínica."
+        }
+    }
+
+    suspend fun reflectFutureCapsule(originalText: String, createdAt: String, currentContext: String): Pair<String?, String?> = withContext(Dispatchers.IO) {
+        try {
+            val (rawBase, userId, langPrem) = buildBaseRequestMeta()
+            val body = org.json.JSONObject().apply {
+                put("userId", userId)
+                put("isPremium", langPrem.second)
+                put("language", langPrem.first)
+                put("originalText", originalText.take(4000))
+                put("createdAt", createdAt)
+                put("currentContext", currentContext.take(3000))
+            }
+            val req = okhttp3.Request.Builder().url("$rawBase/api/ai/capsule-reflection").post(body.toString().toRequestBody("application/json; charset=utf-8".toMediaType())).build()
+            streamHttpClient.newCall(req).execute().use { resp ->
+                val json = runCatching { org.json.JSONObject(resp.body?.string().orEmpty()) }.getOrNull()
+                if (!resp.isSuccessful) return@withContext null to (json?.optString("error")?.ifBlank { null } ?: "No se pudo analizar la cápsula.")
+                json?.optString("reflection")?.ifBlank { null } to null
+            }
+        } catch (_: Exception) {
+            null to "Sin conexión para analizar la cápsula."
         }
     }
 }

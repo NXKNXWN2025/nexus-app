@@ -163,9 +163,12 @@ describe('AI Proxy Routes (/api/ai)', () => {
       sentBody.bidiGenerateContentSetup.generationConfig.speechConfig.voiceConfig.prebuiltVoiceConfig.voiceName
     ).toBe('Aoede');
     expect(sentBody.bidiGenerateContentSetup.systemInstruction.parts[0].text).toContain('Áurea');
+    expect(sentBody.bidiGenerateContentSetup.systemInstruction.parts[0].text).toContain('Comprensión Activa');
     expect(sentBody.bidiGenerateContentSetup.contextWindowCompression).toEqual({ slidingWindow: {} });
     expect(sentBody.bidiGenerateContentSetup.sessionResumption).toEqual({});
-    expect(sentBody.bidiGenerateContentSetup.realtimeInputConfig.automaticActivityDetection.silenceDurationMs).toBe(650);
+    expect(sentBody.bidiGenerateContentSetup.realtimeInputConfig.automaticActivityDetection.startOfSpeechSensitivity).toBe('START_SENSITIVITY_HIGH');
+    expect(sentBody.bidiGenerateContentSetup.realtimeInputConfig.automaticActivityDetection.prefixPaddingMs).toBe(300);
+    expect(sentBody.bidiGenerateContentSetup.realtimeInputConfig.automaticActivityDetection.silenceDurationMs).toBe(950);
   });
 
   test('POST /api/ai/live-token soporta nombre de IA personalizado, memoria y resumeHandle sin doble cuota', async () => {
@@ -189,6 +192,8 @@ describe('AI Proxy Routes (/api/ai)', () => {
     expect(first.body.quota.used).toBe(1);
     const firstBody = axios.post.mock.calls[0][1];
     expect(firstBody.bidiGenerateContentSetup.systemInstruction.parts[0].text).toContain('Sofía');
+    expect(firstBody.bidiGenerateContentSetup.systemInstruction.parts[0].text).toContain('IDENTIDAD OBLIGATORIA');
+    expect(firstBody.bidiGenerateContentSetup.systemInstruction.parts[0].text).not.toContain('Eres "Áurea"');
     expect(firstBody.bidiGenerateContentSetup.systemInstruction.parts[0].text).toContain('Estrés laboral');
     expect(firstBody.bidiGenerateContentSetup.systemInstruction.parts[0].text).toContain('caminar por las tardes');
 
@@ -240,7 +245,7 @@ describe('AI Proxy Routes (/api/ai)', () => {
     expect(res.status).toBe(200);
     expect(res.body.sessionMode).toBe('mediation');
     const sentBody = axios.post.mock.calls[0][1];
-    expect(sentBody.bidiGenerateContentSetup.realtimeInputConfig.automaticActivityDetection.silenceDurationMs).toBe(1150);
+    expect(sentBody.bidiGenerateContentSetup.realtimeInputConfig.automaticActivityDetection.silenceDurationMs).toBe(1350);
     const prompt = sentBody.bidiGenerateContentSetup.systemInstruction.parts[0].text;
     expect(prompt).toContain('Jhon');
     expect(prompt).toContain('Camila');
@@ -269,11 +274,250 @@ describe('AI Proxy Routes (/api/ai)', () => {
     expect(res.status).toBe(200);
     expect(res.body.sessionMode).toBe('mediation');
     const sentBody = axios.post.mock.calls[0][1];
-    expect(sentBody.bidiGenerateContentSetup.realtimeInputConfig.automaticActivityDetection.silenceDurationMs).toBe(1800);
+    expect(sentBody.bidiGenerateContentSetup.realtimeInputConfig.automaticActivityDetection.silenceDurationMs).toBe(2000);
     const prompt = sentBody.bidiGenerateContentSetup.systemInstruction.parts[0].text;
     expect(prompt).toContain('Regla de Debate / Escucha Activa ACTIVA');
     expect(prompt).toContain('SIN interrumpirlos');
     expect(prompt).toContain('Ana');
     expect(prompt).toContain('Luis');
+  });
+
+  test('POST /api/ai/live-token soporta voz elegida, estilo, expediente de caso y continuidad', async () => {
+    axios.post.mockResolvedValueOnce({
+      data: { name: 'authTokens/ephemeral-fenrir-77' },
+    });
+
+    const res = await request(app)
+      .post('/api/ai/live-token')
+      .send({
+        userId: 'user-voice-1',
+        assistantName: 'Marco',
+        voiceName: 'Fenrir',
+        assistantStyle: 'analytical',
+        sessionMode: 'mediation',
+        otherPersonName: 'Paula',
+        caseDossier: 'Acuerdo previo: pausar 10 minutos antes de discutir finanzas.',
+        continuitySummary: 'Tema: límites en casa | Emoción: cansancio',
+      });
+
+    expect(res.status).toBe(200);
+    expect(res.body.voiceName).toBe('Fenrir');
+    expect(res.body.assistantStyle).toBe('analytical');
+    const sentBody = axios.post.mock.calls[0][1];
+    expect(
+      sentBody.bidiGenerateContentSetup.generationConfig.speechConfig.voiceConfig.prebuiltVoiceConfig.voiceName
+    ).toBe('Fenrir');
+    const prompt = sentBody.bidiGenerateContentSetup.systemInstruction.parts[0].text;
+    expect(prompt).toContain('Analítico y socrático');
+    expect(prompt).toContain('Acuerdo previo: pausar 10 minutos');
+    expect(prompt).toContain('límites en casa');
+  });
+
+  test('POST /api/ai/chat enruta automáticamente razonamiento profundo vs rápido', async () => {
+    axios.post.mockResolvedValue({
+      data: { candidates: [{ content: { parts: [{ text: 'Respuesta estructurada' }] } }] },
+    });
+
+    const fastRes = await request(app)
+      .post('/api/ai/chat')
+      .send({ userId: 'user-route-1', messages: [{ role: 'user', content: 'Hola, cómo estás?' }] });
+    expect(fastRes.status).toBe(200);
+    expect(fastRes.body.reasoningMode).toBe('fast');
+    expect(axios.post.mock.calls[0][1].generationConfig.thinkingConfig.thinkingLevel).toBe('minimal');
+
+    const deepRes = await request(app)
+      .post('/api/ai/chat')
+      .send({ userId: 'user-route-1', messages: [{ role: 'user', content: 'Analiza este caso de terapia y genera una nota SOAP' }] });
+    expect(deepRes.status).toBe(200);
+    expect(deepRes.body.reasoningMode).toBe('deep');
+    expect(axios.post.mock.calls[1][1].generationConfig.thinkingConfig.thinkingLevel).toBe('medium');
+  });
+
+  test('POST /api/ai/soap, /analyze-thoughts y /session-summary responden correctamente', async () => {
+    axios.post.mockResolvedValue({
+      data: { candidates: [{ content: { parts: [{ text: '[S] SUBJETIVO: Estrés laboral.\n[O] OBJETIVO: Voz tensa.' }] } }] },
+    });
+
+    const soap = await request(app)
+      .post('/api/ai/soap')
+      .send({ userId: 'user-pro-1', transcript: 'Paciente refiere estrés laboral intenso.' });
+    expect(soap.status).toBe(200);
+    expect(soap.body.soap).toContain('SUBJETIVO');
+
+    const thoughts = await request(app)
+      .post('/api/ai/analyze-thoughts')
+      .send({ userId: 'user-pro-1', text: 'Si fallo en esto, todo mi futuro está arruinado.' });
+    expect(thoughts.status).toBe(200);
+    expect(thoughts.body.analysis.length).toBeGreaterThan(5);
+
+    const summary = await request(app)
+      .post('/api/ai/session-summary')
+      .send({
+        sessionTitle: 'Debate pareja',
+        otherPersonName: 'Camila',
+        turns: [{ userMessage: 'Discutimos por tiempo', assistantReply: 'Acordamos hablar el domingo.' }],
+      });
+    expect(summary.status).toBe(200);
+    expect(summary.body.ok).toBe(true);
+    expect(summary.body.summary.length).toBeGreaterThan(5);
+  });
+
+  test('POST /api/ai/chat hace failover automático a OpenAI (sk-...) y omite Key ID (key_...)', async () => {
+    const prevOpenAi = process.env.OPENAI_API_KEY;
+    try {
+      // 1. Clave secreta sk- activa respaldo oficial de OpenAI
+      process.env.OPENAI_API_KEY = 'sk-test-valid-fallback-key';
+      axios.post
+        .mockRejectedValueOnce({ response: { status: 429 }, message: 'quota exceeded' })
+        .mockResolvedValueOnce({
+          data: { choices: [{ message: { content: 'Respuesta desde respaldo OpenAI' } }] },
+        });
+
+      const okRes = await request(app)
+        .post('/api/ai/chat')
+        .send({ userId: 'user-openai-fb', messages: [{ role: 'user', content: 'Hola respaldo' }] });
+
+      expect(okRes.status).toBe(200);
+      expect(okRes.body.reply).toBe('Respuesta desde respaldo OpenAI');
+      expect(axios.post.mock.calls[1][0]).toBe('https://api.openai.com/v1/chat/completions');
+
+      // 2. Key ID (key_...) se omite sin romper el flujo ni llamar a OpenAI
+      axios.post.mockClear();
+      process.env.OPENAI_API_KEY = 'key_only_id_not_secret';
+      axios.post.mockRejectedValue({ response: { status: 503 }, message: 'primary down' });
+      const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
+      const skipRes = await request(app)
+        .post('/api/ai/chat')
+        .send({ userId: 'user-openai-id', messages: [{ role: 'user', content: 'Hola' }] });
+      expect(skipRes.status).toBe(503);
+      expect(axios.post.mock.calls.some((c) => String(c[0]).includes('api.openai.com'))).toBe(false);
+      warnSpy.mockRestore();
+    } finally {
+      if (prevOpenAi === undefined) delete process.env.OPENAI_API_KEY;
+      else process.env.OPENAI_API_KEY = prevOpenAi;
+    }
+  });
+
+  test('POST /api/ai/tts convierte PCM L16 24kHz de Gemini TTS a audio/wav con cabecera RIFF/WAVE', async () => {
+    const pcmSample = Buffer.alloc(64, 1);
+    axios.post.mockResolvedValueOnce({
+      data: {
+        candidates: [
+          {
+            content: {
+              parts: [
+                {
+                  inlineData: {
+                    mimeType: 'audio/L16;codec=pcm;rate=24000',
+                    data: pcmSample.toString('base64'),
+                  },
+                },
+              ],
+            },
+          },
+        ],
+      },
+    });
+
+    const res = await request(app)
+      .post('/api/ai/tts')
+      .send({
+        text: '**Hola**, puedes estructurar el examen mental:\n- Porte y actitud\n- Afectividad',
+        voiceName: 'Aoede',
+        language: 'es',
+      });
+
+    expect(res.status).toBe(200);
+    expect(res.body.mimeType).toBe('audio/wav');
+    expect(res.body.voiceName).toBe('Aoede');
+    const wavBuf = Buffer.from(res.body.audioBase64, 'base64');
+    expect(wavBuf.subarray(0, 4).toString('ascii')).toBe('RIFF');
+    expect(wavBuf.subarray(8, 12).toString('ascii')).toBe('WAVE');
+    expect(wavBuf.length).toBe(44 + pcmSample.length);
+
+    const sentPayload = axios.post.mock.calls[0][1];
+    expect(sentPayload.generationConfig.responseModalities).toEqual(['AUDIO']);
+    expect(sentPayload.generationConfig.speechConfig.voiceConfig.prebuiltVoiceConfig.voiceName).toBe('Aoede');
+  });
+
+  test('POST /api/ai/tts devuelve 400 EMPTY_TEXT cuando el texto está vacío', async () => {
+    const res = await request(app)
+      .post('/api/ai/tts')
+      .send({ text: '   *** ---  ', voiceName: 'Aoede' });
+
+    expect(res.status).toBe(400);
+    expect(res.body.code).toBe('EMPTY_TEXT');
+  });
+
+  test('Motor Clínico 500%: inyecta 5Ps, Espejo Socrático, Genograma y expone los 5 endpoints avanzados', async () => {
+    axios.post.mockResolvedValue({
+      data: {
+        candidates: [{ content: { parts: [{ text: 'Análisis clínico profundo completado.' }] } }],
+      },
+    });
+
+    const chatRes = await request(app)
+      .post('/api/ai/chat')
+      .send({
+        userId: 'user-500-brain',
+        isProfessional: true,
+        socraticMirror: true,
+        relationshipGraph: '- Camila (Pareja): vínculo tenso',
+        messages: [{ role: 'user', content: 'Siento un patrón de apego ansioso cuando discutimos.' }],
+      });
+    expect(chatRes.status).toBe(200);
+    const sysText = axios.post.mock.calls[0][1].systemInstruction.parts[0].text;
+    expect(sysText).toContain('NEXUS CLINICAL CORE');
+    expect(sysText).toContain('MODO ESPEJO SOCRÁTICO ACTIVO');
+    expect(sysText).toContain('Camila (Pareja): vínculo tenso');
+
+    const chatDyn = await request(app)
+      .post('/api/ai/analyze-chat')
+      .send({ userId: 'user-500-brain', transcript: 'A: Nunca me escuchas. B: Siempre exageras.' });
+    expect(chatDyn.status).toBe(200);
+    expect(chatDyn.body.analysis).toContain('Análisis clínico');
+
+    const roleplay = await request(app)
+      .post('/api/ai/roleplay-feedback')
+      .send({
+        userId: 'user-500-brain',
+        partnerName: 'Camila',
+        relation: 'Pareja',
+        scenario: 'Poner límites',
+        turns: [{ role: 'user', text: 'Necesito que hablemos sin gritar.' }],
+      });
+    expect(roleplay.status).toBe(200);
+    expect(roleplay.body.feedback).toContain('Análisis clínico');
+
+    const search = await request(app)
+      .post('/api/ai/semantic-search')
+      .send({
+        userId: 'user-500-brain',
+        query: '¿Cuándo empezó mi ansiedad?',
+        historyDigest: '[2026-12-01] Empecé a dormir mal por el trabajo.',
+      });
+    expect(search.status).toBe(200);
+    expect(search.body.answer).toContain('Análisis clínico');
+
+    const ambient = await request(app)
+      .post('/api/ai/ambient-consultation')
+      .send({
+        userId: 'user-500-brain',
+        patientName: 'Carlos M.',
+        transcript: 'Terapeuta: ¿Cómo has dormido? Paciente: Apenas 3 horas con palpitaciones.',
+      });
+    expect(ambient.status).toBe(200);
+    expect(ambient.body.report).toContain('Análisis clínico');
+
+    const capsule = await request(app)
+      .post('/api/ai/capsule-reflection')
+      .send({
+        userId: 'user-500-brain',
+        originalText: 'Espero que en 30 días tenga paz mental.',
+        createdAt: '2026-12-01',
+        currentContext: 'Hoy dormí mejor y puse límites claros.',
+      });
+    expect(capsule.status).toBe(200);
+    expect(capsule.body.reflection).toContain('Análisis clínico');
   });
 });

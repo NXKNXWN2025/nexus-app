@@ -132,6 +132,9 @@ struct NexusWellnessView: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 18) {
+                    // 0. Laboratorio Psicológico Avanzado (Pánico 1-Toque, Analizar Chats, Roleplay, Genograma, TCC, Búsqueda, Cápsulas)
+                    NexusAdvancedLabSectionView()
+
                     // 1. Respiración guiada
                     VStack(spacing: 14) {
                         HStack {

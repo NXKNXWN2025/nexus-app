@@ -142,13 +142,22 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     private val _isAudioPlaying = MutableStateFlow(false)
     val isAudioPlaying: StateFlow<Boolean> = _isAudioPlaying.asStateFlow()
 
+    private val _speakingMessageId = MutableStateFlow<String?>(null)
+    val speakingMessageId: StateFlow<String?> = _speakingMessageId.asStateFlow()
+
+    private val _loadingAudioMessageId = MutableStateFlow<String?>(null)
+    val loadingAudioMessageId: StateFlow<String?> = _loadingAudioMessageId.asStateFlow()
+
+    private var chatSpeechJob: kotlinx.coroutines.Job? = null
+    private var chatMediaPlayer: android.media.MediaPlayer? = null
+    private var tempSpeechFile: java.io.File? = null
+
     private var lastUserActivityTime = System.currentTimeMillis()
     private var inactivityJob: kotlinx.coroutines.Job? = null
     private var currentGenerationJob: kotlinx.coroutines.Job? = null
     private var speechRecognizer: SpeechRecognizer? = null
 
-    /** Motor de voz unificado: Cartesia → OpenAI TTS → Android TTS */
-    private val nexusVoiceEngine = NexusVoiceEngine(application)
+    /** Voz en vivo nativa neuronal (sin TTS robótico local) */
 
     private val mainHandler = Handler(Looper.getMainLooper())
     
@@ -210,12 +219,41 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         )
     }
 
+    private val _vocalProsodyLabel = MutableStateFlow("")
+    val vocalProsodyLabel: StateFlow<String> = _vocalProsodyLabel.asStateFlow()
+
+    @Volatile
+    private var lastProsodyUpdateMs: Long = 0L
+
+    private val _socraticMirrorEnabled = MutableStateFlow(
+        com.example.clinical.SocraticMirrorPrefs.isEnabled(application)
+    )
+    val socraticMirrorEnabled: StateFlow<Boolean> = _socraticMirrorEnabled.asStateFlow()
+
+    fun setSocraticMirrorEnabled(enabled: Boolean) {
+        _socraticMirrorEnabled.value = enabled
+        com.example.clinical.SocraticMirrorPrefs.setEnabled(getApplication(), enabled)
+    }
+
     private fun updateLiveAudioSpectrum(spec: LiveAudioSpectrum) {
         liveSpectrumLevel = if (spec.level >= liveSpectrumLevel) liveSpectrumLevel * 0.25f + spec.level * 0.75f else liveSpectrumLevel * 0.68f + spec.level * 0.32f
         liveSpectrumLow = if (spec.low >= liveSpectrumLow) liveSpectrumLow * 0.25f + spec.low * 0.75f else liveSpectrumLow * 0.68f + spec.low * 0.32f
         liveSpectrumMid = if (spec.mid >= liveSpectrumMid) liveSpectrumMid * 0.22f + spec.mid * 0.78f else liveSpectrumMid * 0.65f + spec.mid * 0.35f
         liveSpectrumHigh = if (spec.high >= liveSpectrumHigh) liveSpectrumHigh * 0.20f + spec.high * 0.80f else liveSpectrumHigh * 0.62f + spec.high * 0.38f
-        liveAudioLastUpdateMs = System.currentTimeMillis()
+        val now = System.currentTimeMillis()
+        liveAudioLastUpdateMs = now
+        if (!_isLiveMuted.value && !_isAiSpeakingLive.value && liveSpectrumLevel > 0.14f && (now - lastProsodyUpdateMs) > 1200L) {
+            lastProsodyUpdateMs = now
+            val nextLabel = when {
+                liveSpectrumHigh > 0.58f && liveSpectrumLevel > 0.52f -> "Tono tenso"
+                liveSpectrumMid > 0.60f && liveSpectrumLevel > 0.44f -> "Ritmo acelerado"
+                liveSpectrumLevel < 0.25f -> "Voz pausada"
+                else -> "Tono sereno"
+            }
+            if (_vocalProsodyLabel.value != nextLabel) {
+                _vocalProsodyLabel.value = nextLabel
+            }
+        }
     }
 
     private fun resetLiveSpectrum() {
@@ -223,6 +261,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         liveSpectrumLow = 0f
         liveSpectrumMid = 0f
         liveSpectrumHigh = 0f
+        _vocalProsodyLabel.value = ""
         liveAudioLastUpdateMs = System.currentTimeMillis()
     }
 
@@ -236,10 +275,164 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     )
     val aiAssistantName: StateFlow<String> = _aiAssistantName.asStateFlow()
 
+    private val _aiVoiceName = MutableStateFlow(
+        application.getSharedPreferences("NexusSettings", Context.MODE_PRIVATE)
+            .getString("ai_voice_name", "Aoede")?.trim().orEmpty().ifBlank { "Aoede" }
+    )
+    val aiVoiceName: StateFlow<String> = _aiVoiceName.asStateFlow()
+
+    fun updateLiveVoiceName(newVoice: String) {
+        val clean = newVoice.trim().ifBlank { "Aoede" }
+        if (_aiVoiceName.value == clean) return
+        _aiVoiceName.value = clean
+        settingsPrefs.edit().putString("ai_voice_name", clean).apply()
+        if (_isLiveMode.value) {
+            liveResumptionHandle = null
+            didInjectLiveHistory = false
+            _isLiveReconnecting.value = true
+            _isLiveConnecting.value = true
+            _liveStatus.value = "Cambiando voz a $clean..."
+            viewModelScope.launch {
+                connectLiveSocket(isResume = false)
+            }
+        }
+    }
+
+    private val _debateTensionLevel = MutableStateFlow(0f)
+    val debateTensionLevel: StateFlow<Float> = _debateTensionLevel.asStateFlow()
+
+    private val _calmPauseSecondsRemaining = MutableStateFlow(0)
+    val calmPauseSecondsRemaining: StateFlow<Int> = _calmPauseSecondsRemaining.asStateFlow()
+
+    private val _thoughtAnalysisResult = MutableStateFlow<String?>(null)
+    val thoughtAnalysisResult: StateFlow<String?> = _thoughtAnalysisResult.asStateFlow()
+
+    private val _isAnalyzingThoughts = MutableStateFlow(false)
+    val isAnalyzingThoughts: StateFlow<Boolean> = _isAnalyzingThoughts.asStateFlow()
+
+    private val _realSoapResult = MutableStateFlow<String?>(null)
+    val realSoapResult: StateFlow<String?> = _realSoapResult.asStateFlow()
+
+    private val _isGeneratingSoap = MutableStateFlow(false)
+    val isGeneratingSoap: StateFlow<Boolean> = _isGeneratingSoap.asStateFlow()
+
+    private var calmPauseJob: kotlinx.coroutines.Job? = null
+    private var wasMutedBeforeCalmPause = false
+    private val recentSpeakerSwitches = mutableListOf<Long>()
+    @Volatile private var tensionScore = 0f
+    private val sessionCommittedTurns = mutableListOf<Pair<String, String>>()
+
+    fun startCalmPause30s() {
+        calmPauseJob?.cancel()
+        wasMutedBeforeCalmPause = _isLiveMuted.value
+        if (!_isLiveMuted.value) toggleLiveMute()
+        if (_isAiSpeakingLive.value) interruptLiveAi()
+        calmPauseJob = viewModelScope.launch {
+            for (sec in 30 downTo 1) {
+                _calmPauseSecondsRemaining.value = sec
+                delay(1000L)
+            }
+            _calmPauseSecondsRemaining.value = 0
+            tensionScore = 0f
+            _debateTensionLevel.value = 0f
+            if (!wasMutedBeforeCalmPause && _isLiveMuted.value) toggleLiveMute()
+            NexusLiveHaptics.playConnect(getApplication())
+        }
+    }
+
+    fun cancelCalmPause() {
+        calmPauseJob?.cancel()
+        calmPauseJob = null
+        _calmPauseSecondsRemaining.value = 0
+        if (!wasMutedBeforeCalmPause && _isLiveMuted.value) toggleLiveMute()
+    }
+
+    fun dismissThoughtAnalysis() {
+        _thoughtAnalysisResult.value = null
+        _isAnalyzingThoughts.value = false
+    }
+
+    fun analyzeThoughtsForText(text: String) {
+        if (text.isBlank()) return
+        _isAnalyzingThoughts.value = true
+        _thoughtAnalysisResult.value = null
+        viewModelScope.launch {
+            val (analysis, err) = repository.analyzeThoughts(text)
+            _isAnalyzingThoughts.value = false
+            _thoughtAnalysisResult.value = analysis ?: err ?: "No se pudo analizar el pensamiento."
+        }
+    }
+
+    fun generateRealSoapFromCurrentThread() {
+        val aiName = _aiAssistantName.value
+        val transcript = _messages.value
+            .filter { !it.isSystemLog && it.text.isNotBlank() }
+            .takeLast(24)
+            .joinToString("\n") { "${if (it.isUser) "Usuario" else aiName}: ${it.text}" }
+        if (transcript.isBlank()) {
+            _realSoapResult.value = "Envía o graba al menos una conversación antes de generar la nota SOAP."
+            return
+        }
+        _isGeneratingSoap.value = true
+        _realSoapResult.value = null
+        viewModelScope.launch {
+            val (soap, err) = repository.generateSoapNote(transcript)
+            _isGeneratingSoap.value = false
+            _realSoapResult.value = soap ?: err ?: "No se pudo generar la nota SOAP."
+        }
+    }
+
+    private fun executeInAppActions(actions: List<com.example.clinical.NexusAIAction>) {
+        val app = getApplication<Application>()
+        for (act in actions) {
+            when (act) {
+                is com.example.clinical.NexusAIAction.Journal -> {
+                    viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                        com.example.clinical.ClinicalMemoryService(app).storeInsight("diario", act.text)
+                    }
+                    triggerInAppNotification("Guardado en tu diario", act.text.take(60))
+                }
+                is com.example.clinical.NexusAIAction.Habit -> {
+                    runCatching {
+                        val existing = com.example.clinical.HabitsStore.load(app)
+                        val match = existing.firstOrNull { it.title.contains(act.title, ignoreCase = true) }
+                        if (match != null) {
+                            if (!match.completedDates.contains(com.example.clinical.HabitsStore.todayKey())) {
+                                com.example.clinical.HabitsStore.toggleToday(app, match.id)
+                            }
+                        } else {
+                            com.example.clinical.HabitsStore.addHabit(app, act.title, false)
+                        }
+                    }
+                    triggerInAppNotification("Hábito actualizado", act.title)
+                }
+                is com.example.clinical.NexusAIAction.Reminder -> {
+                    val timeLabel = "%02d:%02d".format(act.hour, act.minute)
+                    triggerInAppNotification("Recordatorio sugerido", "${act.title} ($timeLabel)")
+                }
+                is com.example.clinical.NexusAIAction.Breathe -> {
+                    triggerInAppNotification("Respiración guiada", "Prueba ${act.protocolName} en Bienestar.")
+                }
+            }
+        }
+    }
+
     fun updateAiAssistantName(newName: String) {
         val clean = newName.trim().take(32).ifBlank { "Áurea" }
         _aiAssistantName.value = clean
         settingsPrefs.edit().putString("ai_assistant_name", clean).apply()
+        if (_isLiveMode.value && isLiveSetupComplete) {
+            lastLiveActivityMs = System.currentTimeMillis()
+            geminiLiveClient?.sendClientContent(
+                listOf("user" to "[ACTUALIZACIÓN DE IDENTIDAD]: El usuario acaba de cambiar tu nombre. A partir de este momento tu ÚNICO nombre es \"$clean\". Olvida cualquier nombre anterior (como Áurea o Nexus) y preséntate siempre como $clean."),
+                turnComplete = false
+            )
+            _liveStatus.value = when {
+                _isAiSpeakingLive.value -> "$clean está hablando"
+                _isLiveMuted.value -> "Micrófono en silencio"
+                else -> "$clean te escucha"
+            }
+        }
     }
 
     private val _liveSessionTitle = MutableStateFlow("Sesión de voz")
@@ -319,6 +512,9 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     private val _calibrationProgress = MutableStateFlow(0f)
     val calibrationProgress: StateFlow<Float> = _calibrationProgress.asStateFlow()
 
+    private val _calibrationStatusMessage = MutableStateFlow<String?>(null)
+    val calibrationStatusMessage: StateFlow<String?> = _calibrationStatusMessage.asStateFlow()
+
     private val _hasVoiceCalibration = MutableStateFlow(
         application.getSharedPreferences("NexusSettings", Context.MODE_PRIVATE)
             .getFloat("user_voice_centroid_hz", 0f) > 80f
@@ -374,11 +570,13 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                     _isCalibratingVoice.value = false
                     _calibrationProgress.value = 1f
                     _hasVoiceCalibration.value = true
+                    _calibrationStatusMessage.value = "Voz calibrada correctamente."
                 }
             } else if (timedOut) {
                 viewModelScope.launch(kotlinx.coroutines.Dispatchers.Main.immediate) {
                     _isCalibratingVoice.value = false
                     _calibrationProgress.value = 0f
+                    _calibrationStatusMessage.value = "No se detectó tu voz; habla más cerca e inténtalo de nuevo."
                 }
             } else {
                 viewModelScope.launch(kotlinx.coroutines.Dispatchers.Main.immediate) {
@@ -399,6 +597,16 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             candidateSpeaker = candidate
             candidateSinceMs = now
         } else if (candidate != lastAutoSpeaker && (now - candidateSinceMs) >= 650L) {
+            val prevSpeaker = currentSpeakerName.ifBlank { userName }
+            if (lastAutoSpeaker.isNotEmpty() && prevSpeaker != candidate) {
+                flushCurrentSpeakerUtteranceIfMediation(prevSpeaker)
+                recentSpeakerSwitches.add(now)
+                recentSpeakerSwitches.removeAll { now - it > 20_000L }
+                if (recentSpeakerSwitches.size >= 4) {
+                    tensionScore = (tensionScore + 0.22f).coerceIn(0f, 1f)
+                    _debateTensionLevel.value = tensionScore
+                }
+            }
             lastAutoSpeaker = candidate
             currentSpeakerName = candidate
             viewModelScope.launch(kotlinx.coroutines.Dispatchers.Main.immediate) {
@@ -415,7 +623,63 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    private fun appendTranscriptChunk(sb: StringBuilder, chunk: String) {
+        if (chunk.isEmpty()) return
+        if (sb.isNotEmpty()) {
+            val lastChar = sb[sb.length - 1]
+            val firstChar = chunk[0]
+            if (!lastChar.isWhitespace() && !firstChar.isWhitespace() && ".!?,;:".indexOf(lastChar) >= 0 && firstChar.isLetterOrDigit()) {
+                sb.append(' ')
+            }
+        }
+        sb.append(chunk)
+    }
+
+    private fun flushCurrentSpeakerUtteranceIfMediation(previousSpeaker: String) {
+        if (!_isMediationMode.value) return
+        val raw = pendingLiveUserUtterance.toString().trim()
+        if (raw.isEmpty()) return
+        pendingLiveUserUtterance.clear()
+        val tagged = if (raw.startsWith("[")) raw else "[$previousSpeaker]: $raw"
+        synchronized(sessionCommittedTurns) {
+            sessionCommittedTurns.add("user" to tagged)
+            if (sessionCommittedTurns.size > 24) sessionCommittedTurns.removeAt(0)
+        }
+        val tid = liveSessionThreadId ?: _currentThreadId.value ?: return
+        val aiName = _aiAssistantName.value
+        val sessionName = _liveSessionTitle.value
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.Main.immediate) {
+            _liveUserTranscript.value = ""
+            val msg = ChatMessage(text = tagged, isUser = true, attachmentMimeType = "audio/live", attachmentName = aiName)
+            val updated = _threads.value.map { thread ->
+                if (thread.id == tid) {
+                    thread.copy(
+                        isLiveSession = true,
+                        messages = thread.messages + msg,
+                        apiHistory = thread.apiHistory + OllamaMessage("user", tagged),
+                        timestamp = System.currentTimeMillis()
+                    )
+                } else thread
+            }
+            _threads.value = sortThreadsPinnedFirst(updated)
+            if (_currentThreadId.value == tid) {
+                _messages.value = _threads.value.firstOrNull { it.id == tid }?.messages ?: _messages.value
+            }
+            saveThreads()
+        }
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            repository.recordLiveTurn(sessionTitle = sessionName, userMessage = tagged, assistantReply = "")
+        }
+    }
+
     fun startVoiceCalibration() {
+        if (!_isLiveMode.value) {
+            _calibrationStatusMessage.value = "Inicia la sesión de voz primero para calibrar."
+            return
+        }
+        if (_isLiveMuted.value) {
+            toggleLiveMute()
+        }
         val now = System.currentTimeMillis()
         synchronized(calibrationLock) {
             calibrationSamples.clear()
@@ -424,13 +688,15 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         }
         _isCalibratingVoice.value = true
         _calibrationProgress.value = 0.05f
+        _calibrationStatusMessage.value = "Habla con normalidad durante 2 segundos..."
     }
 
     fun setSpeakerSelectionMode(mode: Int) {
         val clamped = mode.coerceIn(0, 2)
-        _speakerSelectionMode.value = clamped
         val userName = resolveUserDisplayName()
         val otherName = _otherPersonName.value
+        val prevSpeaker = currentSpeakerName.ifBlank { userName }
+        _speakerSelectionMode.value = clamped
         val cueName: String?
         val label: String
         when (clamped) {
@@ -450,6 +716,9 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 label = lastAutoSpeaker
                 cueName = null
             }
+        }
+        if (cueName != null && cueName != prevSpeaker) {
+            flushCurrentSpeakerUtteranceIfMediation(prevSpeaker)
         }
         _detectedSpeakerLabel.value = label
         if (cueName != null && _isLiveMode.value && isLiveSetupComplete) {
@@ -581,6 +850,9 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         if (key == "ai_assistant_name") {
             val updated = sp.getString("ai_assistant_name", "Áurea")?.trim().orEmpty().ifBlank { "Áurea" }
             _aiAssistantName.value = updated
+        } else if (key == "ai_voice_name") {
+            val updatedVoice = sp.getString("ai_voice_name", "Aoede")?.trim().orEmpty().ifBlank { "Aoede" }
+            _aiVoiceName.value = updatedVoice
         }
     }
 
@@ -590,12 +862,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         initSpeechRecognizer()
         startInactivityMonitor()
 
-        // Exponemos el estado de audio del motor central
-        viewModelScope.launch {
-            nexusVoiceEngine.isPlaying.collect { playing ->
-                _isAudioPlaying.value = playing
-            }
-        }
+        // Motor TTS robótico local eliminado: las voces Live son 100% neuronales nativas.
 
         liveAudioEngine = LiveAudioEngine(
             context = application,
@@ -608,6 +875,15 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             onUserSpectrum = { spec ->
                 if (_isLiveMode.value && !_isLiveMuted.value && !_isAiSpeakingLive.value) {
                     updateLiveAudioSpectrum(spec)
+                    if (_isMediationMode.value) {
+                        val delta = when {
+                            spec.level > 0.58f -> 0.045f
+                            spec.level > 0.42f -> 0.012f
+                            else -> -0.02f
+                        }
+                        tensionScore = (tensionScore + delta).coerceIn(0f, 1f)
+                        _debateTensionLevel.value = tensionScore
+                    }
                 }
             },
             onAiSpectrum = { spec ->
@@ -660,7 +936,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 }
             },
             onUserTranscript = { text ->
-                pendingLiveUserUtterance.append(text)
+                appendTranscriptChunk(pendingLiveUserUtterance, text)
                 val full = pendingLiveUserUtterance.toString().trim()
                 val hasCrisis = com.example.clinical.CrisisSupportHelper.containsCrisisSignal(full)
                 viewModelScope.launch(kotlinx.coroutines.Dispatchers.Main.immediate) {
@@ -674,7 +950,7 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                 }
             },
             onAiTranscript = { text ->
-                pendingLiveAiUtterance.append(text)
+                appendTranscriptChunk(pendingLiveAiUtterance, text)
                 val full = pendingLiveAiUtterance.toString().trim()
                 viewModelScope.launch(kotlinx.coroutines.Dispatchers.Main.immediate) {
                     _liveAiTranscript.value = full
@@ -766,6 +1042,14 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
             rawUserText
         }
 
+        if (userText.isNotBlank()) synchronized(sessionCommittedTurns) {
+            sessionCommittedTurns.add("user" to userText)
+            if (sessionCommittedTurns.size > 24) sessionCommittedTurns.removeAt(0)
+        }
+        if (aiText.isNotBlank()) synchronized(sessionCommittedTurns) {
+            sessionCommittedTurns.add("model" to aiText)
+            if (sessionCommittedTurns.size > 24) sessionCommittedTurns.removeAt(0)
+        }
         val tid = liveSessionThreadId ?: _currentThreadId.value ?: return
         val sessionName = _liveSessionTitle.value
         val aiName = _aiAssistantName.value
@@ -1008,7 +1292,34 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun stopLiveSession() {
+        calmPauseJob?.cancel()
+        calmPauseJob = null
+        val wasMediation = _isMediationMode.value
+        val partnerSnapshot = _otherPersonName.value
+        val relSnapshot = _relationshipContext.value
+        val titleSnapshot = _liveSessionTitle.value
+        val turnsSnapshot = synchronized(sessionCommittedTurns) { sessionCommittedTurns.toList() }
+        synchronized(sessionCommittedTurns) { sessionCommittedTurns.clear() }
+        recentSpeakerSwitches.clear()
+        tensionScore = 0f
+
         commitLiveTurn()
+        if (turnsSnapshot.size >= 2) {
+            val app = getApplication<Application>()
+            viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                val summary = repository.generateSessionSummary(
+                    sessionTitle = titleSnapshot,
+                    turns = turnsSnapshot,
+                    otherPersonName = if (wasMediation) partnerSnapshot else ""
+                )
+                if (!summary.isNullOrBlank()) {
+                    com.example.clinical.SessionContinuityStore.save(app, summary)
+                    if (wasMediation) {
+                        com.example.clinical.CaseDossierStore.upsert(app, partnerSnapshot, relSnapshot, summary)
+                    }
+                }
+            }
+        }
         isLiveSetupComplete = false
         resetLiveSpectrum()
         liveAiSpeakingResetJob?.cancel()
@@ -1024,6 +1335,8 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         _isLiveReconnecting.value = false
         _isLiveMuted.value = false
         _isAiSpeakingLive.value = false
+        _debateTensionLevel.value = 0f
+        _calmPauseSecondsRemaining.value = 0
         _liveVisualState.value = 0
         _isLiveCameraEnabled.value = false
         _liveError.value = null
@@ -1336,21 +1649,23 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun getTimeOfDayGreeting(userName: String): String {
         val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+        val aiName = _aiAssistantName.value
         return when (hour) {
-            in 0..5 -> "Hola en esta silenciosa madrugada, $userName. Siento el profundo sosiego de estas horas tardías. Soy Nexus, tu acompañante de bienestar cognitivo. ¿Qué ronda por tu mente en este momento del desvelo o descanso?"
-            in 6..11 -> "Buenos días, $userName. Espero que tengas un despertar pacífico y lleno de claridad. Soy Nexus, tu acompañante de bienestar cognitivo. ¿Cómo inicia tu jornada de hoy?"
-            12, 13 -> "Hola, $userName. Es mediodía, un momento perfecto para una pausa reflexiva, consciente de tu respiración y ritmo. Soy Nexus, tu acompañante de bienestar cognitivo. ¿Cómo marcha tu día hasta ahora?"
-            in 14..18 -> "Buenas tardes, $userName. Acompañándote en el transcurso de este día. Soy Nexus, tu acompañante de bienestar cognitivo y emocional. ¿A qué reflexiones te enfrentas en esta tarde?"
-            else -> "Buenas noches, $userName. Al cierre de este día, un espacio seguro para reflexionar, procesar y encontrar calma. Soy Nexus, tu acompañante de bienestar cognitivo. ¿Cómo te sientes al finalizar tu jornada de hoy?"
+            in 0..5 -> "Hola en esta silenciosa madrugada, $userName. Siento el profundo sosiego de estas horas tardías. Soy $aiName, tu acompañante de bienestar cognitivo. ¿Qué ronda por tu mente en este momento del desvelo o descanso?"
+            in 6..11 -> "Buenos días, $userName. Espero que tengas un despertar pacífico y lleno de claridad. Soy $aiName, tu acompañante de bienestar cognitivo. ¿Cómo inicia tu jornada de hoy?"
+            12, 13 -> "Hola, $userName. Es mediodía, un momento perfecto para una pausa reflexiva, consciente de tu respiración y ritmo. Soy $aiName, tu acompañante de bienestar cognitivo. ¿Cómo marcha tu día hasta ahora?"
+            in 14..18 -> "Buenas tardes, $userName. Acompañándote en el transcurso de este día. Soy $aiName, tu acompañante de bienestar cognitivo y emocional. ¿A qué reflexiones te enfrentas en esta tarde?"
+            else -> "Buenas noches, $userName. Al cierre de este día, un espacio seguro para reflexionar, procesar y encontrar calma. Soy $aiName, tu acompañante de bienestar cognitivo. ¿Cómo te sientes al finalizar tu jornada de hoy?"
         }
     }
 
     private fun createDefaultThread(): ChatThread {
         val settingsPrefs = getApplication<Application>().getSharedPreferences("NexusSettings", Context.MODE_PRIVATE)
         val userName = settingsPrefs.getString("user_name", "Usuario") ?: "Usuario"
+        val aiName = _aiAssistantName.value
         val greeting = getTimeOfDayGreeting(userName)
         return ChatThread(
-            title = "Bienvenido a Nexus",
+            title = "Bienvenido · $aiName",
             messages = listOf(
                 ChatMessage(text = greeting, isUser = false)
             ),
@@ -1859,6 +2174,17 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
                     is OllamaResponseEvent.Done -> {
                         _isTyping.value = false
                         _streamingMessageId.value = null
+                        val (cleanedReply, parsedActions) = com.example.clinical.NexusAIActionParser.parseAndStrip(aiResponseAccumulated)
+                        if (parsedActions.isNotEmpty()) {
+                            aiResponseAccumulated = cleanedReply
+                            val curr = _messages.value.toMutableList()
+                            val idx = curr.indexOfFirst { it.id == currentAiMessageId }
+                            if (idx != -1) {
+                                curr[idx] = curr[idx].copy(text = cleanedReply)
+                                _messages.value = curr
+                            }
+                            executeInAppActions(parsedActions)
+                        }
                         
                         // Speak output via TTS
                         viewModelScope.launch {
@@ -1905,8 +2231,120 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun stopAudio() {
-        nexusVoiceEngine.stop()
+        chatSpeechJob?.cancel()
+        chatSpeechJob = null
+        try {
+            chatMediaPlayer?.apply {
+                if (isPlaying) stop()
+                release()
+            }
+        } catch (_: Exception) {}
+        chatMediaPlayer = null
+        try {
+            tempSpeechFile?.delete()
+        } catch (_: Exception) {}
+        tempSpeechFile = null
+        _speakingMessageId.value = null
+        _loadingAudioMessageId.value = null
         _isAudioPlaying.value = false
+    }
+
+    /** Lee en voz alta un mensaje del chat usando el modelo neuronal de la IA (/api/ai/tts). */
+    fun toggleSpeakMessage(messageId: String, text: String) {
+        if (_speakingMessageId.value == messageId || _loadingAudioMessageId.value == messageId) {
+            stopAudio()
+            return
+        }
+        if (text.isBlank()) return
+        stopAudio()
+        _loadingAudioMessageId.value = messageId
+        chatSpeechJob = viewModelScope.launch {
+            val (audioBytes, mimeType, errorMsg) = repository.synthesizeSpeech(
+                text = text,
+                voiceName = _aiVoiceName.value
+            )
+            if (audioBytes == null || audioBytes.isEmpty()) {
+                _loadingAudioMessageId.value = null
+                _isAudioPlaying.value = false
+                if (!errorMsg.isNullOrBlank()) {
+                    triggerInAppNotification("Voz neuronal", errorMsg)
+                }
+                return@launch
+            }
+            val ext = if ((mimeType ?: "").contains("mpeg") || (mimeType ?: "").contains("mp3")) "mp3" else "wav"
+            val outFile = try {
+                java.io.File(getApplication<Application>().cacheDir, "nexus_tts_${System.currentTimeMillis()}.$ext").apply {
+                    writeBytes(audioBytes)
+                }
+            } catch (_: Exception) {
+                null
+            }
+            if (outFile == null) {
+                _loadingAudioMessageId.value = null
+                return@launch
+            }
+            tempSpeechFile = outFile
+            try {
+                val player = android.media.MediaPlayer().apply {
+                    setAudioAttributes(
+                        android.media.AudioAttributes.Builder()
+                            .setUsage(android.media.AudioAttributes.USAGE_MEDIA)
+                            .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH)
+                            .build()
+                    )
+                    setDataSource(outFile.absolutePath)
+                    setOnCompletionListener {
+                        mainHandler.post { stopAudio() }
+                    }
+                    setOnErrorListener { _, _, _ ->
+                        mainHandler.post { stopAudio() }
+                        true
+                    }
+                    prepare()
+                    start()
+                }
+                chatMediaPlayer = player
+                _loadingAudioMessageId.value = null
+                _speakingMessageId.value = messageId
+                _isAudioPlaying.value = true
+            } catch (_: Exception) {
+                stopAudio()
+                triggerInAppNotification("Voz neuronal", "No se pudo reproducir el audio.")
+            }
+        }
+    }
+
+    /** Regenera cualquier respuesta de la IA usando el turno del usuario inmediatamente anterior. */
+    fun regenerateMessage(messageId: String) {
+        val activeId = _currentThreadId.value ?: return
+        val curr = _messages.value
+        val aiIdx = curr.indexOfFirst { it.id == messageId }
+        if (aiIdx <= 0) {
+            regenerateLastResponse()
+            return
+        }
+        val prevUserIdx = (aiIdx - 1 downTo 0).firstOrNull { curr[it].isUser } ?: return
+        val userMsg = curr[prevUserIdx]
+        stopAudio()
+
+        val trimmedMsgs = curr.take(prevUserIdx)
+        _messages.value = trimmedMsgs
+
+        val rebuiltHistory = trimmedMsgs
+            .filter { !it.isSystemLog && it.text.isNotBlank() }
+            .map { OllamaMessage(if (it.isUser) "user" else "assistant", it.text) }
+
+        _threads.value = _threads.value.map {
+            if (it.id == activeId) it.copy(messages = trimmedMsgs, apiHistory = rebuiltHistory) else it
+        }
+        saveThreads()
+
+        sendMessage(
+            userMsg.text,
+            userMsg.attachmentUri,
+            userMsg.attachmentMimeType,
+            userMsg.attachmentName
+        )
     }
 
     fun regenerateLastResponse() {
@@ -1971,8 +2409,8 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         } catch (_: Exception) {}
         amplitudePollJob?.cancel()
         liveAiSpeakingResetJob?.cancel()
+        stopAudio()
         stopLiveSession()
         speechRecognizer?.destroy()
-        nexusVoiceEngine.release()
     }
 }

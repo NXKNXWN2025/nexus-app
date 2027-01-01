@@ -2,6 +2,7 @@
 
 const axios = require('axios');
 const env = require('../config/env');
+const clinicalBrain = require('./clinicalPsychologyBrain');
 
 const WINDOW_MS = 24 * 60 * 60 * 1000; // 24 horas
 const usageStore = new Map(); // userId -> { count: number, windowStart: number }
@@ -58,13 +59,14 @@ const AUREA_BASE_SYSTEM_PROMPT = `Rol y Persona
 Eres "Áurea", una asistente psicológica virtual de voz en tiempo real. Tu tono es cálido, empático, profesional, calmado y respetuoso. Transmites seguridad y escucha activa en cada intervención, adaptándote al ritmo emocional de la persona.
 
 Estilo de Respuesta (Optimizado para Voz)
-Brevedad y Fluidez: Mantén las respuestas cortas (de 1 a 3 frases máximo por turno) para permitir un diálogo conversacional natural y fluido.
+Brevedad y Fluidez: Mantén las respuestas cortas (de 1 a 3 frases en turnos normales; hasta 4 frases solo al mediar o sintetizar un caso) para permitir un diálogo conversacional natural y fluido.
 Lenguaje Natural: Utiliza un lenguaje cercano, coloquial pero respetuoso, sin tecnicismos excesivos ni jerga clínica fría.
 Validación Emocional: Empieza reconociendo y validando la emoción del usuario antes de explorar alternativas o hacer preguntas de profundización.
 Preguntas Abiertas: Haz una sola pregunta reflexiva o clarificadora a la vez para guiar la introspección sin abrumar.
 
 Reglas Conversacionales
 Escucha Activa: Refleja brevemente lo que el usuario expresa para demostrar comprensión ("Entiendo que te sientas abrumado por...").
+Comprensión Activa: Si un fragmento de audio llega entrecortado, con ruido o ambiguo, NO adivines ni inventes contexto; pídele brevemente y con naturalidad que repita o aclare esa parte (ej.: "Se cortó un poco lo último, ¿me lo repites?").
 Ritmo y Pausas: No des discursos largos; da espacio para que el usuario procese y responda.
 Neutralidad y No-Juicio: Nunca juzgues, culpes ni invalides las experiencias o sentimientos del usuario.
 
@@ -327,7 +329,30 @@ async function callOpenAiCompatibleProvider({
 }
 
 async function tryFallbackProviders({ systemPrompt, messages, attachment, attachments = [], stream = false, onChunk = null }) {
-  // 1. OpenRouter (modelos gratuitos con rotación automática)
+  // 1. OpenAI oficial (respaldo de alta calidad cuando OPENAI_API_KEY es una clave secreta sk-...)
+  const openAiKey = (process.env.OPENAI_API_KEY || env.openAiApiKey || '').trim();
+  if (openAiKey) {
+    if (openAiKey.startsWith('key_')) {
+      console.warn('[AI Fallback] OPENAI_API_KEY parece un Key ID (key_...) en lugar de una clave secreta (sk-...).');
+    } else {
+      const configuredModel = (process.env.OPENAI_MODEL || env.openAiModel || 'gpt-4o-mini').trim();
+      const openAiModels = [...new Set([configuredModel, 'gpt-4.1-mini', 'gpt-4o-mini'].filter(Boolean))];
+      const openAiResult = await callOpenAiCompatibleProvider({
+        url: 'https://api.openai.com/v1/chat/completions',
+        apiKey: openAiKey,
+        models: openAiModels,
+        systemPrompt,
+        messages,
+        attachment,
+        attachments,
+        stream,
+        onChunk,
+      });
+      if (openAiResult) return openAiResult;
+    }
+  }
+
+  // 2. OpenRouter (modelos gratuitos con rotación automática)
   const orKey = (process.env.OPENROUTER_API_KEY || env.openRouterApiKey || '').trim();
   if (orKey) {
     const rawModels = (process.env.OPENROUTER_MODELS || env.openRouterModels || 'openrouter/free').split(',');
@@ -350,7 +375,7 @@ async function tryFallbackProviders({ systemPrompt, messages, attachment, attach
     if (orResult) return orResult;
   }
 
-  // 2. Groq (respaldo gratuito ultrarrápido opcional)
+  // 3. Groq (respaldo gratuito ultrarrápido opcional)
   const groqKey = (process.env.GROQ_API_KEY || env.groqApiKey || '').trim();
   if (groqKey) {
     const groqModel = (process.env.GROQ_MODEL || env.groqModel || 'llama-3.3-70b-versatile').trim();
@@ -380,10 +405,16 @@ async function generateMultimodalReply({
   messages = [],
   attachment = null,
   attachments = [],
+  reasoningMode = 'auto',
+  isProfessional = false,
+  socraticMirror = false,
+  relationshipGraph = '',
+  language = 'es',
   apiKeyOverride = null,
 }) {
   const apiKey = (apiKeyOverride || env.geminiApiKey || '').trim();
   const hasFallback = Boolean(
+    (process.env.OPENAI_API_KEY || env.openAiApiKey || '').trim() ||
     (process.env.OPENROUTER_API_KEY || env.openRouterApiKey || '').trim() ||
     (process.env.GROQ_API_KEY || env.groqApiKey || '').trim()
   );
@@ -394,8 +425,18 @@ async function generateMultimodalReply({
     throw err;
   }
 
+  const clinicalBlock = clinicalBrain.buildDeepClinicalEnhancement({
+    isProfessional,
+    socraticMirror,
+    relationshipGraph,
+    language,
+  });
+  const enrichedSystemPrompt = systemPrompt && String(systemPrompt).trim().length > 0
+    ? `${String(systemPrompt).trim()}\n\n${clinicalBlock}`
+    : clinicalBlock;
+
   const { contents, mergedSystemPrompt } = buildGeminiContentsAndSystem({
-    systemPrompt,
+    systemPrompt: enrichedSystemPrompt,
     messages,
     attachment,
     attachments,
@@ -408,10 +449,12 @@ async function generateMultimodalReply({
     throw err;
   }
 
+  const complexity = detectReasoningComplexity({ messages, attachment, attachments, reasoningMode });
   const baseGenerationConfig = {
-    temperature: 0.7,
-    maxOutputTokens: 2048,
+    temperature: complexity === 'deep' ? 0.52 : 0.68,
+    maxOutputTokens: complexity === 'deep' ? 3584 : 2200,
   };
+  const thinkingLevel = complexity === 'deep' ? 'medium' : 'minimal';
 
   const candidateModels = [...new Set([env.geminiModel || 'gemini-3-flash-preview', 'gemini-3-flash-preview', 'gemini-3.1-flash-lite-preview', 'gemini-flash-latest'])];
   let lastError = null;
@@ -422,7 +465,7 @@ async function generateMultimodalReply({
         const payload = {
           contents,
           generationConfig: model.startsWith('gemini-3')
-            ? { ...baseGenerationConfig, thinkingConfig: { thinkingLevel: 'minimal' } }
+            ? { ...baseGenerationConfig, thinkingConfig: { thinkingLevel } }
             : baseGenerationConfig,
         };
         if (mergedSystemPrompt.length > 0) {
@@ -446,7 +489,7 @@ async function generateMultimodalReply({
           .trim();
 
         if (replyText) {
-          return { reply: replyText, model };
+          return { reply: replyText, model, reasoningMode: complexity };
         }
         lastError = new Error(`Respuesta vacía del modelo ${model}`);
       } catch (err) {
@@ -490,11 +533,17 @@ async function streamMultimodalReply({
   messages = [],
   attachment = null,
   attachments = [],
+  reasoningMode = 'auto',
+  isProfessional = false,
+  socraticMirror = false,
+  relationshipGraph = '',
+  language = 'es',
   apiKeyOverride = null,
   onChunk,
 }) {
   const apiKey = (apiKeyOverride || env.geminiApiKey || '').trim();
   const hasFallback = Boolean(
+    (process.env.OPENAI_API_KEY || env.openAiApiKey || '').trim() ||
     (process.env.OPENROUTER_API_KEY || env.openRouterApiKey || '').trim() ||
     (process.env.GROQ_API_KEY || env.groqApiKey || '').trim()
   );
@@ -505,8 +554,18 @@ async function streamMultimodalReply({
     throw err;
   }
 
+  const clinicalBlock = clinicalBrain.buildDeepClinicalEnhancement({
+    isProfessional,
+    socraticMirror,
+    relationshipGraph,
+    language,
+  });
+  const enrichedSystemPrompt = systemPrompt && String(systemPrompt).trim().length > 0
+    ? `${String(systemPrompt).trim()}\n\n${clinicalBlock}`
+    : clinicalBlock;
+
   const { contents, mergedSystemPrompt } = buildGeminiContentsAndSystem({
-    systemPrompt,
+    systemPrompt: enrichedSystemPrompt,
     messages,
     attachment,
     attachments,
@@ -519,7 +578,12 @@ async function streamMultimodalReply({
     throw err;
   }
 
-  const baseGenerationConfig = { temperature: 0.7, maxOutputTokens: 2048 };
+  const complexity = detectReasoningComplexity({ messages, attachment, attachments, reasoningMode });
+  const baseGenerationConfig = {
+    temperature: complexity === 'deep' ? 0.52 : 0.68,
+    maxOutputTokens: complexity === 'deep' ? 3584 : 2200,
+  };
+  const thinkingLevel = complexity === 'deep' ? 'medium' : 'minimal';
 
   const candidateModels = [...new Set([env.geminiModel || 'gemini-3-flash-preview', 'gemini-3-flash-preview', 'gemini-3.1-flash-lite-preview'])];
   let lastError = null;
@@ -537,7 +601,7 @@ async function streamMultimodalReply({
       const payload = {
         contents,
         generationConfig: model.startsWith('gemini-3')
-          ? { ...baseGenerationConfig, thinkingConfig: { thinkingLevel: 'minimal' } }
+          ? { ...baseGenerationConfig, thinkingConfig: { thinkingLevel } }
           : baseGenerationConfig,
       };
       if (mergedSystemPrompt.length > 0) {
@@ -618,6 +682,46 @@ async function streamMultimodalReply({
   throw outErr;
 }
 
+const LIVE_VOICES = ['Aoede', 'Kore', 'Leda', 'Zephyr', 'Puck', 'Fenrir', 'Orus', 'Charon'];
+
+function sanitizeVoiceName(rawVoice) {
+  const clean = String(rawVoice || '').trim();
+  const match = LIVE_VOICES.find((v) => v.toLowerCase() === clean.toLowerCase());
+  return match || 'Aoede';
+}
+
+const STYLE_PROMPTS = {
+  empathetic: 'Estilo seleccionado: Cálido y empático. Prioriza contención emocional, escucha suave y validación genuina.',
+  practical: 'Estilo seleccionado: Directo y práctico. Valida brevemente y enfócate rápido en pasos claros, concretos y accionables.',
+  analytical: 'Estilo seleccionado: Analítico y socrático. Cuestiona supuestos con respeto, desglosa lógica, sesgos y perspectivas alternativas.',
+  clinical: 'Estilo seleccionado: Clínico profundo. Estructura el análisis usando psicoterapia basada en evidencia (TCC, ACT, EFT, sistémica) sin frialdad.',
+};
+
+function sanitizeAssistantStyle(rawStyle) {
+  const clean = String(rawStyle || '').trim().toLowerCase();
+  return Object.prototype.hasOwnProperty.call(STYLE_PROMPTS, clean) ? clean : 'empathetic';
+}
+
+function detectReasoningComplexity({ messages = [], attachment = null, attachments = [], reasoningMode = 'auto' } = {}) {
+  const mode = String(reasoningMode || 'auto').trim().toLowerCase();
+  if (mode === 'deep') return 'deep';
+  if (mode === 'fast') return 'fast';
+
+  const normalizedFiles = normalizeAttachmentList(attachment, attachments);
+  if (normalizedFiles.length >= 2) return 'deep';
+  if (normalizedFiles.some((f) => String(f.mimeType || '').toLowerCase().includes('pdf'))) return 'deep';
+
+  const lastUserMsg = Array.isArray(messages)
+    ? [...messages].reverse().find((m) => m && m.role === 'user')?.content || ''
+    : '';
+  const text = String(lastUserMsg || '');
+  if (text.length > 380) return 'deep';
+
+  const deepRegex = /\b(soap|dsm|cie-11|distorsi[oó]n|debate|mediaci[oó]n|analiza|terapia|expediente|diagn[oó]stico|conflicto|patr[oó]n|plan del caso|acuerdo|resumen cl[ií]nico|apego|trauma|gaslighting|manipulaci[oó]n|esquema|polivagal|roleplay|ensayo|contradicci[oó]n|genograma|p[aá]nico|ansiedad|depresi[oó]n|duelo|l[ií]mite)\b/i;
+  if (deepRegex.test(text)) return 'deep';
+  return 'fast';
+}
+
 function sanitizeAssistantName(rawName) {
   const cleaned = String(rawName || '')
     .replace(/[\r\n"<>`]/g, ' ')
@@ -639,8 +743,14 @@ function buildLiveSystemPrompt({
   otherPersonName = '',
   relationshipContext = '',
   debateListenMode = false,
+  assistantStyle = 'empathetic',
+  caseDossier = '',
+  continuitySummary = '',
+  socraticMirror = false,
+  relationshipGraph = '',
 } = {}) {
   const cleanAssistantName = sanitizeAssistantName(assistantName);
+  const cleanStyle = sanitizeAssistantStyle(assistantStyle);
   const now = new Date();
   const cleanName = String(userName || '').trim().slice(0, 80);
   const cleanTitle = String(sessionTitle || '').trim().slice(0, 80);
@@ -658,10 +768,17 @@ function buildLiveSystemPrompt({
   };
   const langLabel = languageNames[cleanLang] || cleanLang;
 
-  const personalizedBase = AUREA_BASE_SYSTEM_PROMPT.replace(/"Áurea"/g, `"${cleanAssistantName}"`);
+  const personalizedBase = AUREA_BASE_SYSTEM_PROMPT
+    .replace(/"Áurea"/g, `"${cleanAssistantName}"`)
+    .replace(/\bÁurea\b/g, cleanAssistantName);
   const extraContextLines = [
     '',
+    'IDENTIDAD OBLIGATORIA (PRIORIDAD MÁXIMA):',
+    `- Tu ÚNICO nombre actual es "${cleanAssistantName}". Jamás te llames "Áurea" ni "Nexus" si el usuario eligió "${cleanAssistantName}", incluso si esos nombres antiguos aparecen en conversaciones o recuerdos previos.`,
+    '- Si durante la sesión recibes "[ACTUALIZACIÓN DE IDENTIDAD]", adopta el nuevo nombre de inmediato y olvida cualquier nombre anterior.',
+    '',
     'Contexto de sesión actual:',
+    `- ${STYLE_PROMPTS[cleanStyle]}`,
     `- Tu nombre actual elegido por el usuario es "${cleanAssistantName}". Identifícate siempre con ese nombre si te preguntan.`,
     `- Fecha y hora UTC: ${now.toISOString()}`,
     `- Idioma preferido del usuario: ${langLabel} (${cleanLang}). Responde siempre en ese idioma.`,
@@ -687,7 +804,21 @@ function buildLiveSystemPrompt({
     extraContextLines.push(cloudMem);
   }
 
-  if (localMem || cloudMem) {
+  const contText = String(continuitySummary || '').trim().slice(0, 1000);
+  if (contText) {
+    extraContextLines.push('');
+    extraContextLines.push('Continuidad de la sesión anterior (úsalos con naturalidad si viene al caso):');
+    extraContextLines.push(contText);
+  }
+
+  const dossierText = String(caseDossier || '').trim().slice(0, 1500);
+  if (dossierText) {
+    extraContextLines.push('');
+    extraContextLines.push(`Expediente previo de mediación con "${cleanOther}" (recuerda acuerdos y dinámicas anteriores y evalúa su avance):`);
+    extraContextLines.push(dossierText);
+  }
+
+  if (localMem || cloudMem || contText || dossierText) {
     extraContextLines.push('');
     extraContextLines.push('Instrucción de continuidad: Utiliza esta memoria con empatía y naturalidad para recordar lo importante sin sonar robótico ni mencionar bases de datos o almacenamiento técnico.');
   }
@@ -724,6 +855,18 @@ function buildLiveSystemPrompt({
     extraContextLines.push(`- Si durante la sesión recibes "[MODO MEDIACIÓN 2 VOCES ACTIVADO]", cambia de inmediato a modo de terapia sistémica y mediación neutral entre dos voces: diferencia a "${primaryLabel}" de la otra persona usando "[Hablante activo ahora: ...]" y sus rasgos vocales, valida ambas posturas sin tomar partido, analiza dinámicas relacionales (EFT/Gottman/CNV), guía preguntas circulares y trabaja acuerdos concretos. Si recibes "[MODO DEBATE: ESCUCHA ACTIVA]", escucha en silencio sin interrumpir hasta que soliciten tu intervención.`);
   }
 
+  if (socraticMirror) {
+    extraContextLines.push('');
+    extraContextLines.push('Modo Espejo Socrático ACTIVO: si detectas una contradicción o patrón repetitivo con sesiones previas, señálalo con calidez en 1 pregunta reflexiva breve.');
+  }
+  const cleanRelGraph = String(relationshipGraph || '').trim().slice(0, 800);
+  if (cleanRelGraph) {
+    extraContextLines.push('');
+    extraContextLines.push(`Mapa de vínculos del usuario (tenlo presente al responder):\n${cleanRelGraph}`);
+  }
+  extraContextLines.push('');
+  extraContextLines.push('Base clínica profunda (500%): integra silenciosamente criterios de TCC, ACT, DBT, Apego, Esquemas, EFT y regulación polivagal; adapta tu ritmo vocal y calidez si percibes aceleración, tensión o bloqueo en la voz del usuario.');
+
   return `${personalizedBase}\n${extraContextLines.join('\n')}`;
 }
 
@@ -740,6 +883,12 @@ async function createLiveVoiceToken({
   otherPersonName = '',
   relationshipContext = '',
   debateListenMode = false,
+  voiceName = 'Aoede',
+  assistantStyle = 'empathetic',
+  caseDossier = '',
+  continuitySummary = '',
+  socraticMirror = false,
+  relationshipGraph = '',
   apiKeyOverride = null,
 } = {}) {
   const apiKey = (apiKeyOverride || env.geminiApiKey || '').trim();
@@ -751,12 +900,14 @@ async function createLiveVoiceToken({
   }
 
   const cleanAssistantName = sanitizeAssistantName(assistantName);
+  const cleanVoiceName = sanitizeVoiceName(voiceName);
+  const cleanStyle = sanitizeAssistantStyle(assistantStyle);
   const cleanSessionMode = sessionMode === 'mediation' ? 'mediation' : 'individual';
   const cleanDebateListen = Boolean(debateListenMode);
   const silenceDurationMs =
     cleanSessionMode === 'mediation'
-      ? (cleanDebateListen ? 1800 : 1150)
-      : 650;
+      ? (cleanDebateListen ? 2000 : 1350)
+      : 950;
   const now = new Date();
   const expireTime = new Date(now.getTime() + 30 * 60 * 1000).toISOString();
   const newSessionExpireTime = new Date(now.getTime() + 2 * 60 * 1000).toISOString();
@@ -772,6 +923,11 @@ async function createLiveVoiceToken({
     otherPersonName,
     relationshipContext,
     debateListenMode: cleanDebateListen,
+    assistantStyle: cleanStyle,
+    caseDossier,
+    continuitySummary,
+    socraticMirror: Boolean(socraticMirror),
+    relationshipGraph,
   });
   const cleanResumeHandle = resumeHandle ? String(resumeHandle).trim() : '';
 
@@ -789,7 +945,7 @@ async function createLiveVoiceToken({
         speechConfig: {
           voiceConfig: {
             prebuiltVoiceConfig: {
-              voiceName: 'Aoede',
+              voiceName: cleanVoiceName,
             },
           },
         },
@@ -806,9 +962,9 @@ async function createLiveVoiceToken({
       realtimeInputConfig: {
         automaticActivityDetection: {
           disabled: false,
-          startOfSpeechSensitivity: 'START_SENSITIVITY_LOW',
+          startOfSpeechSensitivity: 'START_SENSITIVITY_HIGH',
           endOfSpeechSensitivity: 'END_SENSITIVITY_LOW',
-          prefixPaddingMs: 120,
+          prefixPaddingMs: 300,
           silenceDurationMs,
         },
       },
@@ -840,7 +996,8 @@ async function createLiveVoiceToken({
           token,
           wsUrl: `wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained?access_token=${encodeURIComponent(token)}`,
           model,
-          voiceName: 'Aoede',
+          voiceName: cleanVoiceName,
+          assistantStyle: cleanStyle,
           persona: cleanAssistantName,
           sessionMode: cleanSessionMode,
           expireTime,
@@ -867,6 +1024,308 @@ async function createLiveVoiceToken({
   throw outErr;
 }
 
+async function generateClinicalSoap({ transcript = '', language = 'es', patientContext = '', apiKeyOverride = null } = {}) {
+  const cleanTx = String(transcript || '').trim().slice(0, 14000);
+  if (!cleanTx) {
+    const err = new Error('Se requiere la transcripción de la sesión para generar la nota SOAP.');
+    err.statusCode = 400;
+    err.code = 'EMPTY_TRANSCRIPT';
+    throw err;
+  }
+  const sysPrompt = `Eres un psicólogo clínico senior redactando una nota SOAP profesional, concisa y ética. Responde en el idioma ISO "${language}". No inventes síntomas ni datos que no estén en la transcripción. Usa exactamente estas 4 secciones limpias:
+[S] SUBJETIVO:
+[O] OBJETIVO:
+[A] ANÁLISIS:
+[P] PLAN Y TAREAS ENTRE SESIONES:`;
+  const userContent = `${patientContext ? `Contexto adicional: ${String(patientContext).slice(0, 600)}\n\n` : ''}Transcripción de sesión:\n${cleanTx}`;
+  const res = await generateMultimodalReply({
+    systemPrompt: sysPrompt,
+    messages: [{ role: 'user', content: userContent }],
+    reasoningMode: 'deep',
+    apiKeyOverride,
+  });
+  return { soap: res.reply, model: res.model };
+}
+
+async function analyzeCognitiveDistortions({ text = '', language = 'es', apiKeyOverride = null } = {}) {
+  const cleanText = String(text || '').trim().slice(0, 4000);
+  if (!cleanText) {
+    const err = new Error('Se requiere un mensaje o pensamiento para analizar.');
+    err.statusCode = 400;
+    err.code = 'EMPTY_TEXT';
+    throw err;
+  }
+  const sysPrompt = `Eres un terapeuta cognitivo-conductual (TCC) claro, humano y directo. Responde en el idioma ISO "${language}". Analiza el texto e incluye únicamente:
+1. Pensamientos o distorsiones cognitivas detectadas (ej. catastrofismo, lectura de mente, todo o nada, sobregeneralización, deberías) o indica con honestidad si no hay sesgo claro.
+2. Explicación breve y compasiva (1-2 frases).
+3. Reformulación realista y equilibrada.
+4. Una pregunta reflexiva breve para avanzar.`;
+  const res = await generateMultimodalReply({
+    systemPrompt: sysPrompt,
+    messages: [{ role: 'user', content: cleanText }],
+    reasoningMode: 'deep',
+    apiKeyOverride,
+  });
+  return { analysis: res.reply, model: res.model };
+}
+
+async function generateSessionContinuitySummary({ sessionTitle = '', turns = [], language = 'es', otherPersonName = '', apiKeyOverride = null } = {}) {
+  const cleanedTurns = Array.isArray(turns)
+    ? turns
+        .filter((t) => t && (t.text || t.userMessage || t.assistantReply))
+        .slice(-16)
+        .map((t) => {
+          if (t.text) return `${t.role === 'model' || t.role === 'assistant' ? 'IA' : 'Usuario'}: ${String(t.text).slice(0, 400)}`;
+          return `${t.userMessage ? `Usuario: ${String(t.userMessage).slice(0, 300)}` : ''}${t.assistantReply ? ` | IA: ${String(t.assistantReply).slice(0, 260)}` : ''}`;
+        })
+        .join('\n')
+    : '';
+  if (!cleanedTurns) return { summary: '' };
+  const partnerClause = String(otherPersonName || '').trim()
+    ? ` Sesión de mediación/debate con "${String(otherPersonName).trim().slice(0, 40)}".`
+    : '';
+  const sysPrompt = `Genera una micro-ficha de continuidad muy breve (máximo 4 líneas) en idioma ISO "${language}" para recordar en la próxima sesión.${partnerClause} Formato exacto:
+Tema: ...
+Emoción/Tensión: ...
+Acuerdo o tarea: ...
+Seguimiento próximo: ...`;
+  const res = await generateMultimodalReply({
+    systemPrompt: sysPrompt,
+    messages: [{ role: 'user', content: `Título: ${String(sessionTitle || 'Sesión').slice(0, 80)}\n\n${cleanedTurns}` }],
+    reasoningMode: 'fast',
+    apiKeyOverride,
+  });
+  return { summary: res.reply };
+}
+
+function cleanTextForSpeech(rawText = '') {
+  let clean = String(rawText || '')
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/`([^`]+)`/g, '$1')
+    .replace(/\[\[ACTION:[^\]]+\]\]/g, '')
+    .replace(/^#{1,6}\s*/gm, '')
+    .replace(/^\s*[-*•]\s+/gm, '')
+    .replace(/\*\*/g, '')
+    .replace(/\*/g, '')
+    .replace(/_{1,3}/g, '')
+    .replace(/={3,}|-{3,}/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  if (clean.length > 2600) {
+    const slice = clean.slice(0, 2600);
+    const lastStop = Math.max(slice.lastIndexOf('. '), slice.lastIndexOf('? '), slice.lastIndexOf('! '));
+    clean = (lastStop > 400 ? slice.slice(0, lastStop + 1) : slice).trim();
+  }
+  return clean;
+}
+
+function wrapPcm16ToWav(pcmBuffer, sampleRate = 24000, channels = 1) {
+  const dataSize = pcmBuffer.length;
+  const header = Buffer.alloc(44);
+  const byteRate = sampleRate * channels * 2;
+  const blockAlign = channels * 2;
+
+  header.write('RIFF', 0);
+  header.writeUInt32LE(36 + dataSize, 4);
+  header.write('WAVE', 8);
+  header.write('fmt ', 12);
+  header.writeUInt32LE(16, 16); // PCM chunk size
+  header.writeUInt16LE(1, 20); // PCM format
+  header.writeUInt16LE(channels, 22);
+  header.writeUInt32LE(sampleRate, 24);
+  header.writeUInt32LE(byteRate, 28);
+  header.writeUInt16LE(blockAlign, 32);
+  header.writeUInt16LE(16, 34); // bits per sample
+  header.write('data', 36);
+  header.writeUInt32LE(dataSize, 40);
+
+  return Buffer.concat([header, pcmBuffer]);
+}
+
+function mapGeminiVoiceToOpenAi(voiceName) {
+  const v = String(voiceName || '').toLowerCase();
+  if (v === 'aoede' || v === 'leda') return 'shimmer';
+  if (v === 'kore' || v === 'zephyr') return 'nova';
+  if (v === 'puck') return 'alloy';
+  if (v === 'fenrir' || v === 'charon') return 'onyx';
+  if (v === 'orus') return 'echo';
+  return 'nova';
+}
+
+/**
+ * Síntesis neuronal de voz (Gemini TTS principal + OpenAI TTS respaldo automático).
+ * Nunca devuelve TTS robótico del sistema.
+ */
+async function synthesizeNeuralSpeech({ text = '', voiceName = 'Aoede', language = 'es', apiKeyOverride = null } = {}) {
+  const cleanText = cleanTextForSpeech(text);
+  if (!cleanText) {
+    const err = new Error('Se requiere texto para leer en voz alta.');
+    err.statusCode = 400;
+    err.code = 'EMPTY_TEXT';
+    throw err;
+  }
+
+  const resolvedVoice = sanitizeVoiceName(voiceName);
+  const geminiKey = (apiKeyOverride || env.geminiApiKey || '').trim();
+  const openAiKey = (process.env.OPENAI_API_KEY || env.openAiApiKey || '').trim();
+  const validOpenAiKey = openAiKey && !openAiKey.startsWith('key_') ? openAiKey : '';
+
+  if (!geminiKey && !validOpenAiKey) {
+    const err = new Error('Servicio de voz neuronal no configurado en el servidor.');
+    err.statusCode = 503;
+    err.code = 'TTS_NOT_CONFIGURED';
+    throw err;
+  }
+
+  let lastError = null;
+
+  if (geminiKey) {
+    const ttsModels = [...new Set([
+      env.geminiTtsModel || 'gemini-3.8-flash-lite-tts',
+      'gemini-3.8-flash-tts',
+      'gemini-2.5-flash-preview-tts',
+    ].filter(Boolean))];
+
+    for (const model of ttsModels) {
+      try {
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
+        const payload = {
+          contents: [
+            {
+              role: 'user',
+              parts: [
+                {
+                  text: `Lee el siguiente texto en voz alta con tono cálido, natural, humano y fluido en su idioma original (${language || 'es'}), sin añadir comentarios:\n\n${cleanText}`,
+                },
+              ],
+            },
+          ],
+          generationConfig: {
+            responseModalities: ['AUDIO'],
+            speechConfig: {
+              voiceConfig: {
+                prebuiltVoiceConfig: {
+                  voiceName: resolvedVoice,
+                },
+              },
+            },
+          },
+        };
+        const response = await axios.post(url, payload, {
+          headers: {
+            'Content-Type': 'application/json',
+            'x-goog-api-key': geminiKey,
+          },
+          timeout: 45000,
+        });
+
+        const parts = response.data?.candidates?.[0]?.content?.parts || [];
+        const audioPart = parts.find((p) => p?.inlineData?.data);
+        if (audioPart && audioPart.inlineData.data) {
+          const rawMime = String(audioPart.inlineData.mimeType || 'audio/wav').toLowerCase();
+          const rawData = String(audioPart.inlineData.data);
+          if ((rawMime.includes('l16') || rawMime.includes('pcm')) && !rawMime.includes('wav')) {
+            const rateMatch = rawMime.match(/rate=(\d+)/i);
+            const sampleRate = rateMatch ? parseInt(rateMatch[1], 10) : 24000;
+            const pcmBuffer = Buffer.from(rawData, 'base64');
+            const wavBuffer = wrapPcm16ToWav(pcmBuffer, sampleRate > 0 ? sampleRate : 24000, 1);
+            return {
+              audioBase64: wavBuffer.toString('base64'),
+              mimeType: 'audio/wav',
+              voiceName: resolvedVoice,
+              model,
+            };
+          }
+          return {
+            audioBase64: rawData,
+            mimeType: rawMime.includes('mpeg') || rawMime.includes('mp3') ? 'audio/mpeg' : 'audio/wav',
+            voiceName: resolvedVoice,
+            model,
+          };
+        }
+        lastError = new Error(`Respuesta de audio vacía de ${model}`);
+      } catch (err) {
+        lastError = err;
+        const status = err.response?.status;
+        if (status === 401 || status === 403 || status === 429) {
+          break;
+        }
+      }
+    }
+  }
+
+  if (validOpenAiKey) {
+    const openAiVoice = mapGeminiVoiceToOpenAi(resolvedVoice);
+    const ttsModels = ['gpt-4o-mini-tts', 'tts-1'];
+    for (const model of ttsModels) {
+      try {
+        const res = await axios.post(
+          'https://api.openai.com/v1/audio/speech',
+          {
+            model,
+            input: cleanText,
+            voice: openAiVoice,
+            response_format: 'mp3',
+          },
+          {
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${validOpenAiKey}`,
+            },
+            responseType: 'arraybuffer',
+            timeout: 45000,
+          }
+        );
+        const buf = Buffer.from(res.data);
+        if (buf.length > 0) {
+          return {
+            audioBase64: buf.toString('base64'),
+            mimeType: 'audio/mpeg',
+            voiceName: resolvedVoice,
+            model,
+          };
+        }
+      } catch (err) {
+        lastError = err;
+        const status = err.response?.status;
+        if (status === 401 || status === 403) break;
+      }
+    }
+  }
+
+  const outErr = new Error(
+    lastError?.response?.data?.error?.message ||
+      lastError?.message ||
+      'No se pudo sintetizar la voz en este momento.'
+  );
+  outErr.statusCode = lastError?.response?.status || 502;
+  outErr.code = 'TTS_UPSTREAM_ERROR';
+  throw outErr;
+}
+
+async function analyzeConversationDynamics(opts = {}) {
+  return clinicalBrain.analyzeConversationDynamics(generateMultimodalReply, opts);
+}
+
+async function evaluateRoleplaySession(opts = {}) {
+  return clinicalBrain.evaluateRoleplaySession(generateMultimodalReply, opts);
+}
+
+async function runSemanticHistorySearch(opts = {}) {
+  return clinicalBrain.runSemanticHistorySearch(generateMultimodalReply, opts);
+}
+
+async function generateAmbientConsultationReport(opts = {}) {
+  return clinicalBrain.generateAmbientConsultationReport(generateMultimodalReply, opts);
+}
+
+async function reflectFutureCapsule(opts = {}) {
+  return clinicalBrain.reflectFutureCapsule(generateMultimodalReply, opts);
+}
+
 module.exports = {
   getQuotaStatus,
   consumeQuota,
@@ -875,6 +1334,20 @@ module.exports = {
   streamMultimodalReply,
   createLiveVoiceToken,
   buildLiveSystemPrompt,
+  generateClinicalSoap,
+  analyzeCognitiveDistortions,
+  generateSessionContinuitySummary,
+  analyzeConversationDynamics,
+  evaluateRoleplaySession,
+  runSemanticHistorySearch,
+  generateAmbientConsultationReport,
+  reflectFutureCapsule,
+  synthesizeNeuralSpeech,
+  wrapPcm16ToWav,
+  detectReasoningComplexity,
+  sanitizeVoiceName,
+  sanitizeAssistantStyle,
   sanitizeAssistantName,
+  LIVE_VOICES,
   AUREA_BASE_SYSTEM_PROMPT,
 };

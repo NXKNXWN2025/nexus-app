@@ -4,6 +4,7 @@ import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.filled.Close
@@ -27,6 +28,7 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.automirrored.outlined.VolumeUp
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Person
@@ -54,7 +56,19 @@ import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.Balance
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Air
 import androidx.compose.material.icons.outlined.Cameraswitch
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.Mic
+import androidx.compose.material.icons.outlined.MicOff
+import androidx.compose.material.icons.outlined.Pause
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.StopCircle
+import androidx.compose.material.icons.outlined.Videocam
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.platform.LocalClipboardManager
@@ -88,7 +102,7 @@ import com.google.accompanist.permissions.ExperimentalPermissionsApi
 import com.google.accompanist.permissions.isGranted
 import java.io.File
 
-@OptIn(ExperimentalPermissionsApi::class, ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalPermissionsApi::class, ExperimentalMaterial3Api::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun ConsoleScreen(
     paddingValues: PaddingValues = PaddingValues(0.dp),
@@ -115,6 +129,7 @@ fun ConsoleScreen(
     val liveStatus by viewModel.liveStatus.collectAsState()
     val liveSessionTitle by viewModel.liveSessionTitle.collectAsState()
     val aiAssistantName by viewModel.aiAssistantName.collectAsState()
+    val aiVoiceName by viewModel.aiVoiceName.collectAsState()
     val liveUserTranscript by viewModel.liveUserTranscript.collectAsState()
     val liveAiTranscript by viewModel.liveAiTranscript.collectAsState()
     val liveError by viewModel.liveError.collectAsState()
@@ -129,9 +144,20 @@ fun ConsoleScreen(
     val detectedSpeakerLabel by viewModel.detectedSpeakerLabel.collectAsState()
     val isCalibratingVoice by viewModel.isCalibratingVoice.collectAsState()
     val calibrationProgress by viewModel.calibrationProgress.collectAsState()
+    val calibrationStatusMessage by viewModel.calibrationStatusMessage.collectAsState()
     val hasVoiceCalibration by viewModel.hasVoiceCalibration.collectAsState()
+    val debateTensionLevel by viewModel.debateTensionLevel.collectAsState()
+    val calmPauseSecondsRemaining by viewModel.calmPauseSecondsRemaining.collectAsState()
+    val thoughtAnalysisResult by viewModel.thoughtAnalysisResult.collectAsState()
+    val isAnalyzingThoughts by viewModel.isAnalyzingThoughts.collectAsState()
+    val realSoapResult by viewModel.realSoapResult.collectAsState()
+    val isGeneratingSoap by viewModel.isGeneratingSoap.collectAsState()
     val rmsLevel by viewModel.rmsLevel.collectAsState()
     val isAudioPlaying by viewModel.isAudioPlaying.collectAsState()
+    val speakingMessageId by viewModel.speakingMessageId.collectAsState()
+    val loadingAudioMessageId by viewModel.loadingAudioMessageId.collectAsState()
+    val socraticMirrorEnabled by viewModel.socraticMirrorEnabled.collectAsState()
+    val vocalProsodyLabel by viewModel.vocalProsodyLabel.collectAsState()
     val showQuotaLimitAlert by viewModel.showQuotaLimitAlert.collectAsState()
     var drawerSearch by remember { mutableStateOf("") }
     var renameThreadTarget by remember { mutableStateOf<com.example.ai.ChatThread?>(null) }
@@ -395,7 +421,43 @@ fun ConsoleScreen(
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
                 )
-                Spacer(Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 6.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Color(0xFF141416))
+                        .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(12.dp))
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                        val mLang = com.example.ui.i18n.LocalNexusStrings.current.langCode
+                        Text(
+                            com.example.ui.i18n.tr(mLang, "Espejo Socrático", "Socratic Mirror"),
+                            color = Color.White,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            com.example.ui.i18n.tr(mLang, "Detecta contradicciones y puntos ciegos", "Detects blind spots & contradictions"),
+                            color = Color.White.copy(alpha = 0.55f),
+                            fontSize = 10.sp
+                        )
+                    }
+                    Switch(
+                        checked = socraticMirrorEnabled,
+                        onCheckedChange = { viewModel.setSocraticMirrorEnabled(it) },
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = Color.Black,
+                            checkedTrackColor = Color.White,
+                            uncheckedThumbColor = Color.White,
+                            uncheckedTrackColor = Color(0xFF2B2B2B)
+                        )
+                    )
+                }
+                Spacer(Modifier.height(4.dp))
 
                 val filteredThreads = remember(threads, drawerSearch) {
                     val q = drawerSearch.trim()
@@ -641,72 +703,136 @@ fun ConsoleScreen(
                     .imePadding()
                     .background(Color.Black)
             ) {
-                // ChatGPT-5 Minimal Top Bar (Menu | Mode Selector | New Chat)
+                // Barra superior minimalista editorial: [=]   Ψ NEXUS / Asistente Clínico   [📝]
+                val headerLang = com.example.ui.i18n.LocalNexusStrings.current.langCode
+                val brandHeaderTitle = remember(aiAssistantName) {
+                    val trimmed = aiAssistantName.trim()
+                    if (trimmed.isEmpty() || trimmed.equals("Áurea", ignoreCase = true) || trimmed.equals("Nexus", ignoreCase = true)) {
+                        "NEXUS"
+                    } else {
+                        trimmed.uppercase()
+                    }
+                }
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .background(Color.Black)
-                        .padding(top = 6.dp, bottom = 6.dp, start = 8.dp, end = 8.dp),
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     IconButton(onClick = { scope.launch { drawerState.open() } }) {
-                        Icon(Icons.Default.Menu, contentDescription = "Conversaciones", tint = Color.White, modifier = Modifier.size(22.dp))
+                        androidx.compose.foundation.Canvas(modifier = Modifier.size(20.dp)) {
+                            val strokeW = 1.9.dp.toPx()
+                            drawLine(
+                                color = Color.White,
+                                start = androidx.compose.ui.geometry.Offset(1.dp.toPx(), size.height * 0.34f),
+                                end = androidx.compose.ui.geometry.Offset(size.width - 1.dp.toPx(), size.height * 0.34f),
+                                strokeWidth = strokeW,
+                                cap = androidx.compose.ui.graphics.StrokeCap.Round
+                            )
+                            drawLine(
+                                color = Color.White,
+                                start = androidx.compose.ui.geometry.Offset(1.dp.toPx(), size.height * 0.68f),
+                                end = androidx.compose.ui.geometry.Offset(size.width * 0.70f, size.height * 0.68f),
+                                strokeWidth = strokeW,
+                                cap = androidx.compose.ui.graphics.StrokeCap.Round
+                            )
+                        }
                     }
-                    
-                    // Título sobrio y profesional estilo ChatGPT 5 (sin menú de sub-agentes)
-                    Text(
-                        text = if (isProfessionalMode) "Nexus Pro" else "Nexus",
-                        color = Color.White,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        letterSpacing = (-0.2).sp
-                    )
 
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Row(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(16.dp))
-                                .background(Color(0xFF1A1A1A))
-                                .border(1.dp, Color(0xFF333333), RoundedCornerShape(16.dp))
-                                .clickable {
-                                    hapticFeedback.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
-                                    if (audioPermissionState.status.isGranted) {
-                                        viewModel.startLiveSession()
-                                    } else {
-                                        aureaPermissionLauncher.launch(android.Manifest.permission.RECORD_AUDIO)
-                                    }
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable {
+                                hapticFeedback.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                                viewModel.stopAudio()
+                                if (audioPermissionState.status.isGranted) {
+                                    viewModel.startLiveSession()
+                                } else {
+                                    aureaPermissionLauncher.launch(android.Manifest.permission.RECORD_AUDIO)
                                 }
-                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                            }
+                            .padding(horizontal = 10.dp, vertical = 2.dp)
+                    ) {
+                        Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Icon(
-                                imageVector = Icons.Default.GraphicEq,
-                                contentDescription = aiAssistantName,
-                                tint = Color.White,
-                                modifier = Modifier.size(15.dp)
+                            Text(
+                                text = "Ψ",
+                                color = Color.White,
+                                fontSize = 22.sp,
+                                fontFamily = FontFamily.Serif
                             )
                             Text(
-                                text = aiAssistantName,
+                                text = brandHeaderTitle,
                                 color = Color.White,
-                                fontSize = 12.sp,
+                                fontSize = 17.sp,
                                 fontWeight = FontWeight.SemiBold,
+                                letterSpacing = 3.sp,
                                 maxLines = 1
                             )
                         }
-                        IconButton(onClick = { viewModel.createNewThread() }) {
-                            Icon(
-                                imageVector = Icons.Default.Edit,
-                                contentDescription = "Nueva conversación",
-                                tint = Color.White,
-                                modifier = Modifier.size(20.dp)
+                        Text(
+                            text = com.example.ui.i18n.tr(
+                                headerLang,
+                                "Asistente Clínico",
+                                "Clinical Assistant",
+                                "Klinischer Assistent",
+                                "Assistant Clinique",
+                                "Assistente Clínico",
+                                "Assistente Clinico"
+                            ),
+                            color = Color.White.copy(alpha = 0.55f),
+                            fontSize = 11.sp,
+                            maxLines = 1
+                        )
+                    }
+
+                    IconButton(onClick = {
+                        viewModel.stopAudio()
+                        viewModel.createNewThread()
+                    }) {
+                        androidx.compose.foundation.Canvas(modifier = Modifier.size(20.dp)) {
+                            val strokeW = 1.65.dp.toPx()
+                            val pad = 1.5.dp.toPx()
+                            val boxSize = size.width - pad * 2
+                            // Cuadrado redondeado abierto en la esquina superior derecha
+                            val r = 4.dp.toPx()
+                            val path = androidx.compose.ui.graphics.Path().apply {
+                                moveTo(pad + boxSize * 0.55f, pad)
+                                lineTo(pad + r, pad)
+                                quadraticTo(pad, pad, pad, pad + r)
+                                lineTo(pad, pad + boxSize - r)
+                                quadraticTo(pad, pad + boxSize, pad + r, pad + boxSize)
+                                lineTo(pad + boxSize - r, pad + boxSize)
+                                quadraticTo(pad + boxSize, pad + boxSize, pad + boxSize, pad + boxSize - r)
+                                lineTo(pad + boxSize, pad + boxSize * 0.45f)
+                            }
+                            drawPath(
+                                path = path,
+                                color = Color.White,
+                                style = androidx.compose.ui.graphics.drawscope.Stroke(
+                                    width = strokeW,
+                                    cap = androidx.compose.ui.graphics.StrokeCap.Round,
+                                    join = androidx.compose.ui.graphics.StrokeJoin.Round
+                                )
+                            )
+                            // Lápiz diagonal
+                            drawLine(
+                                color = Color.White,
+                                start = androidx.compose.ui.geometry.Offset(size.width * 0.42f, size.height * 0.58f),
+                                end = androidx.compose.ui.geometry.Offset(size.width - pad, pad),
+                                strokeWidth = strokeW,
+                                cap = androidx.compose.ui.graphics.StrokeCap.Round
                             )
                         }
                     }
                 }
 
-                Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(Color(0xFF111111)))
+                Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.08f)))
 
                 // Audio Stop Overlay
                 if (isAudioPlaying) {
@@ -896,14 +1022,17 @@ fun ConsoleScreen(
                                 key = { _, msg -> msg.id }
                             ) { index, message ->
                                 val isStreamingThis = streamingMessageId != null && message.id == streamingMessageId
-                                val isLastAiMessage = index == visibleMessages.lastIndex && !message.isUser && !isStreamingThis
+                                val hasPrecedingUser = !message.isUser && (0 until index).any { visibleMessages[it].isUser }
                                 ChatBubbleUI(
                                     message = message,
                                     isStreaming = isStreamingThis,
                                     userName = userName,
                                     profileImgPath = profileImagePath,
-                                    showRegenerate = isLastAiMessage,
-                                    onRegenerate = { viewModel.regenerateLastResponse() },
+                                    showRegenerate = hasPrecedingUser && !isStreamingThis,
+                                    isSpeakingThis = speakingMessageId == message.id,
+                                    isLoadingSpeechThis = loadingAudioMessageId == message.id,
+                                    onToggleSpeak = { viewModel.toggleSpeakMessage(message.id, message.text) },
+                                    onRegenerate = { viewModel.regenerateMessage(message.id) },
                                     onReplyWithImage = { uriAsString -> appendSelectedUris(listOf(Uri.parse(uriAsString))) }
                                 )
                             }
@@ -956,15 +1085,15 @@ fun ConsoleScreen(
 
                 }
 
-                    // ChatGPT-5 Pill Input Field (Text + Image/PDF/Audio + Voice)
+                    // Cápsula inferior flotante minimalista (texto + adjuntos + único botón blanco de ondas)
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 12.dp)
-                            .clip(RoundedCornerShape(26.dp))
-                            .border(1.dp, Color(0xFF2A2A2A), RoundedCornerShape(26.dp))
-                            .background(Color(0xFF141414))
-                            .padding(horizontal = 10.dp, vertical = 8.dp)
+                            .padding(horizontal = 14.dp, vertical = 10.dp)
+                            .clip(RoundedCornerShape(28.dp))
+                            .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(28.dp))
+                            .background(Color(0xFF121214))
+                            .padding(start = 14.dp, end = 6.dp, top = 6.dp, bottom = 6.dp)
                     ) {
                         // Multi-Attachment Preview Strip (hasta 15 archivos)
                         if (selectedFiles.isNotEmpty()) {
@@ -1235,16 +1364,15 @@ fun ConsoleScreen(
                                                 }
                                             }
                                         } else {
-                                            // Campo de entrada de texto normal + Botón '+' multimodal estilo ChatGPT 5
+                                            // Campo de entrada limpio + '+' minimalista sin círculo pesado
                                             Row(
                                                 verticalAlignment = Alignment.CenterVertically,
                                                 modifier = Modifier.fillMaxWidth()
                                             ) {
                                                 Box(
                                                     modifier = Modifier
-                                                        .size(36.dp)
+                                                        .size(34.dp)
                                                         .clip(CircleShape)
-                                                        .background(Color(0xFF222222))
                                                         .clickable {
                                                             showAttachSheet = true
                                                         },
@@ -1252,17 +1380,17 @@ fun ConsoleScreen(
                                                 ) {
                                                     Icon(
                                                         imageVector = Icons.Default.Add,
-                                                        contentDescription = "Adjuntar imagen, documento o audio",
-                                                        tint = Color.White,
-                                                        modifier = Modifier.size(20.dp)
+                                                        contentDescription = "Adjuntar imagen, documento o voz en vivo",
+                                                        tint = Color.White.copy(alpha = 0.78f),
+                                                        modifier = Modifier.size(22.dp)
                                                     )
                                                 }
-                                                Spacer(modifier = Modifier.width(10.dp))
+                                                Spacer(modifier = Modifier.width(8.dp))
                                                 BasicTextField(
                                                     value = inputText,
                                                     onValueChange = { inputText = it },
                                                     modifier = Modifier.weight(1f).padding(vertical = 10.dp, horizontal = 2.dp),
-                                                    textStyle = Typography.bodyLarge.copy(color = Color.White, lineHeight = 24.sp),
+                                                    textStyle = Typography.bodyLarge.copy(color = Color.White, lineHeight = 23.sp, fontSize = 16.sp),
                                                     cursorBrush = SolidColor(Color.White),
                                                     keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
                                                         imeAction = androidx.compose.ui.text.input.ImeAction.Send
@@ -1273,9 +1401,21 @@ fun ConsoleScreen(
                                                     decorationBox = { innerTextField ->
                                                         val strings = com.example.ui.i18n.LocalNexusStrings.current
                                                         if (inputText.isEmpty() && selectedFiles.isEmpty()) {
-                                                            Text(strings.chatInputPlaceholder, color = Color(0xFFAAAAAA), style = Typography.bodyLarge)
+                                                            Text(
+                                                                com.example.ui.i18n.tr(
+                                                                    strings.langCode,
+                                                                    "Escribe a $brandHeaderTitle...",
+                                                                    "Message $brandHeaderTitle...",
+                                                                    "Nachricht an $brandHeaderTitle...",
+                                                                    "Écrivez à $brandHeaderTitle...",
+                                                                    "Escreva para $brandHeaderTitle...",
+                                                                    "Scrivi a $brandHeaderTitle..."
+                                                                ),
+                                                                color = Color.White.copy(alpha = 0.46f),
+                                                                style = Typography.bodyLarge.copy(fontSize = 16.sp)
+                                                            )
                                                         } else if (inputText.isEmpty() && selectedFiles.isNotEmpty()) {
-                                                            Text(strings.chatAttachPlaceholder, color = Color(0xFFAAAAAA), style = Typography.bodyLarge)
+                                                            Text(strings.chatAttachPlaceholder, color = Color.White.copy(alpha = 0.46f), style = Typography.bodyLarge.copy(fontSize = 16.sp))
                                                         }
                                                         innerTextField()
                                                     }
@@ -1324,33 +1464,45 @@ fun ConsoleScreen(
                                                 )
                                             }
                                         } else {
-                                            // Único botón circular blanco estilo ChatGPT 5 para grabar y enviar audio directo a la IA
+                                            // Único botón circular blanco con líneas verticales (tap: nota de voz, mantener: voz en vivo)
                                             Box(
                                                 modifier = Modifier
-                                                    .size(36.dp)
+                                                    .size(40.dp)
                                                     .clip(CircleShape)
                                                     .background(Color.White)
-                                                    .clickable {
-                                                        hapticFeedback.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
-                                                        if (audioPermissionState.status.isGranted) {
-                                                            if (isRecording) {
-                                                                viewModel.stopRecording()
-                                                                isRecordingLocked = false
+                                                    .combinedClickable(
+                                                        onClick = {
+                                                            hapticFeedback.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                                                            if (audioPermissionState.status.isGranted) {
+                                                                if (isRecording) {
+                                                                    viewModel.stopRecording()
+                                                                    isRecordingLocked = false
+                                                                } else {
+                                                                    viewModel.stopAudio()
+                                                                    isRecordingLocked = true
+                                                                    viewModel.startRecording()
+                                                                }
                                                             } else {
-                                                                isRecordingLocked = true
-                                                                viewModel.startRecording()
+                                                                audioPermissionState.launchPermissionRequest()
                                                             }
-                                                        } else {
-                                                            audioPermissionState.launchPermissionRequest()
+                                                        },
+                                                        onLongClick = {
+                                                            hapticFeedback.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                                                            viewModel.stopAudio()
+                                                            if (audioPermissionState.status.isGranted) {
+                                                                viewModel.startLiveSession()
+                                                            } else {
+                                                                aureaPermissionLauncher.launch(android.Manifest.permission.RECORD_AUDIO)
+                                                            }
                                                         }
-                                                    },
+                                                    ),
                                                 contentAlignment = Alignment.Center
                                             ) {
                                                 Icon(
                                                     imageVector = if (isRecording) Icons.Default.Stop else Icons.Default.GraphicEq,
-                                                    contentDescription = if (isRecording) "Detener y enviar audio" else "Grabar audio",
+                                                    contentDescription = if (isRecording) "Detener y enviar audio" else "Grabar audio o mantener para voz en vivo",
                                                     tint = Color.Black,
-                                                    modifier = Modifier.size(20.dp)
+                                                    modifier = Modifier.size(21.dp)
                                                 )
                                             }
                                         }
@@ -1443,28 +1595,37 @@ fun ConsoleScreen(
                             .padding(14.dp)
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            val transcriptLines = listOf(
-                                Pair("17:19:09 [PACIENTE VIRTUAL]", "He sentido altos picos de ansiedad reactiva desde ayer con mucha opresión torácica."),
-                                Pair("17:19:20 [TERAPEUTA NEXUS]", "Entiendo la angustia física de esa activación. Intentemos de-escalar mediante un protocolo rítmico."),
-                                Pair("17:19:35 [PACIENTE VIRTUAL]", "Siento que me falta el aire... Mis pensamientos van a mil por hora pensando en lo peor..."),
-                                Pair("17:19:50 [TERAPEUTA NEXUS]", "Ese es el paroxismo autonómico clásico de la crisis de pánico. Mantén el foco en la espiración prolongada.")
-                            )
-                            transcriptLines.forEach { (sender, text) ->
-                                Column {
-                                    Text(
-                                        sender,
-                                        color = if (sender.contains("NEXUS")) Color.White else Color.LightGray,
-                                        fontSize = 9.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        fontFamily = FontFamily.Monospace
-                                    )
-                                    Spacer(modifier = Modifier.height(2.dp))
-                                    Text(
-                                        text,
-                                        color = Color.White,
-                                        fontSize = 11.sp,
-                                        lineHeight = 16.sp
-                                    )
+                            val realTranscriptLines = messages
+                                .filter { !it.isSystemLog && it.text.isNotBlank() }
+                                .takeLast(12)
+                                .map { msg ->
+                                    val label = if (msg.isUser) "USUARIO" else aiAssistantName.uppercase()
+                                    label to msg.text
+                                }
+                            if (realTranscriptLines.isEmpty()) {
+                                Text(
+                                    com.example.ui.i18n.tr(com.example.ui.i18n.LocalNexusStrings.current.langCode, "Aún no hay diálogo en esta sesión.", "No dialogue in this session yet."),
+                                    color = Color.Gray,
+                                    fontSize = 11.sp
+                                )
+                            } else {
+                                realTranscriptLines.forEach { (sender, text) ->
+                                    Column {
+                                        Text(
+                                            sender,
+                                            color = if (sender == "USUARIO") Color.LightGray else Color.White,
+                                            fontSize = 9.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            fontFamily = FontFamily.Monospace
+                                        )
+                                        Spacer(modifier = Modifier.height(2.dp))
+                                        Text(
+                                            text,
+                                            color = Color.White,
+                                            fontSize = 11.sp,
+                                            lineHeight = 16.sp
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -1482,24 +1643,25 @@ fun ConsoleScreen(
                     )
                     Spacer(modifier = Modifier.height(8.dp))
 
-                    if (soapReportText.isEmpty()) {
+                    val activeSoapText = realSoapResult ?: soapReportText
+                    if (isGeneratingSoap) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.padding(vertical = 12.dp)
+                        ) {
+                            CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
+                            Text(
+                                com.example.ui.i18n.tr(com.example.ui.i18n.LocalNexusStrings.current.langCode, "Generando nota SOAP real...", "Generating real SOAP note..."),
+                                color = Color.White.copy(alpha = 0.8f),
+                                fontSize = 12.sp
+                            )
+                        }
+                    } else if (activeSoapText.isEmpty()) {
                         Button(
                             onClick = {
                                 hapticFeedback.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
-                                soapReportText = """
-                                    === EVOLUCIÓN CLÍNICA MULTI-AXIAL (SOAP) ===
-                                    FECHA DE REGISTRO: ${java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss").format(java.util.Date())}
-                                    DOCUMENTO GENERADO POR: NEXUS COGNITIVE CORE v2.5
-                                    
-                                    [S] SUBJETIVO: El paciente describe opresión torácica subjetiva recurrente acoplada con rumiaciones aceleradas e ideación catastrófica sobre su integridad física.
-                                    
-                                    [O] OBJETIVO: Tono conversacional fluctuante capturado mediante entrada de micrófono. LiveVision HUD en local reporta regular parpadeo cognitivo y tensión moderada (18%) de fibras mandibulares durante el paroxismo verbal.
-                                    
-                                    [A] ANÁLISIS: Cuadro semiológico compatible con Trastorno de Pánico Autonómico Agudo con componentes de hiperventilación compensatoria. Se descartan causas orgánicas inmediatas ante respuesta psicofisiológica guiada.
-                                    
-                                    [P] PLAN: Respiración guiada en Bienestar (4-7-8), anclaje 5-4-3-2-1 y registro en diario personal.
-                                    ========================================
-                                """.trimIndent()
+                                viewModel.generateRealSoapFromCurrentThread()
                             },
                             modifier = Modifier.fillMaxWidth(),
                             colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color.Black),
@@ -1507,7 +1669,7 @@ fun ConsoleScreen(
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Icon(imageVector = Icons.Default.Description, contentDescription = null, tint = Color.Black)
-                                Text(com.example.ui.i18n.tr(com.example.ui.i18n.LocalNexusStrings.current.langCode, "AUTOGENERAR PROTOCOLO SOAP", "AUTO-GENERATE SOAP PROTOCOL", "SOAP-PROTOKOLL ERSTELLEN", "GÉNÉRER LE PROTOCOLE SOAP", "GERAR PROTOCOLO SOAP", "GENERA PROTOCOLLO SOAP"), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                Text(com.example.ui.i18n.tr(com.example.ui.i18n.LocalNexusStrings.current.langCode, "GENERAR NOTA SOAP REAL", "GENERATE REAL SOAP NOTE", "ECHTE SOAP-NOTIZ ERSTELLEN", "GÉNÉRER NOTE SOAP RÉELLE", "GERAR NOTA SOAP REAL", "GENERA NOTA SOAP REALE"), fontSize = 11.sp, fontWeight = FontWeight.Bold)
                             }
                         }
                     } else {
@@ -1520,7 +1682,7 @@ fun ConsoleScreen(
                         ) {
                             Column {
                                 Text(
-                                    soapReportText,
+                                    activeSoapText,
                                     color = Color.White,
                                     fontSize = 10.sp,
                                     fontFamily = FontFamily.Monospace,
@@ -1531,7 +1693,7 @@ fun ConsoleScreen(
                                     onClick = {
                                         hapticFeedback.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
                                         val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                                        val clip = android.content.ClipData.newPlainText("Protocolo SOAP", soapReportText)
+                                        val clip = android.content.ClipData.newPlainText("Protocolo SOAP", activeSoapText)
                                         clipboard.setPrimaryClip(clip)
                                         viewModel.triggerInAppNotification("Copiado con Éxito", "El protocolo SOAP se ha guardado en el portapapeles.")
                                     },
@@ -1571,6 +1733,32 @@ fun ConsoleScreen(
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.padding(bottom = 4.dp)
                 )
+
+                // 0. Chat de voz en vivo
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(SurfaceElevated)
+                        .clickable {
+                            showAttachSheet = false
+                            viewModel.stopAudio()
+                            if (audioPermissionState.status.isGranted) {
+                                viewModel.startLiveSession()
+                            } else {
+                                aureaPermissionLauncher.launch(android.Manifest.permission.RECORD_AUDIO)
+                            }
+                        }
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(Icons.Default.GraphicEq, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(14.dp))
+                    Column {
+                        Text(com.example.ui.i18n.tr(strings.langCode, "Chat de voz en vivo", "Live voice chat", "Live-Sprachchat", "Chat vocal en direct", "Chat de voz ao vivo", "Chat vocale live"), color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                        Text(com.example.ui.i18n.tr(strings.langCode, "Habla en tiempo real con voz neuronal", "Talk in real time with neural voice", "Echtzeit-Gespräch mit KI-Stimme", "Parlez en temps réel avec voix neuronale", "Fale em tempo real com voz neural", "Parla in tempo reale con voce neurale"), color = TextSecondary, fontSize = 12.sp)
+                    }
+                }
 
                 // 1. Fotos / Galería
                 Row(
@@ -1676,6 +1864,7 @@ fun ConsoleScreen(
     ) {
         AureaLiveVoiceOverlay(
             assistantName = aiAssistantName,
+            aiVoiceName = aiVoiceName,
             sessionTitle = liveSessionTitle,
             isConnecting = isLiveConnecting,
             isReconnecting = isLiveReconnecting,
@@ -1697,7 +1886,11 @@ fun ConsoleScreen(
             detectedSpeakerLabel = detectedSpeakerLabel,
             isCalibratingVoice = isCalibratingVoice,
             calibrationProgress = calibrationProgress,
+            calibrationStatusMessage = calibrationStatusMessage,
             hasVoiceCalibration = hasVoiceCalibration,
+            debateTensionLevel = debateTensionLevel,
+            calmPauseSecondsRemaining = calmPauseSecondsRemaining,
+            vocalProsodyLabel = vocalProsodyLabel,
             readSpectrum = { viewModel.readLiveAudioSpectrumDecayed() },
             onRenameAssistant = { viewModel.updateAiAssistantName(it) },
             onRenameSession = { viewModel.updateLiveSessionTitle(it) },
@@ -1715,8 +1908,50 @@ fun ConsoleScreen(
             onStartVoiceCalibration = { viewModel.startVoiceCalibration() },
             onRequestMediationNow = { viewModel.requestTherapeuticMediationNow() },
             onRequestCaseSummary = { viewModel.requestCaseSummaryAndPlan() },
+            onStartCalmPause = { viewModel.startCalmPause30s() },
+            onCancelCalmPause = { viewModel.cancelCalmPause() },
+            onSelectVoice = { viewModel.updateLiveVoiceName(it) },
             onRetry = { viewModel.startLiveSession() },
             onClose = { viewModel.stopLiveSession() }
+        )
+    }
+
+    if (isAnalyzingThoughts || thoughtAnalysisResult != null) {
+        val tLang = com.example.ui.i18n.LocalNexusStrings.current.langCode
+        AlertDialog(
+            onDismissRequest = { viewModel.dismissThoughtAnalysis() },
+            containerColor = Color(0xFF141414),
+            title = {
+                Text(
+                    com.example.ui.i18n.tr(tLang, "Análisis cognitivo", "Thought analysis", "Gedankenanalyse", "Analyse cognitive", "Análise cognitiva", "Analisi cognitiva"),
+                    color = Color.White,
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                if (isAnalyzingThoughts) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        CircularProgressIndicator(color = Color.White, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
+                        Text(com.example.ui.i18n.tr(tLang, "Analizando pensamientos...", "Analyzing thoughts..."), color = Color.White.copy(alpha = 0.8f), fontSize = 13.sp)
+                    }
+                } else {
+                    Text(
+                        text = thoughtAnalysisResult.orEmpty(),
+                        color = Color.White,
+                        fontSize = 13.sp,
+                        lineHeight = 19.sp,
+                        modifier = Modifier.verticalScroll(rememberScrollState())
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = { viewModel.dismissThoughtAnalysis() },
+                    colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color.Black)
+                ) {
+                    Text(com.example.ui.i18n.tr(tLang, "Cerrar", "Close", "Schließen", "Fermer", "Fechar", "Chiudi"), fontWeight = FontWeight.Bold)
+                }
+            }
         )
     }
 }
@@ -1730,6 +1965,9 @@ fun ChatBubbleUI(
     userName: String,
     profileImgPath: String?,
     showRegenerate: Boolean = false,
+    isSpeakingThis: Boolean = false,
+    isLoadingSpeechThis: Boolean = false,
+    onToggleSpeak: (() -> Unit)? = null,
     onRegenerate: (() -> Unit)? = null,
     onReplyWithImage: ((String) -> Unit)? = null
 ) {
@@ -1864,12 +2102,12 @@ fun ChatBubbleUI(
                         modifier = Modifier
                             .widthIn(max = 310.dp)
                             .clip(RoundedCornerShape(20.dp))
-                            .background(Color(0xFF212121))
-                            .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(20.dp))
-                            .padding(horizontal = 15.dp, vertical = 10.dp)
+                            .background(Color(0xFF1A1A1C))
+                            .border(1.dp, Color.White.copy(alpha = 0.09f), RoundedCornerShape(20.dp))
+                            .padding(horizontal = 16.dp, vertical = 12.dp)
                     ) {
                         SelectionContainer {
-                            Text(text = message.text, style = textStyle, color = Color.White)
+                            Text(text = message.text, style = textStyle.copy(fontSize = 15.5.sp), color = Color.White)
                         }
                     }
                 }
@@ -1878,9 +2116,9 @@ fun ChatBubbleUI(
                     modifier = Modifier
                         .widthIn(max = 310.dp)
                         .clip(RoundedCornerShape(20.dp))
-                        .background(Color(0xFF212121))
-                        .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(20.dp))
-                        .padding(horizontal = 15.dp, vertical = 10.dp)
+                        .background(Color(0xFF1A1A1C))
+                        .border(1.dp, Color.White.copy(alpha = 0.09f), RoundedCornerShape(20.dp))
+                        .padding(horizontal = 16.dp, vertical = 12.dp)
                 ) {
                     if (allMimes.isNotEmpty() || allUris.isNotEmpty()) {
                         if (allUris.size > 1) {
@@ -1970,101 +2208,158 @@ fun ChatBubbleUI(
             }
         }
     } else {
-        Column(
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 12.dp)
+                .padding(horizontal = 18.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.Top,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            if (isTypingIndicator) {
-                val infiniteTransition = rememberInfiniteTransition(label = "chatgpt_typing")
-                val dotScale by infiniteTransition.animateFloat(
-                    initialValue = 0.78f,
-                    targetValue = 1.15f,
-                    animationSpec = infiniteRepeatable(tween(650, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-                    label = "dotScale"
-                )
-                val dotAlpha by infiniteTransition.animateFloat(
-                    initialValue = 0.45f,
-                    targetValue = 1f,
-                    animationSpec = infiniteRepeatable(tween(650, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-                    label = "dotAlpha"
-                )
-                Box(
-                    modifier = Modifier
-                        .padding(vertical = 8.dp)
-                        .size(13.dp)
-                        .graphicsLayer {
-                            scaleX = dotScale
-                            scaleY = dotScale
-                        }
-                        .clip(CircleShape)
-                        .background(Color.White.copy(alpha = dotAlpha))
-                )
-            } else {
-                if (isStreaming) {
-                    ChatGptFadeInStreamText(
-                        text = message.text,
-                        textStyle = textStyle,
-                        textColor = Color(0xFFECECEC)
+            Text(
+                text = "Ψ",
+                color = Color.White.copy(alpha = 0.72f),
+                fontSize = 20.sp,
+                fontFamily = FontFamily.Serif,
+                modifier = Modifier.width(24.dp)
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                if (isTypingIndicator) {
+                    val infiniteTransition = rememberInfiniteTransition(label = "chatgpt_typing")
+                    val dotScale by infiniteTransition.animateFloat(
+                        initialValue = 0.78f,
+                        targetValue = 1.15f,
+                        animationSpec = infiniteRepeatable(tween(650, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+                        label = "dotScale"
+                    )
+                    val dotAlpha by infiniteTransition.animateFloat(
+                        initialValue = 0.45f,
+                        targetValue = 1f,
+                        animationSpec = infiniteRepeatable(tween(650, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+                        label = "dotAlpha"
+                    )
+                    Box(
+                        modifier = Modifier
+                            .padding(vertical = 8.dp)
+                            .size(12.dp)
+                            .graphicsLayer {
+                                scaleX = dotScale
+                                scaleY = dotScale
+                            }
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = dotAlpha))
                     )
                 } else {
-                    SelectionContainer {
-                        com.example.ui.components.RichMarkdownText(
+                    if (isStreaming) {
+                        ChatGptFadeInStreamText(
                             text = message.text,
-                            textStyle = textStyle,
-                            textColor = Color(0xFFECECEC),
-                            onReplyWithImage = { uriAsString ->
-                                onReplyWithImage?.invoke(uriAsString)
-                            }
+                            textStyle = textStyle.copy(fontSize = 15.5.sp, lineHeight = 23.sp),
+                            textColor = Color(0xFFEDEDED)
                         )
-                    }
-                }
-
-                if (!isStreaming) {
-                val clipboardManager = LocalClipboardManager.current
-                Spacer(modifier = Modifier.height(8.dp))
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    IconButton(
-                        onClick = { clipboardManager.setText(AnnotatedString(message.text)) },
-                        modifier = Modifier.size(30.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.ContentCopy,
-                            contentDescription = "Copiar",
-                            tint = TextTertiary,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
-                    if (showRegenerate && onRegenerate != null) {
-                        IconButton(
-                            onClick = onRegenerate,
-                            modifier = Modifier.size(30.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Refresh,
-                                contentDescription = "Regenerar",
-                                tint = TextTertiary,
-                                modifier = Modifier.size(16.dp)
+                    } else {
+                        SelectionContainer {
+                            com.example.ui.components.RichMarkdownText(
+                                text = message.text,
+                                textStyle = textStyle.copy(fontSize = 15.5.sp, lineHeight = 23.sp),
+                                textColor = Color(0xFFEDEDED),
+                                onReplyWithImage = { uriAsString ->
+                                    onReplyWithImage?.invoke(uriAsString)
+                                }
                             )
                         }
                     }
-                    if (onRegenerate != null && (message.text.contains("No se pudo conectar", ignoreCase = true) ||
-                        message.text.contains("Error de conexión", ignoreCase = true))) {
-                        Spacer(Modifier.width(8.dp))
-                        Box(
-                            modifier = Modifier
-                                .clip(CircleShape)
-                                .background(Color.White)
-                                .clickable { onRegenerate() }
-                                .padding(horizontal = 10.dp, vertical = 4.dp)
+
+                    if (!isStreaming && message.text.isNotBlank()) {
+                        val clipboardManager = LocalClipboardManager.current
+                        val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+                        var justCopied by remember(message.id) { mutableStateOf(false) }
+                        LaunchedEffect(justCopied) {
+                            if (justCopied) {
+                                kotlinx.coroutines.delay(1800)
+                                justCopied = false
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text("Reintentar", color = Color.Black, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            // 1. Copiar
+                            IconButton(
+                                onClick = {
+                                    clipboardManager.setText(AnnotatedString(message.text))
+                                    haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                                    justCopied = true
+                                },
+                                modifier = Modifier.size(30.dp)
+                            ) {
+                                Icon(
+                                    imageVector = if (justCopied) Icons.Default.Check else Icons.Outlined.ContentCopy,
+                                    contentDescription = "Copiar",
+                                    tint = if (justCopied) Color.White else Color.White.copy(alpha = 0.56f),
+                                    modifier = Modifier.size(17.dp)
+                                )
+                            }
+
+                            // 2. Escuchar con voz neuronal de la IA
+                            if (onToggleSpeak != null) {
+                                IconButton(
+                                    onClick = { onToggleSpeak() },
+                                    modifier = Modifier.size(30.dp)
+                                ) {
+                                    if (isLoadingSpeechThis) {
+                                        CircularProgressIndicator(
+                                            color = Color.White,
+                                            strokeWidth = 1.8.dp,
+                                            modifier = Modifier.size(15.dp)
+                                        )
+                                    } else if (isSpeakingThis) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.StopCircle,
+                                            contentDescription = "Detener lectura",
+                                            tint = Color.White,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    } else {
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Outlined.VolumeUp,
+                                            contentDescription = "Escuchar respuesta",
+                                            tint = Color.White.copy(alpha = 0.56f),
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                }
+                            }
+
+                            // 3. Regenerar
+                            if (showRegenerate && onRegenerate != null) {
+                                IconButton(
+                                    onClick = onRegenerate,
+                                    modifier = Modifier.size(30.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Refresh,
+                                        contentDescription = "Regenerar",
+                                        tint = Color.White.copy(alpha = 0.56f),
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+
+                            if (onRegenerate != null && (message.text.contains("No se pudo conectar", ignoreCase = true) ||
+                                message.text.contains("Error de conexión", ignoreCase = true))) {
+                                Spacer(Modifier.width(6.dp))
+                                Box(
+                                    modifier = Modifier
+                                        .clip(CircleShape)
+                                        .background(Color.White)
+                                        .clickable { onRegenerate() }
+                                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                                ) {
+                                    Text("Reintentar", color = Color.Black, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
                         }
                     }
-                }
                 }
             }
         }
@@ -3096,6 +3391,7 @@ fun AureaParticleOrbVisualizer(
 @Composable
 private fun AureaLiveVoiceOverlay(
     assistantName: String,
+    aiVoiceName: String,
     sessionTitle: String,
     isConnecting: Boolean,
     isReconnecting: Boolean,
@@ -3117,7 +3413,11 @@ private fun AureaLiveVoiceOverlay(
     detectedSpeakerLabel: String,
     isCalibratingVoice: Boolean,
     calibrationProgress: Float,
+    calibrationStatusMessage: String?,
     hasVoiceCalibration: Boolean,
+    debateTensionLevel: Float,
+    calmPauseSecondsRemaining: Int,
+    vocalProsodyLabel: String = "",
     readSpectrum: () -> com.example.ui.components.LiveAudioSpectrum,
     onRenameAssistant: (String) -> Unit,
     onRenameSession: (String) -> Unit,
@@ -3133,6 +3433,9 @@ private fun AureaLiveVoiceOverlay(
     onStartVoiceCalibration: () -> Unit,
     onRequestMediationNow: () -> Unit,
     onRequestCaseSummary: () -> Unit,
+    onStartCalmPause: () -> Unit,
+    onCancelCalmPause: () -> Unit,
+    onSelectVoice: (String) -> Unit,
     onRetry: () -> Unit,
     onClose: () -> Unit
 ) {
@@ -3155,11 +3458,11 @@ private fun AureaLiveVoiceOverlay(
 
     val localizedStatus = when {
         isReconnecting -> com.example.ui.i18n.tr(lang, "Reconectando...", "Reconnecting...", "Verbinde neu...", "Reconnexion...", "Reconectando...", "Riconnessione...")
-        isConnecting -> com.example.ui.i18n.tr(lang, "Conectando con $assistantName...", "Connecting to $assistantName...", "Verbinde mit $assistantName...", "Connexion à $assistantName...", "Conectando à $assistantName...", "Connessione a $assistantName...")
-        isAiSpeaking -> com.example.ui.i18n.tr(lang, "$assistantName está hablando", "$assistantName is speaking", "$assistantName spricht", "$assistantName parle", "$assistantName está falando", "$assistantName sta parlando")
-        isMuted -> com.example.ui.i18n.tr(lang, "Micrófono en silencio", "Microphone muted", "Mikrofon stumm", "Micro coupé", "Microfone mudo", "Microfono muto")
-        visualState == 2 -> com.example.ui.i18n.tr(lang, "$assistantName está pensando...", "$assistantName is thinking...", "$assistantName denkt nach...", "$assistantName réfléchit...", "$assistantName está pensando...", "$assistantName sta pensando...")
-        errorMessage == null -> com.example.ui.i18n.tr(lang, "$assistantName te escucha", "$assistantName is listening", "$assistantName hört zu", "$assistantName vous écoute", "$assistantName está ouvindo", "$assistantName ti ascolta")
+        isConnecting -> com.example.ui.i18n.tr(lang, "Conectando...", "Connecting...", "Verbinde...", "Connexion...", "Conectando...", "Connessione...")
+        isAiSpeaking -> com.example.ui.i18n.tr(lang, "Hablando", "Speaking", "Spricht", "Parle", "Falando", "Sta parlando")
+        isMuted -> com.example.ui.i18n.tr(lang, "En pausa", "Paused", "Pausiert", "En pause", "Em pausa", "In pausa")
+        visualState == 2 -> com.example.ui.i18n.tr(lang, "Pensando...", "Thinking...", "Denkt nach...", "Réfléchit...", "Pensando...", "Sta pensando...")
+        errorMessage == null -> com.example.ui.i18n.tr(lang, "Escuchando", "Listening", "Hört zu", "Écoute", "Ouvindo", "In ascolto")
         else -> statusText
     }
 
@@ -3235,7 +3538,7 @@ private fun AureaLiveVoiceOverlay(
             containerColor = Color(0xFF141414),
             title = {
                 Text(
-                    com.example.ui.i18n.tr(lang, "Mediación a 2 voces", "2-voice mediation", "2-Stimmen-Mediation", "Médiation à 2 voix", "Mediação a 2 vozes", "Mediazione a 2 voci"),
+                    com.example.ui.i18n.tr(lang, "Sesión en vivo", "Live session", "Live-Sitzung", "Session en direct", "Sessão ao vivo", "Sessione live"),
                     color = Color.White,
                     fontWeight = FontWeight.Bold,
                     fontSize = 17.sp
@@ -3246,6 +3549,95 @@ private fun AureaLiveVoiceOverlay(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     modifier = Modifier.verticalScroll(rememberScrollState())
                 ) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(Color(0xFF222222))
+                                .border(1.dp, Color.White.copy(alpha = 0.2f), CircleShape)
+                                .clickable {
+                                    showMediationDialog = false
+                                    aiDraft = assistantName
+                                    showRenameAi = true
+                                }
+                                .padding(horizontal = 11.dp, vertical = 7.dp)
+                        ) {
+                            Icon(Icons.Default.Edit, contentDescription = null, tint = Color.White, modifier = Modifier.size(12.dp))
+                            Text(
+                                com.example.ui.i18n.tr(lang, "Renombrar IA", "Rename AI", "KI umbenennen", "Renommer IA", "Renomear IA", "Rinomina IA"),
+                                color = Color.White,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1
+                            )
+                        }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(Color(0xFF222222))
+                                .border(1.dp, Color.White.copy(alpha = 0.2f), CircleShape)
+                                .clickable {
+                                    showMediationDialog = false
+                                    chatDraft = sessionTitle
+                                    showRenameChat = true
+                                }
+                                .padding(horizontal = 11.dp, vertical = 7.dp)
+                        ) {
+                            Icon(Icons.Default.GraphicEq, contentDescription = null, tint = Color.White, modifier = Modifier.size(12.dp))
+                            Text(
+                                com.example.ui.i18n.tr(lang, "Título sesión", "Session title", "Sitzungstitel", "Titre session", "Título sessão", "Titolo sessione"),
+                                color = Color.White,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1
+                            )
+                        }
+                    }
+
+                    Text(
+                        text = com.example.ui.i18n.tr(lang, "Voz neuronal en vivo", "Live neural voice", "Live-KI-Stimme", "Voix neuronale", "Voz neural ao vivo", "Voce neurale live"),
+                        color = Color.White.copy(alpha = 0.72f),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    val neuralVoices = listOf(
+                        "Aoede" to "Aoede · Cálida",
+                        "Kore" to "Kore · Serena",
+                        "Leda" to "Leda · Suave",
+                        "Zephyr" to "Zephyr · Clara",
+                        "Puck" to "Puck · Ágil",
+                        "Fenrir" to "Fenrir · Grave",
+                        "Orus" to "Orus · Firme",
+                        "Charon" to "Charon · Profunda"
+                    )
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(neuralVoices) { (id, label) ->
+                            val selected = aiVoiceName == id
+                            Box(
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(if (selected) Color.White else Color(0xFF222222))
+                                    .border(1.dp, Color.White.copy(alpha = if (selected) 1f else 0.2f), CircleShape)
+                                    .clickable { onSelectVoice(id) }
+                                    .padding(horizontal = 12.dp, vertical = 7.dp)
+                            ) {
+                                Text(
+                                    text = label,
+                                    color = if (selected) Color.Black else Color.White,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        }
+                    }
+
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -3379,6 +3771,14 @@ private fun AureaLiveVoiceOverlay(
                                     modifier = Modifier.fillMaxWidth()
                                 )
                             }
+                            if (!calibrationStatusMessage.isNullOrBlank()) {
+                                Text(
+                                    text = calibrationStatusMessage,
+                                    color = Color.White.copy(alpha = 0.85f),
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Medium
+                                )
+                            }
                             Button(
                                 onClick = onStartVoiceCalibration,
                                 enabled = !isCalibratingVoice,
@@ -3427,182 +3827,157 @@ private fun AureaLiveVoiceOverlay(
         modifier = Modifier
             .fillMaxSize()
             .statusBarsPadding()
-            .navigationBarsPadding()
-            .padding(horizontal = 24.dp, vertical = 18.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.SpaceBetween
+            .navigationBarsPadding(),
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        // Barra superior con nombre editable de IA y título editable del chat Live
+        // Barra superior minimalista: Ψ NEXUS · • Live + engranaje
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 22.dp, vertical = 14.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.Top
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.weight(1f)
+            ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(7.dp),
                     modifier = Modifier.clickable {
                         aiDraft = assistantName
                         showRenameAi = true
                     }
                 ) {
                     Text(
+                        text = "Ψ",
+                        color = Color.White,
+                        fontSize = 22.sp,
+                        fontFamily = FontFamily.Serif
+                    )
+                    Text(
                         text = assistantName.uppercase(),
                         color = Color.White,
-                        fontSize = 16.sp,
+                        fontSize = 17.sp,
                         fontWeight = FontWeight.SemiBold,
-                        letterSpacing = 5.sp
-                    )
-                    Icon(
-                        imageVector = Icons.Default.Edit,
-                        contentDescription = null,
-                        tint = Color.White.copy(alpha = 0.45f),
-                        modifier = Modifier.size(13.dp)
+                        letterSpacing = 1.6.sp,
+                        maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                     )
                 }
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp),
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .background(Color(0xFF1A1A1A))
-                            .border(1.dp, Color.White.copy(alpha = 0.16f), CircleShape)
-                            .clickable {
-                                chatDraft = sessionTitle
-                                showRenameChat = true
-                            }
-                            .padding(horizontal = 10.dp, vertical = 5.dp)
-                    ) {
-                        Icon(Icons.Default.GraphicEq, contentDescription = null, tint = Color.White.copy(alpha = 0.72f), modifier = Modifier.size(11.dp))
-                        Text(
-                            text = sessionTitle,
-                            color = Color.White.copy(alpha = 0.8f),
-                            fontSize = 11.sp,
-                            maxLines = 1,
-                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-                        )
-                        Icon(Icons.Default.Edit, contentDescription = null, tint = Color.White.copy(alpha = 0.45f), modifier = Modifier.size(10.dp))
-                    }
 
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(Color(0xFF1B1B1D))
+                        .border(1.dp, Color.White.copy(alpha = 0.10f), CircleShape)
+                        .clickable {
+                            chatDraft = sessionTitle
+                            showRenameChat = true
+                        }
+                        .padding(horizontal = 10.dp, vertical = 5.dp)
+                ) {
+                    Box(
                         modifier = Modifier
+                            .size(5.5.dp)
                             .clip(CircleShape)
-                            .background(if (isMediationMode) Color.White else Color(0xFF1A1A1A))
-                            .border(1.dp, Color.White.copy(alpha = if (isMediationMode) 1f else 0.2f), CircleShape)
-                            .clickable {
-                                mediationEnabledDraft = isMediationMode
-                                otherNameDraft = otherPersonName
-                                relationDraft = relationshipContext
-                                debateDraft = debateListenMode
-                                showMediationDialog = true
-                            }
-                            .padding(horizontal = 10.dp, vertical = 5.dp)
-                    ) {
-                        Icon(
-                            imageVector = if (isMediationMode) Icons.Default.Group else Icons.Default.Person,
-                            contentDescription = null,
-                            tint = if (isMediationMode) Color.Black else Color.White.copy(alpha = 0.85f),
-                            modifier = Modifier.size(11.dp)
-                        )
-                        Text(
-                            text = if (isMediationMode)
-                                com.example.ui.i18n.tr(lang, "2 voces · Terapia", "2 voices · Therapy", "2 Stimmen", "2 voix", "2 vozes", "2 voci")
-                            else
-                                com.example.ui.i18n.tr(lang, "Individual", "Solo", "Einzel", "Individuel", "Individual", "Singolo"),
-                            color = if (isMediationMode) Color.Black else Color.White.copy(alpha = 0.85f),
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1
-                        )
-                    }
+                            .background(if (errorMessage == null && !isConnecting && !isReconnecting) Color.White.copy(alpha = 0.82f) else Color.White.copy(alpha = 0.35f))
+                    )
+                    Text(
+                        text = if (isMediationMode)
+                            com.example.ui.i18n.tr(lang, "Live · 2 voces", "Live · 2 voices", "Live · 2 Stimmen", "Live · 2 voix", "Live · 2 vozes", "Live · 2 voci")
+                        else
+                            "Live",
+                        color = Color.White.copy(alpha = 0.76f),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1
+                    )
                 }
             }
+
             IconButton(
-                onClick = onClose,
-                modifier = Modifier
-                    .size(38.dp)
-                    .clip(CircleShape)
-                    .background(Color(0xFF1F1F1F))
+                onClick = {
+                    mediationEnabledDraft = isMediationMode
+                    otherNameDraft = otherPersonName
+                    relationDraft = relationshipContext
+                    debateDraft = debateListenMode
+                    showMediationDialog = true
+                },
+                modifier = Modifier.size(40.dp)
             ) {
                 Icon(
-                    imageVector = Icons.Default.Close,
-                    contentDescription = com.example.ui.i18n.tr(lang, "Cerrar", "Close", "Schließen", "Fermer", "Fechar", "Chiudi"),
-                    tint = Color.White,
-                    modifier = Modifier.size(18.dp)
+                    imageVector = Icons.Outlined.Settings,
+                    contentDescription = com.example.ui.i18n.tr(lang, "Ajustes en vivo", "Live settings", "Live-Einstellungen", "Paramètres live", "Ajustes ao vivo", "Impostazioni live"),
+                    tint = Color.White.copy(alpha = 0.88f),
+                    modifier = Modifier.size(23.dp)
                 )
             }
         }
 
-        // Centro: orbe fluido GPU reactivo (tocar para interrumpir cuando habla)
+        // Centro: estado discreto + mini barras |ı|, transcripciones y mediación
         Column(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalAlignment = Alignment.CenterHorizontally
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .padding(horizontal = 24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
         ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(290.dp)
-                    .clickable(
-                        interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
-                        indication = null
-                    ) {
-                        if (isAiSpeaking) onInterruptAi()
-                    }
-            ) {
-                com.example.ui.components.AureaFluidOrbVisualizer(
-                    readSpectrum = readSpectrum,
-                    stateMode = visualState,
-                    isMuted = isMuted,
-                    modifier = Modifier.fillMaxSize()
-                )
-            }
-
-            Spacer(modifier = Modifier.height(14.dp))
-
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                if (isConnecting || isReconnecting) {
-                    CircularProgressIndicator(
-                        color = Color.White,
-                        strokeWidth = 2.dp,
-                        modifier = Modifier.size(14.dp)
-                    )
-                } else {
-                    Box(
-                        modifier = Modifier
-                            .size(6.dp)
-                            .clip(CircleShape)
-                            .background(if (errorMessage == null) Color.White else Color.White.copy(alpha = 0.35f))
-                    )
-                }
                 Text(
                     text = localizedStatus,
-                    color = Color.White.copy(alpha = 0.86f),
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Medium
+                    color = Color.White.copy(alpha = 0.56f),
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Normal,
+                    letterSpacing = 0.3.sp
                 )
+                if (isConnecting || isReconnecting) {
+                    CircularProgressIndicator(
+                        color = Color.White.copy(alpha = 0.75f),
+                        strokeWidth = 1.8.dp,
+                        modifier = Modifier.size(13.dp)
+                    )
+                } else {
+                    com.example.ui.components.NexusMiniSoundBars(
+                        readSpectrum = readSpectrum,
+                        isMuted = isMuted,
+                        isActive = errorMessage == null,
+                        modifier = Modifier.size(width = 16.dp, height = 14.dp)
+                    )
+                }
             }
 
             if (isAiSpeaking) {
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = com.example.ui.i18n.tr(lang, "Toca el orbe para interrumpir", "Tap the orb to interrupt", "Tippe zum Unterbrechen", "Touchez l'orbe pour interrompre", "Toque no orbe para interromper", "Tocca la sfera per interrompere"),
-                    color = Color.White.copy(alpha = 0.42f),
+                    text = com.example.ui.i18n.tr(lang, "Toca la onda para interrumpir", "Tap the wave to interrupt", "Welle tippen zum Unterbrechen", "Touchez l'onde pour interrompre", "Toque na onda para interromper", "Tocca l'onda per interrompere"),
+                    color = Color.White.copy(alpha = 0.34f),
                     fontSize = 11.sp
+                )
+            } else if (vocalProsodyLabel.isNotBlank() && !isMuted) {
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = vocalProsodyLabel,
+                    color = Color.White.copy(alpha = 0.48f),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.07f))
+                        .padding(horizontal = 10.dp, vertical = 3.dp)
                 )
             }
 
             if (isMediationMode) {
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(14.dp))
                 val youLabel = com.example.ui.i18n.tr(lang, "Tú", "You", "Du", "Toi", "Você", "Tu")
                 val speakerOptions = listOf(0 to "Auto", 1 to youLabel, 2 to otherPersonName)
                 Row(
@@ -3637,46 +4012,92 @@ private fun AureaLiveVoiceOverlay(
                         fontSize = 11.sp
                     )
                 }
+                if (calmPauseSecondsRemaining > 0) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    val phase = if ((calmPauseSecondsRemaining % 12) >= 6)
+                        com.example.ui.i18n.tr(lang, "Inhala lento...", "Inhale slowly...", "Einatmen...", "Inspirez...", "Inspire...", "Inspira...")
+                    else
+                        com.example.ui.i18n.tr(lang, "Exhala suave...", "Exhale gently...", "Ausatmen...", "Expirez...", "Expire...", "Espira...")
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(Color.White)
+                            .padding(horizontal = 14.dp, vertical = 6.dp)
+                    ) {
+                        Text("$phase ${calmPauseSecondsRemaining}s", color = Color.Black, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        Text(
+                            com.example.ui.i18n.tr(lang, "Saltar", "Skip", "Weiter", "Passer", "Pular", "Salta"),
+                            color = Color.Black.copy(alpha = 0.7f),
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.clickable { onCancelCalmPause() }
+                        )
+                    }
+                } else if (debateTensionLevel >= 0.42f) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(Color(0xFF222222))
+                            .border(1.dp, Color.White.copy(alpha = 0.45f), CircleShape)
+                            .clickable { onStartCalmPause() }
+                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                    ) {
+                        Icon(Icons.Default.Air, contentDescription = null, tint = Color.White, modifier = Modifier.size(13.dp))
+                        Text(
+                            com.example.ui.i18n.tr(lang, "Ritmo intenso · Pausa guiada 30s", "High pace · 30s calm pause", "Hohes Tempo · 30s Pause", "Rythme élevé · Pause 30s", "Ritmo alto · Pausa 30s", "Ritmo alto · Pausa 30s"),
+                            color = Color.White,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
             }
 
-            Spacer(modifier = Modifier.height(18.dp))
+            if (userTranscript.isNotBlank() || aiTranscript.isNotBlank() || !errorMessage.isNullOrBlank()) {
+                Spacer(modifier = Modifier.height(16.dp))
+            }
 
             if (userTranscript.isNotBlank()) {
                 Text(
                     text = userTranscript,
-                    color = Color.White.copy(alpha = 0.55f),
+                    color = Color.White.copy(alpha = 0.46f),
                     fontSize = 13.sp,
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                     maxLines = 2,
                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(horizontal = 12.dp)
+                    modifier = Modifier.padding(horizontal = 8.dp)
                 )
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(8.dp))
             }
 
             if (aiTranscript.isNotBlank()) {
                 Text(
                     text = aiTranscript,
-                    color = Color.White,
-                    fontSize = 15.sp,
-                    lineHeight = 22.sp,
+                    color = Color.White.copy(alpha = 0.86f),
+                    fontSize = 14.sp,
+                    lineHeight = 21.sp,
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                     maxLines = 4,
                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(horizontal = 12.dp)
+                    modifier = Modifier.padding(horizontal = 8.dp)
                 )
             }
 
             if (!errorMessage.isNullOrBlank()) {
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(10.dp))
                 Text(
                     text = errorMessage,
                     color = Color.White.copy(alpha = 0.72f),
                     fontSize = 12.sp,
                     textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                    modifier = Modifier.padding(horizontal = 16.dp)
+                    modifier = Modifier.padding(horizontal = 12.dp)
                 )
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(10.dp))
                 Button(
                     onClick = onRetry,
                     colors = ButtonDefaults.buttonColors(
@@ -3690,10 +4111,31 @@ private fun AureaLiveVoiceOverlay(
             }
         }
 
-        // Acciones de terapia y mediación cuando hay 2 voces activas
+        // Hero inferior de ondas de seda dinámicas de borde a borde
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(225.dp)
+                .clickable(
+                    interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                    indication = null
+                ) {
+                    if (isAiSpeaking) onInterruptAi()
+                }
+        ) {
+            com.example.ui.components.NexusSilkWaveVisualizer(
+                readSpectrum = readSpectrum,
+                stateMode = visualState,
+                isMuted = isMuted,
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+
+        // Acciones de terapia y mediación (solo con 2 voces activas) + Dock flotante minimalista
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.padding(horizontal = 20.dp)
         ) {
             if (isMediationMode) {
                 Row(
@@ -3750,77 +4192,43 @@ private fun AureaLiveVoiceOverlay(
                             fontWeight = FontWeight.SemiBold
                         )
                     }
-                }
-            }
-
-            // Controles inferiores
-            Row(
-            horizontalArrangement = Arrangement.spacedBy(28.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(bottom = 24.dp)
-        ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Box(
-                    modifier = Modifier
-                        .size(62.dp)
-                        .clip(CircleShape)
-                        .background(if (isMuted) Color.White else Color(0xFF1F1F1F))
-                        .border(1.dp, Color.White.copy(alpha = 0.24f), CircleShape)
-                        .clickable { onToggleMute() },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = if (isMuted) Icons.Default.MicOff else Icons.Default.Mic,
-                        contentDescription = if (isMuted) "Unmute" else "Mute",
-                        tint = if (isMuted) Color.Black else Color.White,
-                        modifier = Modifier.size(23.dp)
-                    )
-                }
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(
-                    text = if (isMuted)
-                        com.example.ui.i18n.tr(lang, "Silenciado", "Muted", "Stumm", "Muet", "Mudo", "Muto")
-                    else
-                        com.example.ui.i18n.tr(lang, "Silenciar", "Mute", "Stummschalten", "Couper", "Silenciar", "Silenzia"),
-                    color = Color.White.copy(alpha = 0.65f),
-                    fontSize = 11.sp
-                )
-            }
-
-            if (isAiSpeaking) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Box(
                         modifier = Modifier
-                            .size(62.dp)
+                            .size(34.dp)
                             .clip(CircleShape)
-                            .background(Color(0xFF282828))
-                            .border(1.dp, Color.White.copy(alpha = 0.42f), CircleShape)
-                            .clickable { onInterruptAi() },
+                            .background(if (calmPauseSecondsRemaining > 0) Color.White else Color(0xFF1F1F1F))
+                            .border(1.dp, Color.White.copy(alpha = 0.26f), CircleShape)
+                            .clickable { if (calmPauseSecondsRemaining > 0) onCancelCalmPause() else onStartCalmPause() },
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            imageVector = Icons.Default.Pause,
-                            contentDescription = "Interrupt",
-                            tint = Color.White,
-                            modifier = Modifier.size(24.dp)
+                            Icons.Default.Air,
+                            contentDescription = "Pausa 30s",
+                            tint = if (calmPauseSecondsRemaining > 0) Color.Black else Color.White,
+                            modifier = Modifier.size(16.dp)
                         )
                     }
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = com.example.ui.i18n.tr(lang, "Interrumpir", "Interrupt", "Stopp", "Interrompre", "Interromper", "Interrompi"),
-                        color = Color.White.copy(alpha = 0.85f),
-                        fontSize = 11.sp
-                    )
                 }
             }
 
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            // Dock flotante oscuro estilo Gemini/ChatGPT Live
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .padding(bottom = 26.dp)
+                    .clip(CircleShape)
+                    .background(Color(0xFF111113))
+                    .border(1.dp, Color.White.copy(alpha = 0.14f), CircleShape)
+                    .padding(horizontal = 14.dp, vertical = 10.dp)
+            ) {
+                // 1. Cámara
                 Box(
                     modifier = Modifier
-                        .size(62.dp)
+                        .size(54.dp)
                         .clip(CircleShape)
-                        .background(if (isCameraEnabled) Color.White else Color(0xFF1F1F1F))
-                        .border(1.dp, Color.White.copy(alpha = 0.24f), CircleShape)
+                        .background(if (isCameraEnabled) Color.White else Color.White.copy(alpha = 0.07f))
+                        .border(1.dp, Color.White.copy(alpha = if (isCameraEnabled) 0.95f else 0.12f), CircleShape)
                         .clickable {
                             if (isCameraEnabled) {
                                 onToggleCamera(false)
@@ -3836,47 +4244,93 @@ private fun AureaLiveVoiceOverlay(
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = if (isCameraEnabled) Icons.Filled.Videocam else Icons.Filled.VideocamOff,
-                        contentDescription = "Camera",
-                        tint = if (isCameraEnabled) Color.Black else Color.White,
+                        imageVector = if (isCameraEnabled) Icons.Filled.Videocam else Icons.Outlined.Videocam,
+                        contentDescription = com.example.ui.i18n.tr(lang, "Cámara", "Camera", "Kamera", "Caméra", "Câmera", "Camera"),
+                        tint = if (isCameraEnabled) Color.Black else Color.White.copy(alpha = 0.92f),
                         modifier = Modifier.size(22.dp)
                     )
                 }
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(
-                    text = if (isCameraEnabled)
-                        com.example.ui.i18n.tr(lang, "Cámara ON", "Cam ON", "Kamera AN", "Caméra ON", "Câmera ON", "Cam ON")
-                    else
-                        com.example.ui.i18n.tr(lang, "Cámara", "Camera", "Kamera", "Caméra", "Câmera", "Camera"),
-                    color = Color.White.copy(alpha = 0.65f),
-                    fontSize = 11.sp
-                )
-            }
 
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                // 2. Pausa / Interrumpir
+                val isPausedState = !isAiSpeaking && isMuted
                 Box(
                     modifier = Modifier
-                        .size(62.dp)
+                        .size(54.dp)
+                        .clip(CircleShape)
+                        .background(
+                            when {
+                                isPausedState -> Color.White
+                                isAiSpeaking -> Color.White.copy(alpha = 0.16f)
+                                else -> Color.White.copy(alpha = 0.07f)
+                            }
+                        )
+                        .border(
+                            1.dp,
+                            Color.White.copy(
+                                alpha = when {
+                                    isPausedState -> 0.95f
+                                    isAiSpeaking -> 0.34f
+                                    else -> 0.12f
+                                }
+                            ),
+                            CircleShape
+                        )
+                        .clickable {
+                            if (isAiSpeaking) onInterruptAi() else onToggleMute()
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = if (isPausedState) Icons.Rounded.PlayArrow else Icons.Outlined.Pause,
+                        contentDescription = if (isAiSpeaking)
+                            com.example.ui.i18n.tr(lang, "Interrumpir", "Interrupt", "Stopp", "Interrompre", "Interromper", "Interrompi")
+                        else if (isPausedState)
+                            com.example.ui.i18n.tr(lang, "Reanudar", "Resume", "Fortsetzen", "Reprendre", "Retomar", "Riprendi")
+                        else
+                            com.example.ui.i18n.tr(lang, "Pausar", "Pause", "Pausieren", "Pause", "Pausar", "Pausa"),
+                        tint = if (isPausedState) Color.Black else Color.White.copy(alpha = 0.92f),
+                        modifier = Modifier.size(23.dp)
+                    )
+                }
+
+                // 3. Micrófono
+                Box(
+                    modifier = Modifier
+                        .size(54.dp)
+                        .clip(CircleShape)
+                        .background(if (isMuted) Color.White else Color.White.copy(alpha = 0.07f))
+                        .border(1.dp, Color.White.copy(alpha = if (isMuted) 0.95f else 0.12f), CircleShape)
+                        .clickable { onToggleMute() },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = if (isMuted) Icons.Outlined.MicOff else Icons.Outlined.Mic,
+                        contentDescription = if (isMuted)
+                            com.example.ui.i18n.tr(lang, "Activar micrófono", "Unmute microphone", "Mikrofon an", "Activer le micro", "Ativar microfone", "Attiva microfono")
+                        else
+                            com.example.ui.i18n.tr(lang, "Silenciar micrófono", "Mute microphone", "Mikrofon stumm", "Couper le micro", "Silenciar microfone", "Silenzia microfono"),
+                        tint = if (isMuted) Color.Black else Color.White.copy(alpha = 0.92f),
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+
+                // 4. Finalizar (botón blanco sólido)
+                Box(
+                    modifier = Modifier
+                        .size(54.dp)
                         .clip(CircleShape)
                         .background(Color.White)
                         .clickable { onClose() },
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = Icons.Default.Close,
-                        contentDescription = "End",
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = com.example.ui.i18n.tr(lang, "Finalizar", "End", "Beenden", "Terminer", "Encerrar", "Termina"),
                         tint = Color.Black,
-                        modifier = Modifier.size(23.dp)
+                        modifier = Modifier.size(22.dp)
                     )
                 }
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(
-                    text = com.example.ui.i18n.tr(lang, "Finalizar", "End", "Beenden", "Terminer", "Encerrar", "Termina"),
-                    color = Color.White.copy(alpha = 0.65f),
-                    fontSize = 11.sp
-                )
             }
-        }
         }
     }
 

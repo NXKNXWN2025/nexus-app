@@ -189,6 +189,12 @@ final class NexusAPIClient: ObservableObject {
             UserDefaults.standard.set(finalName, forKey: "nexus_ai_assistant_name")
         }
     }
+    @Published var aiVoiceName: String {
+        didSet { UserDefaults.standard.set(aiVoiceName, forKey: "nexus_ai_voice_name") }
+    }
+    @Published var aiStyle: String {
+        didSet { UserDefaults.standard.set(aiStyle, forKey: "nexus_ai_style") }
+    }
     @Published var dailyUsed: Int = 0
     @Published var dailyLimit: Int = 30
     @Published var monthlyAttachmentsUsed: Int = 0
@@ -198,6 +204,9 @@ final class NexusAPIClient: ObservableObject {
     @Published var forceUpdateRequired: Bool = false
     @Published var emailVerified: Bool = UserDefaults.standard.bool(forKey: "nexus_email_verified") {
         didSet { UserDefaults.standard.set(emailVerified, forKey: "nexus_email_verified") }
+    }
+    @Published var socraticMirrorEnabled: Bool = UserDefaults.standard.bool(forKey: "nexus_socratic_mirror") {
+        didSet { UserDefaults.standard.set(socraticMirrorEnabled, forKey: "nexus_socratic_mirror") }
     }
 
     var monthlyAttachmentLimit: Int {
@@ -243,6 +252,10 @@ final class NexusAPIClient: ObservableObject {
         self.appLanguage = UserDefaults.standard.string(forKey: "nexus_app_lang") ?? "es"
         let savedAssistant = UserDefaults.standard.string(forKey: "nexus_ai_assistant_name")?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         self.aiAssistantName = savedAssistant.isEmpty ? "Áurea" : savedAssistant
+        let savedVoice = UserDefaults.standard.string(forKey: "nexus_ai_voice_name")?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        self.aiVoiceName = savedVoice.isEmpty ? "Aoede" : savedVoice
+        let savedStyle = UserDefaults.standard.string(forKey: "nexus_ai_style")?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        self.aiStyle = savedStyle.isEmpty ? "empathetic" : savedStyle
         self.dailyLimit = self.isPremium ? 100 : 30
         self.monthlyAttachmentsUsed = UserDefaults.standard.integer(forKey: "nexus_monthly_attachments")
         self.refreshAttachmentMonthIfNeeded()
@@ -602,17 +615,29 @@ final class NexusAPIClient: ObservableObject {
         dateFormatter.dateFormat = "EEEE d 'de' MMMM 'de' yyyy, HH:mm"
         let currentDateTimeStr = dateFormatter.string(from: Date())
         let memoryContext = NexusMemoryStore.buildMemoryContext(query: text, limit: 6)
+        let continuity = SessionContinuityStore.latest()
         let habitsSummary = NexusHabitsStore.shared.contextSummary()
         let healthSummary = (UserDefaults.standard.string(forKey: NexusHealthKitManager.summaryKey) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         var extraBlocks: [String] = []
+        if !continuity.isEmpty { extraBlocks.append("Continuidad de la sesión anterior:\n\(continuity)") }
         if !memoryContext.isEmpty { extraBlocks.append("Memoria previa relevante del usuario:\n\(memoryContext)") }
         if !habitsSummary.isEmpty { extraBlocks.append("Rutina actual:\n\(habitsSummary)") }
-        if !healthSummary.isEmpty { extraBlocks.append("Bienestar físico reciente (Apple Salud):\n\(healthSummary)") }
+        if !healthSummary.isEmpty { extraBlocks.append("Bienestar físico reciente (Apple Salud - adapta tu tono si hay poco sueño o estrés):\n\(healthSummary)") }
+        extraBlocks.append(NexusAIActionParser.promptInstructions)
         let memoryBlock = extraBlocks.isEmpty ? "" : "\n\n" + extraBlocks.joined(separator: "\n\n")
 
+        let styleInstruction: String = {
+            switch aiStyle {
+            case "practical": return "Estilo: directo y práctico, prioriza pasos concretos y accionables."
+            case "analytical": return "Estilo: analítico y socrático, cuestiona supuestos con respeto y desglosa sesgos."
+            case "clinical": return "Estilo: clínico profundo basado en evidencia (TCC, ACT, EFT, sistémica)."
+            default: return "Estilo: cálido y empático, prioriza validación emocional y escucha serena."
+            }
+        }()
+
         let systemPrompt = isProfessional
-            ? "Eres Nexus Profesional, psicólogo clínico senior y copiloto basado en DSM-5-TR y CIE-11. Fecha y hora local actual del usuario: \(currentDateTimeStr). Responde con rigor clínico, estructura clara y trato humano maduro (nada infantil, cero juicios). Analiza el contexto a fondo y mantén seguimiento continuo.\(memoryBlock)"
-            : "Eres \(aiAssistantName) (Nexus), un psicólogo clínico senior y acompañante emocional maduro. Fecha y hora local actual del usuario: \(currentDateTimeStr). Combina estructura clara con calidez humana real: nada infantil, sin clichés, sin juicios, sin emojis. Analiza muy bien el contexto de lo que la persona comparte, ten en cuenta la hora actual y haz seguimiento continuo.\(memoryBlock)"
+            ? "Eres Nexus Profesional, psicólogo clínico senior y copiloto basado en DSM-5-TR y CIE-11. \(styleInstruction) Fecha y hora local actual del usuario: \(currentDateTimeStr). Responde con rigor clínico, estructura clara y trato humano maduro (nada infantil, cero juicios). Analiza el contexto a fondo y mantén seguimiento continuo.\(memoryBlock)"
+            : "Eres \(aiAssistantName), psicólogo clínico senior y acompañante emocional maduro. \(styleInstruction) Tu ÚNICO nombre es \(aiAssistantName); no te llames Áurea ni Nexus si el usuario eligió otro nombre, incluso si esos nombres aparecen en recuerdos previos. Fecha y hora local actual del usuario: \(currentDateTimeStr). Combina estructura clara con calidez humana real: nada infantil, sin clichés, sin juicios, sin emojis. Si un audio o mensaje llega poco claro o cortado, pide brevemente que lo aclare en vez de adivinar. Analiza muy bien el contexto de lo que la persona comparte, ten en cuenta la hora actual y haz seguimiento continuo.\(memoryBlock)"
 
         var apiMessages = Array(history.suffix(12))
         apiMessages.append(["role": "user", "content": text])
@@ -620,6 +645,11 @@ final class NexusAPIClient: ObservableObject {
         var payload: [String: Any] = [
             "userId": effectiveUserId,
             "isPremium": isPremium,
+            "isProfessional": isProfessional,
+            "socraticMirror": socraticMirrorEnabled,
+            "relationshipGraph": NexusRelationshipGraphStore.contextSummary(),
+            "language": appLanguage,
+            "reasoningMode": "auto",
             "systemPrompt": systemPrompt,
             "messages": apiMessages
         ]
@@ -692,14 +722,22 @@ final class NexusAPIClient: ObservableObject {
         if !healthSummary.isEmpty { mergedMemory += (mergedMemory.isEmpty ? "" : "\n") + "Apple Salud: \(healthSummary)" }
 
         let resolvedName = (assistantName ?? aiAssistantName).trimmingCharacters(in: .whitespacesAndNewlines)
+        let continuity = SessionContinuityStore.latest()
+        let dossier = sessionMode == "mediation" ? RelationshipCaseDossierStore.summaryFor(otherPersonName: otherPersonName) : ""
         var payload: [String: Any] = [
             "userId": effectiveUserId,
             "isPremium": isPremium,
             "language": appLanguage,
             "userName": currentUserName,
             "assistantName": resolvedName.isEmpty ? "Áurea" : resolvedName,
+            "voiceName": aiVoiceName,
+            "assistantStyle": aiStyle,
+            "socraticMirror": socraticMirrorEnabled,
+            "relationshipGraph": NexusRelationshipGraphStore.contextSummary(),
             "sessionTitle": sessionTitle,
             "memoryContext": mergedMemory,
+            "continuitySummary": continuity,
+            "caseDossier": dossier,
             "visionEnabled": visionEnabled,
             "sessionMode": sessionMode == "mediation" ? "mediation" : "individual",
             "otherPersonName": String(otherPersonName.trimmingCharacters(in: .whitespacesAndNewlines).prefix(40)),
@@ -761,6 +799,252 @@ final class NexusAPIClient: ObservableObject {
         let sess = self.session
         Task.detached(priority: .utility) {
             _ = try? await sess.data(for: request)
+        }
+    }
+
+    func generateSoapNote(transcript: String, patientContext: String = "") async -> (String?, String?) {
+        guard let url = URL(string: backendURL.trimmingCharacters(in: CharacterSet(charactersIn: "/")) + "/api/ai/soap") else {
+            return (nil, "URL inválida")
+        }
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        let body: [String: Any] = [
+            "userId": effectiveUserId,
+            "isPremium": isPremium,
+            "language": appLanguage,
+            "transcript": String(transcript.prefix(12000)),
+            "patientContext": patientContext
+        ]
+        request.httpBody = try? JSONSerialization.data(withJSONObject: body)
+        do {
+            let (data, resp) = try await session.data(for: request)
+            let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+            let json = (try? JSONSerialization.jsonObject(with: data) as? [String: Any]) ?? [:]
+            if code >= 400 { return (nil, json["error"] as? String ?? "No se pudo generar la nota SOAP.") }
+            return (json["soap"] as? String, nil)
+        } catch {
+            return (nil, "Sin conexión para generar la nota SOAP.")
+        }
+    }
+
+    func analyzeThoughts(text: String) async -> (String?, String?) {
+        guard let url = URL(string: backendURL.trimmingCharacters(in: CharacterSet(charactersIn: "/")) + "/api/ai/analyze-thoughts") else {
+            return (nil, "URL inválida")
+        }
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        let body: [String: Any] = [
+            "userId": effectiveUserId,
+            "isPremium": isPremium,
+            "language": appLanguage,
+            "text": String(text.prefix(4000))
+        ]
+        request.httpBody = try? JSONSerialization.data(withJSONObject: body)
+        do {
+            let (data, resp) = try await session.data(for: request)
+            let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+            let json = (try? JSONSerialization.jsonObject(with: data) as? [String: Any]) ?? [:]
+            if code >= 400 { return (nil, json["error"] as? String ?? "No se pudo analizar el pensamiento.") }
+            return (json["analysis"] as? String, nil)
+        } catch {
+            return (nil, "Sin conexión para analizar pensamientos.")
+        }
+    }
+
+    func generateSessionSummary(sessionTitle: String, turns: [(role: String, text: String)], otherPersonName: String = "") async -> String? {
+        guard !turns.isEmpty,
+              let url = URL(string: backendURL.trimmingCharacters(in: CharacterSet(charactersIn: "/")) + "/api/ai/session-summary") else {
+            return nil
+        }
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        let mapped = turns.suffix(14).map { ["role": $0.role, "text": String($0.text.prefix(350))] }
+        let body: [String: Any] = [
+            "sessionTitle": sessionTitle,
+            "language": appLanguage,
+            "otherPersonName": otherPersonName,
+            "turns": mapped
+        ]
+        request.httpBody = try? JSONSerialization.data(withJSONObject: body)
+        do {
+            let (data, _) = try await session.data(for: request)
+            let json = (try? JSONSerialization.jsonObject(with: data) as? [String: Any]) ?? [:]
+            let s = (json["summary"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            return s.isEmpty ? nil : s
+        } catch {
+            return nil
+        }
+    }
+
+    func synthesizeSpeech(text: String) async -> (audioData: Data?, mimeType: String?, error: String?) {
+        let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !clean.isEmpty,
+              let url = URL(string: backendURL.trimmingCharacters(in: CharacterSet(charactersIn: "/")) + "/api/ai/tts") else {
+            return (nil, nil, "No hay texto para leer en voz alta.")
+        }
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.timeoutInterval = 45
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        let body: [String: Any] = [
+            "text": String(clean.prefix(2600)),
+            "voiceName": aiVoiceName,
+            "language": appLanguage
+        ]
+        request.httpBody = try? JSONSerialization.data(withJSONObject: body)
+        do {
+            let (data, resp) = try await session.data(for: request)
+            let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+            let json = (try? JSONSerialization.jsonObject(with: data) as? [String: Any]) ?? [:]
+            if code >= 400 {
+                return (nil, nil, (json["error"] as? String) ?? "No se pudo reproducir la voz de la IA.")
+            }
+            guard let b64 = json["audioBase64"] as? String,
+                  let audioData = Data(base64Encoded: b64) else {
+                return (nil, nil, "Respuesta de audio inválida.")
+            }
+            let mime = (json["mimeType"] as? String) ?? "audio/wav"
+            return (audioData, mime, nil)
+        } catch {
+            return (nil, nil, "Sin conexión para reproducir la voz.")
+        }
+    }
+
+    func analyzeChatDynamics(transcript: String, attachments: [(mimeType: String, data: String, name: String)] = []) async -> (String?, String?) {
+        guard let url = URL(string: backendURL.trimmingCharacters(in: CharacterSet(charactersIn: "/")) + "/api/ai/analyze-chat") else {
+            return (nil, "URL inválida")
+        }
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        var body: [String: Any] = [
+            "userId": effectiveUserId,
+            "isPremium": isPremium,
+            "language": appLanguage,
+            "transcript": String(transcript.prefix(12000))
+        ]
+        if !attachments.isEmpty {
+            body["attachments"] = attachments.prefix(10).map { ["mimeType": $0.mimeType, "data": $0.data, "name": $0.name] }
+        }
+        request.httpBody = try? JSONSerialization.data(withJSONObject: body)
+        do {
+            let (data, resp) = try await session.data(for: request)
+            let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+            let json = (try? JSONSerialization.jsonObject(with: data) as? [String: Any]) ?? [:]
+            if code >= 400 { return (nil, json["error"] as? String ?? "No se pudo analizar la conversación.") }
+            return (json["analysis"] as? String, nil)
+        } catch {
+            return (nil, "Sin conexión para analizar la conversación.")
+        }
+    }
+
+    func evaluateRoleplay(partnerName: String, relation: String, scenario: String, turns: [(role: String, text: String)]) async -> (String?, String?) {
+        guard let url = URL(string: backendURL.trimmingCharacters(in: CharacterSet(charactersIn: "/")) + "/api/ai/roleplay-feedback") else {
+            return (nil, "URL inválida")
+        }
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        let body: [String: Any] = [
+            "userId": effectiveUserId,
+            "isPremium": isPremium,
+            "language": appLanguage,
+            "partnerName": partnerName,
+            "relation": relation,
+            "scenario": scenario,
+            "turns": turns.suffix(24).map { ["role": $0.role, "text": String($0.text.prefix(500))] }
+        ]
+        request.httpBody = try? JSONSerialization.data(withJSONObject: body)
+        do {
+            let (data, resp) = try await session.data(for: request)
+            let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+            let json = (try? JSONSerialization.jsonObject(with: data) as? [String: Any]) ?? [:]
+            if code >= 400 { return (nil, json["error"] as? String ?? "No se pudo evaluar el ensayo.") }
+            return (json["feedback"] as? String, nil)
+        } catch {
+            return (nil, "Sin conexión para evaluar el ensayo.")
+        }
+    }
+
+    func semanticHistorySearch(query: String, historyDigest: String) async -> (String?, String?) {
+        guard let url = URL(string: backendURL.trimmingCharacters(in: CharacterSet(charactersIn: "/")) + "/api/ai/semantic-search") else {
+            return (nil, "URL inválida")
+        }
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        let body: [String: Any] = [
+            "userId": effectiveUserId,
+            "isPremium": isPremium,
+            "language": appLanguage,
+            "query": String(query.prefix(600)),
+            "historyDigest": String(historyDigest.prefix(18000))
+        ]
+        request.httpBody = try? JSONSerialization.data(withJSONObject: body)
+        do {
+            let (data, resp) = try await session.data(for: request)
+            let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+            let json = (try? JSONSerialization.jsonObject(with: data) as? [String: Any]) ?? [:]
+            if code >= 400 { return (nil, json["error"] as? String ?? "No se pudo buscar en el historial.") }
+            return (json["answer"] as? String, nil)
+        } catch {
+            return (nil, "Sin conexión para buscar en el historial.")
+        }
+    }
+
+    func generateAmbientConsultation(transcript: String, patientName: String) async -> (String?, String?) {
+        guard let url = URL(string: backendURL.trimmingCharacters(in: CharacterSet(charactersIn: "/")) + "/api/ai/ambient-consultation") else {
+            return (nil, "URL inválida")
+        }
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        let body: [String: Any] = [
+            "userId": effectiveUserId,
+            "isPremium": isPremium,
+            "language": appLanguage,
+            "patientName": String(patientName.prefix(80)),
+            "transcript": String(transcript.prefix(18000))
+        ]
+        request.httpBody = try? JSONSerialization.data(withJSONObject: body)
+        do {
+            let (data, resp) = try await session.data(for: request)
+            let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+            let json = (try? JSONSerialization.jsonObject(with: data) as? [String: Any]) ?? [:]
+            if code >= 400 { return (nil, json["error"] as? String ?? "No se pudo generar la historia clínica.") }
+            return (json["report"] as? String, nil)
+        } catch {
+            return (nil, "Sin conexión para generar la historia clínica.")
+        }
+    }
+
+    func reflectFutureCapsule(originalText: String, createdAt: String, currentContext: String) async -> (String?, String?) {
+        guard let url = URL(string: backendURL.trimmingCharacters(in: CharacterSet(charactersIn: "/")) + "/api/ai/capsule-reflection") else {
+            return (nil, "URL inválida")
+        }
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        let body: [String: Any] = [
+            "userId": effectiveUserId,
+            "isPremium": isPremium,
+            "language": appLanguage,
+            "originalText": String(originalText.prefix(4000)),
+            "createdAt": createdAt,
+            "currentContext": String(currentContext.prefix(3000))
+        ]
+        request.httpBody = try? JSONSerialization.data(withJSONObject: body)
+        do {
+            let (data, resp) = try await session.data(for: request)
+            let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+            let json = (try? JSONSerialization.jsonObject(with: data) as? [String: Any]) ?? [:]
+            if code >= 400 { return (nil, json["error"] as? String ?? "No se pudo analizar la cápsula.") }
+            return (json["reflection"] as? String, nil)
+        } catch {
+            return (nil, "Sin conexión para analizar la cápsula.")
         }
     }
 }

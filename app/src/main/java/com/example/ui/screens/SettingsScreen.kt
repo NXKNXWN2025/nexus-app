@@ -75,6 +75,15 @@ fun SettingsScreen(
     var aiAssistantNameState by remember {
         mutableStateOf(settingsPrefs.getString("ai_assistant_name", "Áurea")?.trim().orEmpty().ifBlank { "Áurea" })
     }
+    var aiVoiceNameState by remember {
+        mutableStateOf(settingsPrefs.getString("ai_voice_name", "Aoede")?.trim().orEmpty().ifBlank { "Aoede" })
+    }
+    var aiStyleState by remember {
+        mutableStateOf(settingsPrefs.getString("ai_style", "empathetic")?.trim().orEmpty().ifBlank { "empathetic" })
+    }
+    var showAiVoiceDialog by remember { mutableStateOf(false) }
+    var showAiStyleDialog by remember { mutableStateOf(false) }
+    var showMemoryEditorDialog by remember { mutableStateOf(false) }
     var showLanguageDialog by remember { mutableStateOf(false) }
     var showClearChatsDialog by remember { mutableStateOf(false) }
     var showResetAppDialog by remember { mutableStateOf(false) }
@@ -328,6 +337,35 @@ fun SettingsScreen(
                     subtitle = aiAssistantNameState,
                     showArrow = true,
                     onClick = { showAiNameDialog = true }
+                )
+                SettingDivider()
+                SettingsRowItem(
+                    icon = Icons.Outlined.RecordVoiceOver,
+                    title = com.example.ui.i18n.tr(lang, "Voz de tu IA en vivo", "Live AI voice", "Live-KI-Stimme", "Voix IA en direct", "Voz da IA ao vivo", "Voce IA live"),
+                    subtitle = aiVoiceNameState,
+                    showArrow = true,
+                    onClick = { showAiVoiceDialog = true }
+                )
+                SettingDivider()
+                SettingsRowItem(
+                    icon = Icons.Outlined.Tune,
+                    title = com.example.ui.i18n.tr(lang, "Estilo de trato de tu IA", "AI conversation style", "KI-Stil", "Style de l'IA", "Estilo da IA", "Stile IA"),
+                    subtitle = when (aiStyleState) {
+                        "practical" -> com.example.ui.i18n.tr(lang, "Directo / Práctico", "Direct / Practical")
+                        "analytical" -> com.example.ui.i18n.tr(lang, "Analítico / Socrático", "Analytical / Socratic")
+                        "clinical" -> com.example.ui.i18n.tr(lang, "Clínico profundo", "Deep clinical")
+                        else -> com.example.ui.i18n.tr(lang, "Cálido / Empático", "Warm / Empathetic")
+                    },
+                    showArrow = true,
+                    onClick = { showAiStyleDialog = true }
+                )
+                SettingDivider()
+                SettingsRowItem(
+                    icon = Icons.Outlined.Psychology,
+                    title = com.example.ui.i18n.tr(lang, "Lo que tu IA recuerda", "What your AI remembers", "KI-Erinnerungen", "Ce que l'IA retient", "O que sua IA lembra", "Cosa ricorda l'IA"),
+                    subtitle = com.example.ui.i18n.tr(lang, "Ver, añadir, editar o borrar recuerdos y casos", "View, add, edit or delete memories & dossiers"),
+                    showArrow = true,
+                    onClick = { showMemoryEditorDialog = true }
                 )
                 SettingDivider()
                 SettingsToggleRow(
@@ -1263,6 +1301,189 @@ fun SettingsScreen(
                 TextButton(onClick = { showResetAppDialog = false }) {
                     Text(strings.cancel, color = TextSecondary)
                 }
+            }
+        )
+    }
+
+    if (showAiVoiceDialog) {
+        val voices = listOf(
+            "Aoede" to "Aoede · Cálida",
+            "Kore" to "Kore · Serena",
+            "Leda" to "Leda · Suave",
+            "Zephyr" to "Zephyr · Clara",
+            "Puck" to "Puck · Ágil",
+            "Fenrir" to "Fenrir · Grave",
+            "Orus" to "Orus · Firme",
+            "Charon" to "Charon · Profunda"
+        )
+        AlertDialog(
+            onDismissRequest = { showAiVoiceDialog = false },
+            containerColor = SurfaceCard,
+            title = { Text(com.example.ui.i18n.tr(lang, "Voz de tu IA", "AI Voice"), color = Color.White, fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    voices.forEach { (id, label) ->
+                        val selected = aiVoiceNameState == id
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(if (selected) Color.White else SurfaceElevated)
+                                .clickable {
+                                    aiVoiceNameState = id
+                                    settingsPrefs.edit().putString("ai_voice_name", id).apply()
+                                    showAiVoiceDialog = false
+                                }
+                                .padding(horizontal = 14.dp, vertical = 11.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(label, color = if (selected) Color.Black else Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                            if (selected) Icon(Icons.Default.Check, contentDescription = null, tint = Color.Black, modifier = Modifier.size(16.dp))
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showAiVoiceDialog = false }) { Text(strings.cancel, color = TextSecondary) }
+            }
+        )
+    }
+
+    if (showAiStyleDialog) {
+        val styles = listOf(
+            "empathetic" to com.example.ui.i18n.tr(lang, "Cálido / Empático", "Warm / Empathetic"),
+            "practical" to com.example.ui.i18n.tr(lang, "Directo / Práctico", "Direct / Practical"),
+            "analytical" to com.example.ui.i18n.tr(lang, "Analítico / Socrático", "Analytical / Socratic"),
+            "clinical" to com.example.ui.i18n.tr(lang, "Clínico profundo", "Deep clinical")
+        )
+        AlertDialog(
+            onDismissRequest = { showAiStyleDialog = false },
+            containerColor = SurfaceCard,
+            title = { Text(com.example.ui.i18n.tr(lang, "Estilo de trato", "AI Style"), color = Color.White, fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    styles.forEach { (id, label) ->
+                        val selected = aiStyleState == id
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(if (selected) Color.White else SurfaceElevated)
+                                .clickable {
+                                    aiStyleState = id
+                                    settingsPrefs.edit().putString("ai_style", id).apply()
+                                    showAiStyleDialog = false
+                                }
+                                .padding(horizontal = 14.dp, vertical = 11.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(label, color = if (selected) Color.Black else Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                            if (selected) Icon(Icons.Default.Check, contentDescription = null, tint = Color.Black, modifier = Modifier.size(16.dp))
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showAiStyleDialog = false }) { Text(strings.cancel, color = TextSecondary) }
+            }
+        )
+    }
+
+    if (showMemoryEditorDialog) {
+        val memService = remember { com.example.clinical.ClinicalMemoryService(context) }
+        var memList by remember { mutableStateOf<List<com.example.database.LongTermMemory>>(emptyList()) }
+        var dossiers by remember { mutableStateOf(com.example.clinical.CaseDossierStore.loadAll(context)) }
+        var newMemText by remember { mutableStateOf("") }
+        LaunchedEffect(showMemoryEditorDialog) {
+            memList = memService.getAllMemories()
+            dossiers = com.example.clinical.CaseDossierStore.loadAll(context)
+        }
+        AlertDialog(
+            onDismissRequest = { showMemoryEditorDialog = false },
+            containerColor = SurfaceCard,
+            title = { Text(com.example.ui.i18n.tr(lang, "Memoria de tu IA", "AI Memory"), color = Color.White, fontWeight = FontWeight.Bold) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.heightIn(max = 380.dp).verticalScroll(rememberScrollState())) {
+                    OutlinedTextField(
+                        value = newMemText,
+                        onValueChange = { newMemText = it },
+                        label = { Text(com.example.ui.i18n.tr(lang, "Añadir recuerdo", "Add memory"), fontSize = 11.sp) },
+                        colors = fieldColors,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Button(
+                        onClick = {
+                            val clean = newMemText.trim()
+                            if (clean.isNotEmpty()) {
+                                settingsScope.launch {
+                                    memService.storeInsight("nota", clean)
+                                    memList = memService.getAllMemories()
+                                }
+                                newMemText = ""
+                            }
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color.Black),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(com.example.ui.i18n.tr(lang, "Guardar recuerdo", "Save memory"), fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                    }
+                    if (dossiers.isNotEmpty()) {
+                        Text(com.example.ui.i18n.tr(lang, "Expedientes (2 voces)", "2-voice dossiers"), color = TextSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        dossiers.forEach { d ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(SurfaceElevated)
+                                    .padding(10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("${d.otherPersonName} · ${d.relationship}", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                    Text(d.summary, color = TextSecondary, fontSize = 10.sp, maxLines = 3)
+                                }
+                                IconButton(onClick = {
+                                    com.example.clinical.CaseDossierStore.deleteByName(context, d.otherPersonName)
+                                    dossiers = com.example.clinical.CaseDossierStore.loadAll(context)
+                                }) {
+                                    Icon(Icons.Outlined.DeleteOutline, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+                                }
+                            }
+                        }
+                    }
+                    Text("${com.example.ui.i18n.tr(lang, "Recuerdos", "Memories")} (${memList.size})", color = TextSecondary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    memList.take(25).forEach { m ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(SurfaceElevated)
+                                .padding(10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(m.category.uppercase(), color = TextTertiary, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                                Text(m.content, color = Color.White, fontSize = 11.sp)
+                            }
+                            IconButton(onClick = {
+                                settingsScope.launch {
+                                    memService.deleteMemory(m.id)
+                                    memList = memService.getAllMemories()
+                                }
+                            }) {
+                                Icon(Icons.Outlined.DeleteOutline, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = { showMemoryEditorDialog = false },
+                    colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color.Black)
+                ) { Text(com.example.ui.i18n.tr(lang, "Cerrar", "Close"), fontWeight = FontWeight.Bold) }
             }
         )
     }

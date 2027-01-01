@@ -22,6 +22,7 @@ router.get('/quota/:userId', (req, res) => {
   return res.status(200).json({
     configured: Boolean(
       (env.geminiApiKey || '').trim() ||
+      (process.env.OPENAI_API_KEY || env.openAiApiKey || '').trim() ||
       (process.env.OPENROUTER_API_KEY || env.openRouterApiKey || '').trim() ||
       (process.env.GROQ_API_KEY || env.groqApiKey || '').trim()
     ),
@@ -44,6 +45,11 @@ router.post('/chat', async (req, res, next) => {
       messages = [],
       attachment = null,
       attachments = [],
+      reasoningMode = 'auto',
+      isProfessional = false,
+      socraticMirror = false,
+      relationshipGraph = '',
+      language = 'es',
     } = req.body || {};
 
     const cleanUserId = String(userId || 'anonymous').trim();
@@ -63,6 +69,11 @@ router.post('/chat', async (req, res, next) => {
       messages,
       attachment,
       attachments,
+      reasoningMode,
+      isProfessional: Boolean(isProfessional),
+      socraticMirror: Boolean(socraticMirror),
+      relationshipGraph,
+      language,
     });
 
     const quotaAfter = aiProxyService.consumeQuota(cleanUserId, Boolean(isPremium));
@@ -83,6 +94,7 @@ router.post('/chat', async (req, res, next) => {
     return res.status(200).json({
       reply: result.reply,
       model: result.model,
+      reasoningMode: result.reasoningMode || 'fast',
       quota: quotaAfter,
     });
   } catch (err) {
@@ -108,6 +120,11 @@ router.post('/stream', async (req, res) => {
     messages = [],
     attachment = null,
     attachments = [],
+    reasoningMode = 'auto',
+    isProfessional = false,
+    socraticMirror = false,
+    relationshipGraph = '',
+    language = 'es',
   } = req.body || {};
 
   const cleanUserId = String(userId || 'anonymous').trim();
@@ -134,6 +151,11 @@ router.post('/stream', async (req, res) => {
       messages,
       attachment,
       attachments,
+      reasoningMode,
+      isProfessional: Boolean(isProfessional),
+      socraticMirror: Boolean(socraticMirror),
+      relationshipGraph,
+      language,
       onChunk: (textChunk) => {
         streamedFullReply += textChunk;
         res.write(`data: ${JSON.stringify({ text: textChunk })}\n\n`);
@@ -183,6 +205,12 @@ router.post('/live-token', async (req, res, next) => {
       otherPersonName = '',
       relationshipContext = '',
       debateListenMode = false,
+      voiceName = 'Aoede',
+      assistantStyle = 'empathetic',
+      caseDossier = '',
+      continuitySummary = '',
+      socraticMirror = false,
+      relationshipGraph = '',
     } = req.body || {};
 
     const cleanUserId = String(userId || 'anonymous').trim();
@@ -215,6 +243,12 @@ router.post('/live-token', async (req, res, next) => {
       otherPersonName,
       relationshipContext,
       debateListenMode: Boolean(debateListenMode),
+      voiceName,
+      assistantStyle,
+      caseDossier,
+      continuitySummary,
+      socraticMirror: Boolean(socraticMirror),
+      relationshipGraph,
     });
 
     const quotaAfter = isResuming
@@ -267,6 +301,232 @@ router.post('/live-turn', async (req, res) => {
   }
 
   return res.status(200).json({ ok: true });
+});
+
+/**
+ * POST /api/ai/soap
+ * Genera una nota clínica SOAP real a partir de la transcripción de la sesión.
+ */
+router.post('/soap', async (req, res, next) => {
+  try {
+    const { userId, isPremium = false, transcript = '', language = 'es', patientContext = '' } = req.body || {};
+    const cleanUserId = String(userId || 'anonymous').trim();
+    const quotaBefore = aiProxyService.getQuotaStatus(cleanUserId, Boolean(isPremium));
+    if (!quotaBefore.allowed) {
+      return res.status(429).json({
+        code: quotaBefore.isPremium ? 'DELUXE_PLAN_QUOTA_EXCEEDED' : 'FREE_PLAN_QUOTA_EXCEEDED',
+        error: `Has alcanzado el límite de ${quotaBefore.limit} consultas cada 24 horas.`,
+        quota: quotaBefore,
+      });
+    }
+    const result = await aiProxyService.generateClinicalSoap({ transcript, language, patientContext });
+    const quotaAfter = aiProxyService.consumeQuota(cleanUserId, Boolean(isPremium));
+    return res.status(200).json({ ...result, quota: quotaAfter });
+  } catch (err) {
+    if (err.statusCode) {
+      return res.status(err.statusCode).json({ code: err.code || 'SOAP_ERROR', error: err.message });
+    }
+    return next(err);
+  }
+});
+
+/**
+ * POST /api/ai/analyze-thoughts
+ * Identifica distorsiones cognitivas y propone una reformulación equilibrada.
+ */
+router.post('/analyze-thoughts', async (req, res, next) => {
+  try {
+    const { userId, isPremium = false, text = '', language = 'es' } = req.body || {};
+    const cleanUserId = String(userId || 'anonymous').trim();
+    const quotaBefore = aiProxyService.getQuotaStatus(cleanUserId, Boolean(isPremium));
+    if (!quotaBefore.allowed) {
+      return res.status(429).json({
+        code: quotaBefore.isPremium ? 'DELUXE_PLAN_QUOTA_EXCEEDED' : 'FREE_PLAN_QUOTA_EXCEEDED',
+        error: `Has alcanzado el límite de ${quotaBefore.limit} consultas cada 24 horas.`,
+        quota: quotaBefore,
+      });
+    }
+    const result = await aiProxyService.analyzeCognitiveDistortions({ text, language });
+    const quotaAfter = aiProxyService.consumeQuota(cleanUserId, Boolean(isPremium));
+    return res.status(200).json({ ...result, quota: quotaAfter });
+  } catch (err) {
+    if (err.statusCode) {
+      return res.status(err.statusCode).json({ code: err.code || 'THOUGHT_ANALYSIS_ERROR', error: err.message });
+    }
+    return next(err);
+  }
+});
+
+/**
+ * POST /api/ai/session-summary
+ * Extrae una micro-ficha de continuidad al cerrar una sesión de voz o mediación.
+ */
+router.post('/session-summary', async (req, res) => {
+  try {
+    const { sessionTitle = '', turns = [], language = 'es', otherPersonName = '' } = req.body || {};
+    const result = await aiProxyService.generateSessionContinuitySummary({
+      sessionTitle,
+      turns,
+      language,
+      otherPersonName,
+    });
+    return res.status(200).json({ ok: true, summary: result.summary || '' });
+  } catch (_) {
+    return res.status(200).json({ ok: false, summary: '' });
+  }
+});
+
+/**
+ * POST /api/ai/tts
+ * Sintetiza audio neuronal natural (Gemini TTS + respaldo OpenAI TTS)
+ * para escuchar cualquier respuesta del chat sin descontar cuota de mensajes.
+ */
+router.post('/tts', async (req, res, next) => {
+  try {
+    const { text = '', voiceName = 'Aoede', language = 'es' } = req.body || {};
+    const result = await aiProxyService.synthesizeNeuralSpeech({ text, voiceName, language });
+    return res.status(200).json(result);
+  } catch (err) {
+    if (err.statusCode) {
+      return res.status(err.statusCode).json({ code: err.code || 'TTS_ERROR', error: err.message });
+    }
+    return next(err);
+  }
+});
+
+/**
+ * POST /api/ai/analyze-chat
+ * Diagnóstico de conversaciones / capturas de WhatsApp (apego, gaslighting, 3 respuestas asertivas).
+ */
+router.post('/analyze-chat', async (req, res, next) => {
+  try {
+    const { userId, isPremium = false, transcript = '', attachment = null, attachments = [], language = 'es' } = req.body || {};
+    const cleanUserId = String(userId || 'anonymous').trim();
+    const quotaBefore = aiProxyService.getQuotaStatus(cleanUserId, Boolean(isPremium));
+    if (!quotaBefore.allowed) {
+      return res.status(429).json({
+        code: quotaBefore.isPremium ? 'DELUXE_PLAN_QUOTA_EXCEEDED' : 'FREE_PLAN_QUOTA_EXCEEDED',
+        error: `Has alcanzado el límite de ${quotaBefore.limit} consultas cada 24 horas.`,
+        quota: quotaBefore,
+      });
+    }
+    const result = await aiProxyService.analyzeConversationDynamics({ transcript, attachment, attachments, language });
+    const quotaAfter = aiProxyService.consumeQuota(cleanUserId, Boolean(isPremium));
+    return res.status(200).json({ ...result, quota: quotaAfter });
+  } catch (err) {
+    if (err.statusCode) {
+      return res.status(err.statusCode).json({ code: err.code || 'ANALYZE_CHAT_ERROR', error: err.message });
+    }
+    return next(err);
+  }
+});
+
+/**
+ * POST /api/ai/roleplay-feedback
+ * Feedback táctico línea por línea tras un ensayo terapéutico de conversación difícil.
+ */
+router.post('/roleplay-feedback', async (req, res, next) => {
+  try {
+    const { userId, isPremium = false, partnerName = '', relation = 'Pareja', scenario = '', turns = [], language = 'es' } = req.body || {};
+    const cleanUserId = String(userId || 'anonymous').trim();
+    const quotaBefore = aiProxyService.getQuotaStatus(cleanUserId, Boolean(isPremium));
+    if (!quotaBefore.allowed) {
+      return res.status(429).json({
+        code: quotaBefore.isPremium ? 'DELUXE_PLAN_QUOTA_EXCEEDED' : 'FREE_PLAN_QUOTA_EXCEEDED',
+        error: `Has alcanzado el límite de ${quotaBefore.limit} consultas cada 24 horas.`,
+        quota: quotaBefore,
+      });
+    }
+    const result = await aiProxyService.evaluateRoleplaySession({ partnerName, relation, scenario, turns, language });
+    const quotaAfter = aiProxyService.consumeQuota(cleanUserId, Boolean(isPremium));
+    return res.status(200).json({ ...result, quota: quotaAfter });
+  } catch (err) {
+    if (err.statusCode) {
+      return res.status(err.statusCode).json({ code: err.code || 'ROLEPLAY_FEEDBACK_ERROR', error: err.message });
+    }
+    return next(err);
+  }
+});
+
+/**
+ * POST /api/ai/semantic-search
+ * Búsqueda semántica longitudinal sobre chats, diario y sesiones del usuario.
+ */
+router.post('/semantic-search', async (req, res, next) => {
+  try {
+    const { userId, isPremium = false, query = '', historyDigest = '', language = 'es' } = req.body || {};
+    const cleanUserId = String(userId || 'anonymous').trim();
+    const quotaBefore = aiProxyService.getQuotaStatus(cleanUserId, Boolean(isPremium));
+    if (!quotaBefore.allowed) {
+      return res.status(429).json({
+        code: quotaBefore.isPremium ? 'DELUXE_PLAN_QUOTA_EXCEEDED' : 'FREE_PLAN_QUOTA_EXCEEDED',
+        error: `Has alcanzado el límite de ${quotaBefore.limit} consultas cada 24 horas.`,
+        quota: quotaBefore,
+      });
+    }
+    const result = await aiProxyService.runSemanticHistorySearch({ query, historyDigest, language });
+    const quotaAfter = aiProxyService.consumeQuota(cleanUserId, Boolean(isPremium));
+    return res.status(200).json({ ...result, quota: quotaAfter });
+  } catch (err) {
+    if (err.statusCode) {
+      return res.status(err.statusCode).json({ code: err.code || 'SEMANTIC_SEARCH_ERROR', error: err.message });
+    }
+    return next(err);
+  }
+});
+
+/**
+ * POST /api/ai/ambient-consultation
+ * Genera historia clínica completa + SOAP + DSM-5-TR/CIE-11 desde consulta presencial.
+ */
+router.post('/ambient-consultation', async (req, res, next) => {
+  try {
+    const { userId, isPremium = false, transcript = '', patientName = 'Paciente', language = 'es' } = req.body || {};
+    const cleanUserId = String(userId || 'anonymous').trim();
+    const quotaBefore = aiProxyService.getQuotaStatus(cleanUserId, Boolean(isPremium));
+    if (!quotaBefore.allowed) {
+      return res.status(429).json({
+        code: quotaBefore.isPremium ? 'DELUXE_PLAN_QUOTA_EXCEEDED' : 'FREE_PLAN_QUOTA_EXCEEDED',
+        error: `Has alcanzado el límite de ${quotaBefore.limit} consultas cada 24 horas.`,
+        quota: quotaBefore,
+      });
+    }
+    const result = await aiProxyService.generateAmbientConsultationReport({ transcript, patientName, language });
+    const quotaAfter = aiProxyService.consumeQuota(cleanUserId, Boolean(isPremium));
+    return res.status(200).json({ ...result, quota: quotaAfter });
+  } catch (err) {
+    if (err.statusCode) {
+      return res.status(err.statusCode).json({ code: err.code || 'AMBIENT_CONSULTATION_ERROR', error: err.message });
+    }
+    return next(err);
+  }
+});
+
+/**
+ * POST /api/ai/capsule-reflection
+ * Contrasta una Cápsula del Futuro con el contexto actual del usuario.
+ */
+router.post('/capsule-reflection', async (req, res, next) => {
+  try {
+    const { userId, isPremium = false, originalText = '', createdAt = '', currentContext = '', language = 'es' } = req.body || {};
+    const cleanUserId = String(userId || 'anonymous').trim();
+    const quotaBefore = aiProxyService.getQuotaStatus(cleanUserId, Boolean(isPremium));
+    if (!quotaBefore.allowed) {
+      return res.status(429).json({
+        code: quotaBefore.isPremium ? 'DELUXE_PLAN_QUOTA_EXCEEDED' : 'FREE_PLAN_QUOTA_EXCEEDED',
+        error: `Has alcanzado el límite de ${quotaBefore.limit} consultas cada 24 horas.`,
+        quota: quotaBefore,
+      });
+    }
+    const result = await aiProxyService.reflectFutureCapsule({ originalText, createdAt, currentContext, language });
+    const quotaAfter = aiProxyService.consumeQuota(cleanUserId, Boolean(isPremium));
+    return res.status(200).json({ ...result, quota: quotaAfter });
+  } catch (err) {
+    if (err.statusCode) {
+      return res.status(err.statusCode).json({ code: err.code || 'CAPSULE_REFLECTION_ERROR', error: err.message });
+    }
+    return next(err);
+  }
 });
 
 module.exports = router;

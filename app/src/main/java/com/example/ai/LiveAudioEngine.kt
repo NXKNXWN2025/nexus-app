@@ -70,7 +70,7 @@ class LiveAudioEngine(
     @Volatile
     private var isAiSpeakingReported: Boolean = false
 
-    private val echoTailMs: Long = 220L
+    private val echoTailMs: Long = 120L
     private val prebufferTargetBytes = 24000 * 2 * 140 / 1000 // ~140 ms de PCM 24 kHz
 
     private val inputSampleRate = 16000
@@ -133,18 +133,28 @@ class LiveAudioEngine(
                     if (isMuted) {
                         onUserLevel(0f)
                         onUserSpectrum(LiveAudioSpectrum())
-                    } else if (!inEchoWindow) {
+                    } else {
                         val data = buffer.copyOf(read)
                         val spec = computePcm16Spectrum(data, inputSampleRate, boost = 6.5f)
-                        onUserLevel(spec.level)
-                        onUserSpectrum(spec)
-                        if (spec.level > 0.08f) {
-                            val centroid = computePcm16VoiceCentroidHz(data, inputSampleRate)
-                            if (centroid >= 85f) {
-                                onUserVoiceCentroidHz(centroid)
+                        if (!inEchoWindow) {
+                            onUserLevel(spec.level)
+                            onUserSpectrum(spec)
+                            if (spec.level > 0.08f) {
+                                val centroid = computePcm16VoiceCentroidHz(data, inputSampleRate)
+                                if (centroid >= 85f) {
+                                    onUserVoiceCentroidHz(centroid)
+                                }
                             }
+                            onAudioDataCaptured(data)
+                        } else if (spec.level > 0.55f) {
+                            // Barge-in claro del usuario: deja pasar la voz real
+                            onUserLevel(spec.level)
+                            onUserSpectrum(spec)
+                            onAudioDataCaptured(data)
+                        } else {
+                            // Mantener reloj VAD continuo enviando silencio PCM durante la ventana de eco
+                            onAudioDataCaptured(ByteArray(read))
                         }
-                        onAudioDataCaptured(data)
                     }
                 } else if (read < 0) {
                     break

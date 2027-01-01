@@ -268,4 +268,169 @@ enum NexusMemoryStore {
     static func clearAll() {
         UserDefaults.standard.removeObject(forKey: storageKey)
     }
+
+    static func delete(id: UUID) {
+        let updated = load().filter { $0.id != id }
+        save(updated)
+    }
+
+    static func update(id: UUID, category: String, content: String) {
+        let clean = content.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !clean.isEmpty else { return }
+        var list = load()
+        if let idx = list.firstIndex(where: { $0.id == id }) {
+            let old = list[idx]
+            list[idx] = MemoryInsightItem(
+                id: old.id,
+                category: category.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? old.category : category.trimmingCharacters(in: .whitespacesAndNewlines),
+                content: String(clean.prefix(260)),
+                createdAt: old.createdAt
+            )
+            save(list)
+        }
+    }
+}
+
+/// Expediente de seguimiento continuo para debates y mediación a 2 voces por vínculo.
+struct RelationshipCaseDossier: Identifiable, Codable {
+    let id: UUID
+    var otherPersonName: String
+    var relationship: String
+    var summary: String
+    var updatedAt: Date
+
+    init(id: UUID = UUID(), otherPersonName: String, relationship: String, summary: String, updatedAt: Date = Date()) {
+        self.id = id
+        self.otherPersonName = otherPersonName
+        self.relationship = relationship
+        self.summary = summary
+        self.updatedAt = updatedAt
+    }
+}
+
+enum RelationshipCaseDossierStore {
+    static let storageKey = "nexus_ios_case_dossiers_v1"
+
+    static func loadAll() -> [RelationshipCaseDossier] {
+        guard let data = UserDefaults.standard.data(forKey: storageKey),
+              let items = try? JSONDecoder().decode([RelationshipCaseDossier].self, from: data) else {
+            return []
+        }
+        return items.sorted { $0.updatedAt > $1.updatedAt }
+    }
+
+    static func saveAll(_ items: [RelationshipCaseDossier]) {
+        if let data = try? JSONEncoder().encode(Array(items.prefix(30))) {
+            UserDefaults.standard.set(data, forKey: storageKey)
+        }
+    }
+
+    static func upsert(otherPersonName: String, relationship: String, summary: String) {
+        let cleanName = otherPersonName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanSummary = summary.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleanName.isEmpty, !cleanSummary.isEmpty else { return }
+        var list = loadAll()
+        let key = cleanName.lowercased()
+        if let idx = list.firstIndex(where: { $0.otherPersonName.lowercased() == key }) {
+            list[idx].relationship = relationship.isEmpty ? list[idx].relationship : relationship
+            list[idx].summary = String(cleanSummary.prefix(1400))
+            list[idx].updatedAt = Date()
+        } else {
+            list.insert(
+                RelationshipCaseDossier(
+                    otherPersonName: cleanName,
+                    relationship: relationship.isEmpty ? "Vínculo" : relationship,
+                    summary: String(cleanSummary.prefix(1400))
+                ),
+                at: 0
+            )
+        }
+        saveAll(list)
+    }
+
+    static func summaryFor(otherPersonName: String) -> String {
+        let key = otherPersonName.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !key.isEmpty else { return "" }
+        return loadAll().first(where: { $0.otherPersonName.lowercased() == key })?.summary ?? ""
+    }
+
+    static func delete(id: UUID) {
+        saveAll(loadAll().filter { $0.id != id })
+    }
+}
+
+/// Micro-ficha de continuidad de la última sesión cerrada (texto o voz).
+enum SessionContinuityStore {
+    static let storageKey = "nexus_ios_last_session_summary_v1"
+
+    static func save(_ summary: String) {
+        let clean = summary.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !clean.isEmpty else { return }
+        UserDefaults.standard.set(String(clean.prefix(900)), forKey: storageKey)
+    }
+
+    static func latest() -> String {
+        (UserDefaults.standard.string(forKey: storageKey) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    static func clear() {
+        UserDefaults.standard.removeObject(forKey: storageKey)
+    }
+}
+
+/// Acciones estructuradas que la IA puede ejecutar dentro de la app (Tool Calling ligero).
+enum NexusAIAction: Equatable {
+    case journal(text: String)
+    case habit(title: String)
+    case reminder(title: String, hour: Int, minute: Int)
+    case breathe(protocolName: String)
+}
+
+enum NexusAIActionParser {
+    static let promptInstructions = """
+    ACCIONES EN LA APP (OPCIONAL):
+    Solo cuando el usuario te lo pida explícitamente, puedes añadir al final de tu respuesta una etiqueta:
+    - [[ACTION:JOURNAL|texto breve para el diario]]
+    - [[ACTION:HABIT|nombre del hábito cumplido]]
+    - [[ACTION:REMINDER|titulo|HH:MM]]
+    - [[ACTION:BREATHE|4-7-8]]
+    Usa estas etiquetas únicamente si el usuario pide registrar, marcar un hábito, programar un recordatorio o iniciar respiración.
+    """
+
+    static func parseAndStrip(_ raw: String) -> (cleanText: String, actions: [NexusAIAction]) {
+        guard raw.contains("[[ACTION:") else { return (raw, []) }
+        var actions: [NexusAIAction] = []
+        let pattern = #"\[\[ACTION:([A-Z]+)\|([^\]]+)\]\]"#
+        guard let regex = try? NSRegularExpression(pattern: pattern) else { return (raw, []) }
+        let nsRaw = raw as NSString
+        let matches = regex.matches(in: raw, range: NSRange(location: 0, length: nsRaw.length))
+        for m in matches {
+            guard m.numberOfRanges >= 3 else { continue }
+            let kind = nsRaw.substring(with: m.range(at: 1))
+            let payload = nsRaw.substring(with: m.range(at: 2)).trimmingCharacters(in: .whitespacesAndNewlines)
+            switch kind {
+            case "JOURNAL":
+                if !payload.isEmpty { actions.append(.journal(text: String(payload.prefix(400)))) }
+            case "HABIT":
+                if !payload.isEmpty { actions.append(.habit(title: String(payload.prefix(80)))) }
+            case "REMINDER":
+                let parts = payload.components(separatedBy: "|")
+                let title = parts.first?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "Pausa de bienestar"
+                var hour = 20, minute = 0
+                if parts.count >= 2 {
+                    let hm = parts[1].trimmingCharacters(in: .whitespacesAndNewlines).components(separatedBy: ":")
+                    if let h = Int(hm.first ?? ""), (0...23).contains(h) { hour = h }
+                    if hm.count >= 2, let min = Int(hm[1]), (0...59).contains(min) { minute = min }
+                }
+                actions.append(.reminder(title: String(title.prefix(80)), hour: hour, minute: minute))
+            case "BREATHE":
+                actions.append(.breathe(protocolName: payload.isEmpty ? "4-7-8" : payload))
+            default:
+                break
+            }
+        }
+        let cleaned = regex.stringByReplacingMatches(in: raw, range: NSRange(location: 0, length: nsRaw.length), withTemplate: "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return (cleaned, actions)
+    }
 }

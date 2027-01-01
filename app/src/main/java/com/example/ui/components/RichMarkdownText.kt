@@ -45,7 +45,7 @@ fun RichMarkdownText(
     val matches = imageRegex.findAll(text).toList()
 
     if (matches.isEmpty()) {
-        Text(text = text, style = textStyle, color = textColor)
+        FormattedMarkdownBlock(text = text, textStyle = textStyle, textColor = textColor)
         return
     }
 
@@ -56,7 +56,7 @@ fun RichMarkdownText(
         for (match in matches) {
             val beforeText = text.substring(lastIndex, match.range.first)
             if (beforeText.isNotEmpty()) {
-                Text(text = beforeText, style = textStyle, color = textColor)
+                FormattedMarkdownBlock(text = beforeText, textStyle = textStyle, textColor = textColor)
             }
 
             val imageUrl = match.groupValues[2]
@@ -82,7 +82,7 @@ fun RichMarkdownText(
         }
         val remainingText = text.substring(lastIndex)
         if (remainingText.isNotEmpty()) {
-            Text(text = remainingText, style = textStyle, color = textColor)
+            FormattedMarkdownBlock(text = remainingText, textStyle = textStyle, textColor = textColor)
         }
     }
 
@@ -199,6 +199,114 @@ fun saveImageToGallery(context: Context, url: String) {
             }
         } catch (e: Exception) {
             e.printStackTrace()
+        }
+    }
+}
+
+@Composable
+private fun FormattedMarkdownBlock(
+    text: String,
+    textStyle: TextStyle,
+    textColor: Color
+) {
+    val lines = remember(text) {
+        text.split("\n")
+            .map { it.trim() }
+            .filter { it.isNotEmpty() && it != "---" && it != "***" }
+    }
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        lines.forEach { rawLine ->
+            when {
+                rawLine.startsWith("#") -> {
+                    val heading = rawLine.trimStart('#').trim()
+                    Text(
+                        text = buildInlineMarkdownAnnotated(heading, Color.White),
+                        style = textStyle.copy(
+                            fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                            color = Color.White
+                        ),
+                        modifier = Modifier.padding(top = 2.dp)
+                    )
+                }
+                rawLine.startsWith("- ") || rawLine.startsWith("* ") || rawLine.startsWith("• ") -> {
+                    val body = rawLine.drop(2).trim()
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 10.dp),
+                        verticalAlignment = Alignment.Top,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text(
+                            text = "•",
+                            style = textStyle.copy(
+                                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                                color = Color.White
+                            )
+                        )
+                        Text(
+                            text = buildInlineMarkdownAnnotated(body, textColor),
+                            style = textStyle,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+                else -> {
+                    Text(
+                        text = buildInlineMarkdownAnnotated(rawLine, textColor),
+                        style = textStyle
+                    )
+                }
+            }
+        }
+    }
+}
+
+private fun buildInlineMarkdownAnnotated(
+    line: String,
+    baseColor: Color
+): androidx.compose.ui.text.AnnotatedString {
+    return androidx.compose.ui.text.buildAnnotatedString {
+        var i = 0
+        val n = line.length
+        while (i < n) {
+            if (i + 1 < n && line[i] == '*' && line[i + 1] == '*') {
+                val close = line.indexOf("**", startIndex = i + 2)
+                if (close > i + 2) {
+                    pushStyle(
+                        androidx.compose.ui.text.SpanStyle(
+                            fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                            color = Color.White
+                        )
+                    )
+                    append(line.substring(i + 2, close))
+                    pop()
+                    i = close + 2
+                    continue
+                }
+            }
+            if (line[i] == '*') {
+                val close = line.indexOf('*', startIndex = i + 1)
+                if (close > i + 1) {
+                    pushStyle(
+                        androidx.compose.ui.text.SpanStyle(
+                            fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
+                            color = baseColor
+                        )
+                    )
+                    append(line.substring(i + 1, close))
+                    pop()
+                    i = close + 1
+                    continue
+                }
+            }
+            pushStyle(androidx.compose.ui.text.SpanStyle(color = baseColor))
+            append(line[i])
+            pop()
+            i++
         }
     }
 }

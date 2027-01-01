@@ -1,6 +1,6 @@
 {
   "name": "nexus-payment-gateway",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "Backend seguro de pagos Nexus (Binance Pay, Pago Móvil, admin API)",
   "main": "src/server.js",
   "scripts": {

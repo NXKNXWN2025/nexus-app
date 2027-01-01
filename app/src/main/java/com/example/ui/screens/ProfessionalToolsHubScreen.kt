@@ -338,6 +338,10 @@ fun ProfessionalToolsHubScreen() {
             }
         }
 
+        item {
+            com.example.clinical.NexusAdvancedLabSection(isPremium = true)
+        }
+
         item { Spacer(Modifier.height(16.dp)) }
     }
 }

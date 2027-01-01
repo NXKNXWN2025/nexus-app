@@ -28,19 +28,19 @@ function getVersionHandler(req, res) {
     'https://github.com/NXKNXWN2025/nexus-app/releases/latest';
   return res.status(200).json({
     success: true,
-    latestVersion: process.env.APP_LATEST_VERSION || '2.0.0',
-    minSupportedVersion: process.env.APP_MIN_VERSION || '2.0.0',
+    latestVersion: process.env.APP_LATEST_VERSION || '2.1.0',
+    minSupportedVersion: process.env.APP_MIN_VERSION || '2.1.0',
     forceUpdate: process.env.APP_FORCE_UPDATE !== 'false',
     repoUrl,
     androidUrl:
       process.env.APP_ANDROID_URL ||
-      'https://github.com/NXKNXWN2025/nexus-app/releases/download/v2.0.0/nexus.2.0.0.apk',
+      'https://github.com/NXKNXWN2025/nexus-app/releases/download/v2.1.0/nexus.2.1.0.apk',
     iosUrl:
       process.env.APP_IOS_URL ||
-      'https://github.com/NXKNXWN2025/nexus-app/releases/download/v2.0.0/Nexus-iOS.ipa',
+      'https://github.com/NXKNXWN2025/nexus-app/releases/download/v2.1.0/Nexus-iOS.ipa',
     releaseNotes:
       process.env.APP_RELEASE_NOTES ||
-      'Nexus Studios v2.0.0: mediación terapéutica y debate a 2 voces, cámara emocional opcional, sincronización cifrada E2EE, hábitos y salud, cupones de un solo uso, pagos endurecidos con recibos PDF y firma permanente.',
+      'Nexus Studios v2.1.0: Motor Clínico 500% (5Ps, TCC/ACT/DBT/EFT/Apego/Polivagal), nuevo Chat editorial con lectura por voz neuronal de IA, Chat en Vivo con ondas de seda dinámicas, Pánico 1-Toque, Análisis de Chats WhatsApp, Roleplay Terapéutico, Mapa de Vínculos, Entrenador TCC, Búsqueda Semántica, Cápsulas del Futuro y Consulta→SOAP PDF.',
     checkedAt: new Date().toISOString(),
   });
 }

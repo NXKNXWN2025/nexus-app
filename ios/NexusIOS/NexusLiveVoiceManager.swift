@@ -344,7 +344,18 @@ final class NexusLiveVoiceManager: NSObject, ObservableObject {
     @Published var detectedSpeakerLabel = ""
     @Published var isCalibratingVoice = false
     @Published var calibrationProgress: Double = 0.0
+    @Published var calibrationStatusMessage: String? = nil
     @Published var hasVoiceCalibration: Bool = UserDefaults.standard.float(forKey: "nexus_user_voice_centroid_hz") > 80
+    @Published var debateTensionLevel: Float = 0.0
+    @Published var calmPauseSecondsRemaining: Int = 0
+    @Published var vocalProsodyLabel: String = ""
+
+    private var _sessionCommittedTurns: [(role: String, text: String)] = []
+    private var _recentSwitchTimes: [CFAbsoluteTime] = []
+    private var _tensionScore: Float = 0.0
+    private var _lastProsodyUpdateAt: CFAbsoluteTime = 0
+    private var _calmPauseTimer: Timer? = nil
+    private var _wasMutedBeforeCalmPause = false
 
     private let voiceBaselineKey = "nexus_user_voice_centroid_hz"
     private var _userVoiceBaselineHz: Float = UserDefaults.standard.float(forKey: "nexus_user_voice_centroid_hz")
@@ -397,7 +408,7 @@ final class NexusLiveVoiceManager: NSObject, ObservableObject {
 
     private let prebufferMinBytes = 24000 * 2 * 160 / 1000 // ~160 ms PCM 24 kHz 16-bit mono
     private let pcmSendChunkBytes = 3200 // 100 ms PCM 16 kHz 16-bit mono
-    private let echoTailSeconds: CFAbsoluteTime = 0.22
+    private let echoTailSeconds: CFAbsoluteTime = 0.12
 
     private var _sessionGeneration: Int = 0
     private var _stoppedState = true
@@ -790,25 +801,53 @@ final class NexusLiveVoiceManager: NSObject, ObservableObject {
                 let now = CFAbsoluteTimeGetCurrent()
                 let isAiPlaying = now < (self.playbackEndTime + self.echoTailSeconds)
 
-                if !self.mutedFlag && !isAiPlaying {
-                    self.levelMeter.updateFromSamples(floatSamples: monoSamples, sampleRate: srcRate, boost: 7.5)
+                var sampleLevel: Float = 0
+                if !self.mutedFlag {
+                    if !isAiPlaying {
+                        self.levelMeter.updateFromSamples(floatSamples: monoSamples, sampleRate: srcRate, boost: 7.5)
+                    }
                     let snap = self.levelMeter.readSpectrumDecayed()
-                    let hz = self.levelMeter.readVoiceCentroidHz()
-                    if hz >= 85 {
-                        self.processVoiceFrame(centroidHz: hz, level: snap.level)
+                    sampleLevel = snap.level
+                    if !isAiPlaying {
+                        let hz = self.levelMeter.readVoiceCentroidHz()
+                        if hz >= 85 {
+                            self.processVoiceFrame(centroidHz: hz, level: snap.level)
+                        }
+                        if snap.level > 0.14 && (now - self._lastProsodyUpdateAt) > 1.2 {
+                            self._lastProsodyUpdateAt = now
+                            let label: String
+                            if snap.high > 0.58 && snap.level > 0.52 {
+                                label = "Tono tenso"
+                            } else if snap.mid > 0.60 && snap.level > 0.44 {
+                                label = "Ritmo acelerado"
+                            } else if snap.level < 0.25 {
+                                label = "Voz pausada"
+                            } else {
+                                label = "Tono sereno"
+                            }
+                            DispatchQueue.main.async {
+                                if self.vocalProsodyLabel != label {
+                                    self.vocalProsodyLabel = label
+                                }
+                            }
+                        }
                     }
                 }
 
                 guard self.setupCompleteFlag && !self.mutedFlag else { return }
-                if !self.usingExternalHeadset && isAiPlaying {
-                    return
-                }
+                let allowBargeIn = sampleLevel > 0.55
+                let sendSilence = !self.usingExternalHeadset && isAiPlaying && !allowBargeIn
 
                 self.audioQueue.async { [weak self] in
                     guard let self = self, self.isActive(gen: gen), self.setupCompleteFlag, !self.mutedFlag else { return }
-                    let pcm = self.resampleFloatMonoToInt16_16k(samples: monoSamples, sourceRate: srcRate)
-                    if !pcm.isEmpty {
-                        self.enqueueAndSendMicPCM(pcm, gen: gen)
+                    if sendSilence {
+                        let outSamples = max(1, Int((Double(count) * 16000.0 / max(1.0, srcRate)).rounded()))
+                        self.enqueueAndSendMicPCM(Data(count: outSamples * 2), gen: gen)
+                    } else {
+                        let pcm = self.resampleFloatMonoToInt16_16k(samples: monoSamples, sourceRate: srcRate)
+                        if !pcm.isEmpty {
+                            self.enqueueAndSendMicPCM(pcm, gen: gen)
+                        }
                     }
                 }
             }
@@ -847,15 +886,26 @@ final class NexusLiveVoiceManager: NSObject, ObservableObject {
 
         let targetRate = 16000.0
         let step = sourceRate / targetRate
+        let applyAntiAlias = sourceRate > 20000.0
         var phase = max(0.0, _resamplePhase)
         var out = Data()
         out.reserveCapacity(Int(Double(srcCount) / max(0.5, step)) * 2 + 16)
 
+        // Filtro paso-bajos FIR simétrico de 5 taps [0.1, 0.2, 0.4, 0.2, 0.1] para evitar aliasing 48->16 kHz
+        func filteredSample(_ idx: Int) -> Float {
+            guard applyAntiAlias && srcCount >= 5 else { return samples[idx] }
+            let i0 = max(0, idx - 2)
+            let i1 = max(0, idx - 1)
+            let i3 = min(srcCount - 1, idx + 1)
+            let i4 = min(srcCount - 1, idx + 2)
+            return samples[i0] * 0.1 + samples[i1] * 0.2 + samples[idx] * 0.4 + samples[i3] * 0.2 + samples[i4] * 0.1
+        }
+
         while phase < Double(srcCount) {
             let idx0 = Int(phase)
             let frac = Float(phase - Double(idx0))
-            let s0 = samples[idx0]
-            let s1 = (idx0 + 1 < srcCount) ? samples[idx0 + 1] : s0
+            let s0 = filteredSample(idx0)
+            let s1 = (idx0 + 1 < srcCount) ? filteredSample(idx0 + 1) : s0
             let interp = s0 + (s1 - s0) * frac
             let clamped = max(-1.0, min(1.0, interp))
             let intSample = Int16(clamped * 32767.0)
@@ -983,6 +1033,46 @@ final class NexusLiveVoiceManager: NSObject, ObservableObject {
         }
     }
 
+    private func appendTranscriptChunk(_ current: inout String, chunk: String) {
+        guard !chunk.isEmpty else { return }
+        if current.isEmpty {
+            current = chunk
+            return
+        }
+        let lastChar = current.last!
+        let firstChar = chunk.first!
+        let needsSpace = !lastChar.isWhitespace && !firstChar.isWhitespace &&
+            lastChar != "-" && firstChar != "-" &&
+            !".!?,;:)]}".contains(firstChar)
+        if needsSpace && (lastChar.isLetter || lastChar.isNumber || ".!?,;:".contains(lastChar)) &&
+            (firstChar.isLetter || firstChar.isNumber) {
+            // Solo añade espacio si el chunk no es continuación obvia de sílaba (los chunks de Live suelen traer espacio inicial)
+            if ".!?,;:".contains(lastChar) {
+                current += " "
+            }
+        }
+        current += chunk
+    }
+
+    private func flushCurrentSpeakerUtteranceIfMediation(previousSpeaker: String) {
+        audioQueue.async { [weak self] in
+            guard let self = self else { return }
+            self.stateLock.lock()
+            let medOn = self._mediationEnabledFlag
+            self.stateLock.unlock()
+            guard medOn else { return }
+            let raw = self._currentUserUtterance.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !raw.isEmpty else { return }
+            let tagged = raw.hasPrefix("[") ? raw : "[\(previousSpeaker)]: \(raw)"
+            self._currentUserUtterance = ""
+            self._lastCommittedUser = tagged
+            DispatchQueue.main.async {
+                self.userTranscript = ""
+                self.onTurnCommitted?(tagged, "")
+            }
+        }
+    }
+
     private func commitCurrentTurnIfNeeded(userOverride: String? = nil) {
         let rawUserText = (userOverride ?? _currentUserUtterance).trimmingCharacters(in: .whitespacesAndNewlines)
         let aiText = _currentAiUtterance.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -1001,6 +1091,9 @@ final class NexusLiveVoiceManager: NSObject, ObservableObject {
         }
 
         if !userText.isEmpty { _lastCommittedUser = userText }
+        if !userText.isEmpty { _sessionCommittedTurns.append((role: "user", text: userText)) }
+        if !aiText.isEmpty { _sessionCommittedTurns.append((role: "model", text: aiText)) }
+        if _sessionCommittedTurns.count > 24 { _sessionCommittedTurns.removeFirst(_sessionCommittedTurns.count - 24) }
         _currentUserUtterance = ""
         _currentAiUtterance = ""
 
@@ -1071,7 +1164,7 @@ final class NexusLiveVoiceManager: NSObject, ObservableObject {
 
         if let inputTx = serverContent["inputTranscription"] as? [String: Any],
            let text = inputTx["text"] as? String, !text.isEmpty {
-            _currentUserUtterance += text
+            appendTranscriptChunk(&_currentUserUtterance, chunk: text)
             let display = _currentUserUtterance.trimmingCharacters(in: .whitespacesAndNewlines)
             let hasCrisis = NexusCrisisDetector.containsCrisisSignal(display)
             DispatchQueue.main.async {
@@ -1088,7 +1181,7 @@ final class NexusLiveVoiceManager: NSObject, ObservableObject {
 
         if let outputTx = serverContent["outputTranscription"] as? [String: Any],
            let text = outputTx["text"] as? String, !text.isEmpty {
-            _currentAiUtterance += text
+            appendTranscriptChunk(&_currentAiUtterance, chunk: text)
             let display = _currentAiUtterance.trimmingCharacters(in: .whitespacesAndNewlines)
             DispatchQueue.main.async {
                 guard self.isActive(gen: gen) else { return }
@@ -1268,6 +1361,7 @@ final class NexusLiveVoiceManager: NSObject, ObservableObject {
         var finishedCalibrationHz: Float? = nil
         var timedOutCalibration = false
         var speakerToEmit: String? = nil
+        var previousSpeakerToFlush: String? = nil
 
         stateLock.lock()
         if _isCalibratingFlag {
@@ -1294,12 +1388,27 @@ final class NexusLiveVoiceManager: NSObject, ObservableObject {
                 timedOutCalibration = true
             }
         } else if _mediationEnabledFlag && _speakerSelectionFlag == 0 && _userVoiceBaselineHz > 80 && level > 0.14 && centroidHz >= 85 {
+            // Actualizar termómetro de tensión por energía vocal sostenida
+            let energyBump: Float = level > 0.58 ? 0.055 : (level > 0.42 ? 0.015 : -0.025)
+            _tensionScore = max(0.0, min(1.0, _tensionScore + energyBump))
+            let tensionSnap = _tensionScore
+            DispatchQueue.main.async { self.debateTensionLevel = tensionSnap }
+
             let tolerance = max(Float(48.0), _userVoiceBaselineHz * 0.22)
             let candidate = abs(centroidHz - _userVoiceBaselineHz) <= tolerance ? _userDisplayName : _otherDisplayName
             if candidate != _candidateSpeaker {
                 _candidateSpeaker = candidate
                 _candidateSince = now
             } else if candidate != _lastAutoSpeaker && (now - _candidateSince) >= 0.65 {
+                let prev = _currentSpeakerName.isEmpty ? _userDisplayName : _currentSpeakerName
+                if prev != candidate && !_lastAutoSpeaker.isEmpty {
+                    previousSpeakerToFlush = prev
+                    _recentSwitchTimes.append(now)
+                    _recentSwitchTimes = _recentSwitchTimes.filter { now - $0 < 20.0 }
+                    if _recentSwitchTimes.count >= 4 {
+                        _tensionScore = min(1.0, _tensionScore + 0.18)
+                    }
+                }
                 _lastAutoSpeaker = candidate
                 _currentSpeakerName = candidate
                 if _lastSentSpeakerCue != candidate {
@@ -1316,12 +1425,14 @@ final class NexusLiveVoiceManager: NSObject, ObservableObject {
                 self.isCalibratingVoice = false
                 self.calibrationProgress = 1.0
                 self.hasVoiceCalibration = true
+                self.calibrationStatusMessage = "Voz calibrada correctamente."
                 NexusHaptics.light()
             }
         } else if timedOutCalibration {
             DispatchQueue.main.async {
                 self.isCalibratingVoice = false
                 self.calibrationProgress = 0.0
+                self.calibrationStatusMessage = "No se detectó tu voz; habla más cerca e inténtalo de nuevo."
             }
         } else if let p = progressToEmit {
             DispatchQueue.main.async {
@@ -1329,6 +1440,9 @@ final class NexusLiveVoiceManager: NSObject, ObservableObject {
             }
         }
 
+        if let prevSpeaker = previousSpeakerToFlush {
+            flushCurrentSpeakerUtteranceIfMediation(previousSpeaker: prevSpeaker)
+        }
         if let speaker = speakerToEmit {
             DispatchQueue.main.async {
                 self.detectedSpeakerLabel = speaker
@@ -1338,6 +1452,15 @@ final class NexusLiveVoiceManager: NSObject, ObservableObject {
     }
 
     func startVoiceCalibration() {
+        guard isConnected else {
+            DispatchQueue.main.async {
+                self.calibrationStatusMessage = "Inicia la sesión de voz primero para calibrar."
+            }
+            return
+        }
+        if isMuted {
+            toggleMute()
+        }
         let now = CFAbsoluteTimeGetCurrent()
         stateLock.lock()
         _isCalibratingFlag = true
@@ -1349,6 +1472,7 @@ final class NexusLiveVoiceManager: NSObject, ObservableObject {
         DispatchQueue.main.async {
             self.isCalibratingVoice = true
             self.calibrationProgress = 0.05
+            self.calibrationStatusMessage = "Habla con normalidad durante 2 segundos..."
         }
         NexusHaptics.light()
     }
@@ -1356,6 +1480,7 @@ final class NexusLiveVoiceManager: NSObject, ObservableObject {
     func setSpeakerSelection(_ mode: Int) {
         let clamped = max(0, min(2, mode))
         stateLock.lock()
+        let prevSpeaker = _currentSpeakerName.isEmpty ? _userDisplayName : _currentSpeakerName
         _speakerSelectionFlag = clamped
         let label: String
         let cueName: String?
@@ -1375,6 +1500,9 @@ final class NexusLiveVoiceManager: NSObject, ObservableObject {
         }
         stateLock.unlock()
 
+        if let newSpeaker = cueName, newSpeaker != prevSpeaker {
+            flushCurrentSpeakerUtteranceIfMediation(previousSpeaker: prevSpeaker)
+        }
         DispatchQueue.main.async {
             self.speakerSelectionMode = clamped
             self.detectedSpeakerLabel = label
@@ -1473,10 +1601,77 @@ final class NexusLiveVoiceManager: NSObject, ObservableObject {
         NexusLiveHaptics.shared.playTurnSwitch()
     }
 
+    func startCalmPause30s() {
+        _calmPauseTimer?.invalidate()
+        _wasMutedBeforeCalmPause = isMuted
+        if !isMuted { toggleMute() }
+        if isAiSpeaking { interruptAiNow() }
+        calmPauseSecondsRemaining = 30
+        NexusHaptics.light()
+        _calmPauseTimer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] timer in
+            guard let self = self else { timer.invalidate(); return }
+            if self.calmPauseSecondsRemaining <= 1 {
+                timer.invalidate()
+                self._calmPauseTimer = nil
+                self.calmPauseSecondsRemaining = 0
+                self._tensionScore = 0.0
+                self.debateTensionLevel = 0.0
+                if !self._wasMutedBeforeCalmPause && self.isMuted {
+                    self.toggleMute()
+                }
+                NexusHaptics.success()
+            } else {
+                self.calmPauseSecondsRemaining -= 1
+            }
+        }
+    }
+
+    func cancelCalmPause() {
+        _calmPauseTimer?.invalidate()
+        _calmPauseTimer = nil
+        calmPauseSecondsRemaining = 0
+        if !_wasMutedBeforeCalmPause && isMuted {
+            toggleMute()
+        }
+    }
+
+    func switchVoiceAndReconnect(_ newVoice: String) {
+        let clean = newVoice.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !clean.isEmpty, let api = activeApi else { return }
+        if api.aiVoiceName == clean { return }
+        api.aiVoiceName = clean
+        NexusHaptics.light()
+        if isConnected || isConnecting {
+            let gen = sessionGeneration
+            DispatchQueue.main.async {
+                self.isReconnecting = true
+                self.isConnecting = true
+                self.statusText = "Cambiando voz a \(clean)..."
+            }
+            audioQueue.async { [weak self] in
+                guard let self = self, self.isActive(gen: gen) else { return }
+                self.teardownResourcesOnAudioQueue(keepAudioEngine: self._audioStarted)
+                self._resumptionHandle = nil
+                self.didInjectInitialHistory = false
+                self.connectWithToken(api: api, resumeHandle: nil, gen: gen)
+            }
+        }
+    }
+
     func updateAssistantName(_ newName: String) {
-        let clean = newName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let clean = String(newName.trimmingCharacters(in: .whitespacesAndNewlines).prefix(32))
         guard !clean.isEmpty else { return }
-        currentAssistantName = String(clean.prefix(32))
+        currentAssistantName = clean
+        DispatchQueue.main.async {
+            if self.isConnected && !self.isMuted && !self.isAiSpeaking {
+                self.statusText = "\(clean) te escucha"
+            } else if self.isAiSpeaking {
+                self.statusText = "\(clean) está hablando"
+            }
+        }
+        if isConnected && setupCompleteFlag {
+            sendSessionContextCue("[ACTUALIZACIÓN DE IDENTIDAD]: El usuario acaba de cambiar tu nombre. A partir de este momento tu ÚNICO nombre es \"\(clean)\". Olvida cualquier nombre anterior (como Áurea o Nexus) y preséntate siempre como \(clean).", turnComplete: false)
+        }
     }
 
     func toggleMute() {
@@ -1580,8 +1775,22 @@ final class NexusLiveVoiceManager: NSObject, ObservableObject {
     }
 
     func stopSession() {
+        _calmPauseTimer?.invalidate()
+        _calmPauseTimer = nil
         let finalUser = _currentUserUtterance
         let finalAi = _currentAiUtterance
+        var turnsSnapshot = _sessionCommittedTurns
+        let wasMediation = isMediationMode
+        let partnerSnapshot = otherPersonName
+        let relSnapshot = relationshipContext
+        let titleSnapshot = sessionTitle
+        let apiRef = activeApi
+        if !finalUser.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            turnsSnapshot.append((role: "user", text: finalUser))
+        }
+        if !finalAi.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            turnsSnapshot.append((role: "model", text: finalAi))
+        }
 
         stateLock.lock()
         _sessionGeneration += 1
@@ -1591,6 +1800,9 @@ final class NexusLiveVoiceManager: NSObject, ObservableObject {
         _playbackEndTimeState = 0
         _currentUserUtterance = ""
         _currentAiUtterance = ""
+        _sessionCommittedTurns.removeAll()
+        _recentSwitchTimes.removeAll()
+        _tensionScore = 0.0
         stateLock.unlock()
 
         levelMeter.reset()
@@ -1603,6 +1815,25 @@ final class NexusLiveVoiceManager: NSObject, ObservableObject {
             }
         }
 
+        if let apiClient = apiRef, turnsSnapshot.count >= 2 {
+            Task.detached(priority: .utility) {
+                if let summary = await apiClient.generateSessionSummary(
+                    sessionTitle: titleSnapshot,
+                    turns: turnsSnapshot,
+                    otherPersonName: wasMediation ? partnerSnapshot : ""
+                ) {
+                    SessionContinuityStore.save(summary)
+                    if wasMediation {
+                        RelationshipCaseDossierStore.upsert(
+                            otherPersonName: partnerSnapshot,
+                            relationship: relSnapshot,
+                            summary: summary
+                        )
+                    }
+                }
+            }
+        }
+
         DispatchQueue.main.async {
             self.isConnected = false
             self.isCameraEnabled = false
@@ -1611,6 +1842,9 @@ final class NexusLiveVoiceManager: NSObject, ObservableObject {
             self.isReconnecting = false
             self.isAiSpeaking = false
             self.isMuted = false
+            self.debateTensionLevel = 0.0
+            self.calmPauseSecondsRemaining = 0
+            self.vocalProsodyLabel = ""
             self.liveState = 0
             self.statusText = "Listo para hablar"
         }
@@ -1738,7 +1972,241 @@ struct AureaParticleOrbVisualizerView: View {
     }
 }
 
-/// Pantalla completa de voz en tiempo real con shader GPU Metal, FFT, memoria,
+private struct NexusWaveParticleSeed {
+    let xNorm: Double
+    let phase: Double
+    let riseSpeed: Double
+    let driftAmp: Double
+    let driftFreq: Double
+    let size: CGFloat
+    let brightness: Double
+}
+
+/// Visualizador dinámico monocromático de cintas de seda luminosas de borde a borde
+/// con resplandor atmosférico ascendente y micro-partículas reactivas al espectro FFT.
+struct NexusSilkWaveVisualizerView: View {
+    let levelMeter: LiveAudioLevelMeter
+    let stateMode: Int // 0 conectando, 1 escuchando, 2 pensando, 3 hablando
+    let isMuted: Bool
+
+    private let particles: [NexusWaveParticleSeed] = (0..<28).map { i in
+        let s = Double(i) * 1.61803398875 + 0.37
+        let f1 = abs((sin(s * 12.9898) * 43758.5453).truncatingRemainder(dividingBy: 1.0))
+        let f2 = abs((sin(s * 78.233) * 24634.6345).truncatingRemainder(dividingBy: 1.0))
+        let f3 = abs((sin(s * 39.425) * 19283.4712).truncatingRemainder(dividingBy: 1.0))
+        return NexusWaveParticleSeed(
+            xNorm: 0.14 + f1 * 0.72,
+            phase: f2,
+            riseSpeed: 0.045 + f3 * 0.075,
+            driftAmp: 6.0 + f1 * 14.0,
+            driftFreq: 0.7 + f2 * 1.1,
+            size: 1.0 + CGFloat(f3) * 1.5,
+            brightness: 0.28 + f1 * 0.58
+        )
+    }
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 60.0)) { timeline in
+            let t = timeline.date.timeIntervalSinceReferenceDate
+            let spec = isMuted
+                ? AudioSpectrumSnapshot(level: 0, low: 0, mid: 0, high: 0)
+                : levelMeter.readSpectrumDecayed()
+            let energy = Double(min(1.0, max(0.0, spec.level)))
+            let low = Double(min(1.0, max(0.0, spec.low)))
+            let mid = Double(min(1.0, max(0.0, spec.mid)))
+            let high = Double(min(1.0, max(0.0, spec.high)))
+            let muteScale = isMuted ? 0.32 : 1.0
+
+            let stateSpeed: Double = {
+                switch stateMode {
+                case 3: return 1.65
+                case 2: return 2.25
+                case 1: return 1.05
+                default: return 0.72
+                }
+            }()
+            let stateBoost: Double = {
+                switch stateMode {
+                case 3: return 1.24
+                case 2: return 0.78
+                case 1: return 1.0
+                default: return 0.68
+                }
+            }()
+
+            Canvas { context, size in
+                let w = Double(size.width)
+                let h = Double(size.height)
+                let baseline = h * 0.66
+                let glowCenter = CGPoint(x: size.width * 0.5, y: size.height * 0.62)
+                let glowRadius = max(size.width * 0.52, size.height * (0.98 + energy * 0.24))
+
+                // Resplandor atmosférico ascendente (neblina aurora)
+                let glowAlpha = (0.10 + energy * 0.14 + low * 0.06) * muteScale
+                let glowGradient = Gradient(colors: [
+                    Color.white.opacity(glowAlpha),
+                    Color.white.opacity(glowAlpha * 0.42),
+                    Color.clear
+                ])
+                context.fill(
+                    Path(ellipseIn: CGRect(
+                        x: glowCenter.x - glowRadius,
+                        y: glowCenter.y - glowRadius * 0.72,
+                        width: glowRadius * 2.0,
+                        height: glowRadius * 1.44
+                    )),
+                    with: .radialGradient(
+                        glowGradient,
+                        center: glowCenter,
+                        startRadius: 4,
+                        endRadius: glowRadius
+                    )
+                )
+
+                // Micro-partículas luminosas ascendentes por encima de la onda
+                for p in particles {
+                    let life = (p.phase + t * (p.riseSpeed + energy * 0.055)).truncatingRemainder(dividingBy: 1.0)
+                    let riseRange = h * (0.50 + energy * 0.14)
+                    let px = p.xNorm * w + sin(t * p.driftFreq + p.phase * 6.28318) * p.driftAmp
+                    let py = baseline - 6.0 - life * riseRange
+                    let fade = sin(life * Double.pi)
+                    let twinkle = 0.65 + 0.35 * sin(t * (2.4 + p.driftFreq) + p.phase * 15.0)
+                    let alpha = p.brightness * fade * twinkle * (0.55 + energy * 0.65) * (isMuted ? 0.38 : 1.0)
+                    let d = p.size * CGFloat(0.82 + energy * 0.38)
+                    let rect = CGRect(x: px - Double(d) * 0.5, y: py - Double(d) * 0.5, width: Double(d), height: Double(d))
+                    context.fill(Path(ellipseIn: rect), with: .color(Color.white.opacity(alpha)))
+                }
+
+                // 4 cintas de seda luminosas superpuestas de borde a borde
+                let layers: [(freq1: Double, freq2: Double, phaseMul: Double, phaseOff: Double, amp: Double, band: Double, topAlpha: Double, strokeAlpha: Double)] = [
+                    (2.1, 3.6, 0.90, 0.00, 17.0, 22.0, 0.24, 0.66),
+                    (2.7, 4.3, -1.12, 1.85, 22.0, 28.0, 0.30, 0.80),
+                    (3.2, 5.1, 1.28, 3.30, 26.0, 24.0, 0.36, 0.92),
+                    (3.9, 6.2, -0.82, 4.90, 15.0, 14.0, 0.26, 0.98)
+                ]
+
+                let steps = 96
+                for layer in layers {
+                    var topPoints: [CGPoint] = []
+                    var botPoints: [CGPoint] = []
+                    topPoints.reserveCapacity(steps + 1)
+                    botPoints.reserveCapacity(steps + 1)
+
+                    let phase = t * stateSpeed * layer.phaseMul + layer.phaseOff
+                    let ampTotal = (layer.amp * stateBoost + mid * 24.0 + low * 16.0) * muteScale
+                    let bandBase = layer.band * (0.72 + low * 0.42 + energy * 0.28) * (isMuted ? 0.58 : 1.0)
+
+                    for s in 0...steps {
+                        let u = Double(s) / Double(steps)
+                        let x = u * w
+                        let edge = sin(u * Double.pi)
+                        let envelope = 0.22 + 0.78 * pow(max(0.0, edge), 0.65)
+                        let waveMain = sin(u * layer.freq1 * Double.pi * 2.0 + phase) * 0.66
+                            + sin(u * layer.freq2 * Double.pi * 2.0 - phase * 0.72) * 0.34
+                        let ripple = sin(u * (layer.freq2 * 2.1) * Double.pi * 2.0 + t * 2.8 + layer.phaseOff)
+                            * (high * 7.5 * muteScale)
+                        let breathe = sin(t * 1.35 + layer.phaseOff) * (2.5 + low * 4.5) * muteScale
+
+                        let centerOffset = (waveMain * ampTotal + ripple + breathe) * envelope
+                        let halfThickness = (bandBase * (0.48 + 0.52 * abs(sin(u * Double.pi * 2.0 + phase * 0.48)))) * envelope
+                        let yTop = baseline + centerOffset - halfThickness * 0.68
+                        let yBot = baseline + centerOffset + halfThickness * 0.58
+                        topPoints.append(CGPoint(x: x, y: yTop))
+                        botPoints.append(CGPoint(x: x, y: yBot))
+                    }
+
+                    var ribbonPath = Path()
+                    var crestPath = Path()
+                    var lowerPath = Path()
+                    for s in 0...steps {
+                        let pt = topPoints[s]
+                        if s == 0 {
+                            ribbonPath.move(to: pt)
+                            crestPath.move(to: pt)
+                        } else {
+                            ribbonPath.addLine(to: pt)
+                            crestPath.addLine(to: pt)
+                        }
+                    }
+                    for s in stride(from: steps, through: 0, by: -1) {
+                        let bp = botPoints[s]
+                        ribbonPath.addLine(to: bp)
+                    }
+                    ribbonPath.closeSubpath()
+
+                    for s in 0...steps {
+                        let bp = botPoints[s]
+                        if s == 0 { lowerPath.move(to: bp) } else { lowerPath.addLine(to: bp) }
+                    }
+
+                    let silkGradient = Gradient(colors: [
+                        Color.white.opacity((layer.topAlpha + energy * 0.14) * muteScale),
+                        Color.white.opacity((layer.topAlpha * 0.44 + low * 0.06) * muteScale),
+                        Color.white.opacity(0.02 * muteScale)
+                    ])
+                    context.fill(
+                        ribbonPath,
+                        with: .linearGradient(
+                            silkGradient,
+                            startPoint: CGPoint(x: size.width * 0.5, y: baseline - 52.0),
+                            endPoint: CGPoint(x: size.width * 0.5, y: baseline + 56.0)
+                        )
+                    )
+
+                    let bloomAlpha = (0.14 + high * 0.10 + energy * 0.08) * muteScale
+                    context.stroke(
+                        crestPath,
+                        with: .color(Color.white.opacity(bloomAlpha)),
+                        style: StrokeStyle(lineWidth: 5.5, lineCap: .round, lineJoin: .round)
+                    )
+                    context.stroke(
+                        crestPath,
+                        with: .color(Color.white.opacity(min(1.0, (layer.strokeAlpha + high * 0.12) * (isMuted ? 0.52 : 1.0)))),
+                        style: StrokeStyle(lineWidth: 1.6, lineCap: .round, lineJoin: .round)
+                    )
+                    context.stroke(
+                        lowerPath,
+                        with: .color(Color.white.opacity((0.22 + energy * 0.14) * (isMuted ? 0.42 : 1.0))),
+                        style: StrokeStyle(lineWidth: 0.85, lineCap: .round, lineJoin: .round)
+                    )
+                }
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .frame(height: 225)
+    }
+}
+
+/// Indicador compacto de 3 barras (`|ı|`) junto al texto de estado.
+struct NexusMiniSoundBarsView: View {
+    let levelMeter: LiveAudioLevelMeter
+    let isMuted: Bool
+    let isActive: Bool
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { timeline in
+            let t = timeline.date.timeIntervalSinceReferenceDate
+            let spec = (isMuted || !isActive)
+                ? AudioSpectrumSnapshot(level: 0, low: 0, mid: 0, high: 0)
+                : levelMeter.readSpectrumDecayed()
+            let vals: [Double] = [
+                isMuted || !isActive ? 0.28 : max(0.28, min(1.0, 0.30 + Double(spec.low) * 0.72 + abs(sin(t * 4.2)) * 0.16)),
+                isMuted || !isActive ? 0.42 : max(0.38, min(1.0, 0.45 + Double(spec.mid) * 0.65 + abs(sin(t * 5.6 + 1.1)) * 0.20)),
+                isMuted || !isActive ? 0.28 : max(0.28, min(1.0, 0.30 + Double(spec.high) * 0.75 + abs(sin(t * 4.9 + 2.3)) * 0.16))
+            ]
+            HStack(spacing: 2.5) {
+                ForEach(0..<3, id: \.self) { i in
+                    Capsule()
+                        .fill(Color.white.opacity(isMuted ? 0.28 : (isActive ? 0.68 : 0.35)))
+                        .frame(width: 2.2, height: CGFloat(13.0 * vals[i]))
+                }
+            }
+            .frame(height: 14)
+        }
+    }
+}
+
+/// Pantalla completa de voz en tiempo real con ondas de seda dinámicas, FFT, memoria,
 /// nombre personalizable de la IA y título editable del chat Live.
 struct AureaLiveVoiceView: View {
     @EnvironmentObject var api: NexusAPIClient
@@ -1762,24 +2230,23 @@ struct AureaLiveVoiceView: View {
     @State private var debateDraft = false
 
     private var activeStatusLabel: String {
-        let ai = api.aiAssistantName
         if manager.isReconnecting {
             return tr(api.appLanguage, "Reconectando...", "Reconnecting...", "Verbinde neu...", "Reconnexion...", "Reconectando...", "Riconnessione...")
         }
         if manager.isConnecting {
-            return tr(api.appLanguage, "Conectando con \(ai)...", "Connecting to \(ai)...", "Verbinde mit \(ai)...", "Connexion à \(ai)...", "Conectando à \(ai)...", "Connessione a \(ai)...")
+            return tr(api.appLanguage, "Conectando...", "Connecting...", "Verbinde...", "Connexion...", "Conectando...", "Connessione...")
         }
         if manager.isAiSpeaking {
-            return tr(api.appLanguage, "\(ai) está hablando", "\(ai) is speaking", "\(ai) spricht", "\(ai) parle", "\(ai) está falando", "\(ai) sta parlando")
+            return tr(api.appLanguage, "Hablando", "Speaking", "Spricht", "Parle", "Falando", "Sta parlando")
         }
         if manager.isMuted {
-            return tr(api.appLanguage, "Micrófono en silencio", "Microphone muted", "Mikrofon stumm", "Micro coupé", "Microfone mudo", "Microfono muto")
+            return tr(api.appLanguage, "En pausa", "Paused", "Pausiert", "En pause", "Em pausa", "In pausa")
         }
         if manager.liveState == 2 {
-            return tr(api.appLanguage, "\(ai) está pensando...", "\(ai) is thinking...", "\(ai) denkt nach...", "\(ai) réfléchit...", "\(ai) está pensando...", "\(ai) sta pensando...")
+            return tr(api.appLanguage, "Pensando...", "Thinking...", "Denkt nach...", "Réfléchit...", "Pensando...", "Sta pensando...")
         }
         if manager.isConnected {
-            return tr(api.appLanguage, "\(ai) te escucha", "\(ai) is listening", "\(ai) hört zu", "\(ai) vous écoute", "\(ai) está ouvindo", "\(ai) ti ascolta")
+            return tr(api.appLanguage, "Escuchando", "Listening", "Hört zu", "Écoute", "Ouvindo", "In ascolto")
         }
         return tr(api.appLanguage, manager.statusText, "Ready to talk", "Bereit", "Prêt", "Pronto", "Pronto")
     }
@@ -1797,13 +2264,14 @@ struct AureaLiveVoiceView: View {
                     .padding(.horizontal, 18)
                     .padding(.top, 10)
                 }
-                Spacer()
-                orbSection
+                Spacer(minLength: 24)
+                statusSection
                 if manager.isMediationMode {
                     mediationSpeakerBar
                 }
                 transcriptSection
-                Spacer()
+                Spacer(minLength: 16)
+                waveHeroSection
                 if manager.isMediationMode {
                     mediationActionRow
                 }
@@ -1912,150 +2380,144 @@ struct AureaLiveVoiceView: View {
     }
 
     private var headerBar: some View {
-        HStack(alignment: .top) {
-            VStack(alignment: .leading, spacing: 6) {
-                Button(action: {
-                    aiNameDraft = api.aiAssistantName
-                    showRenameAiAlert = true
-                }) {
-                    HStack(spacing: 6) {
-                        Text(api.aiAssistantName.uppercased())
-                            .font(.system(size: 16, weight: .semibold))
-                            .tracking(5)
-                            .foregroundColor(.white)
-                        Image(systemName: "pencil")
-                            .font(.system(size: 11, weight: .medium))
-                            .foregroundColor(.white.opacity(0.45))
-                    }
-                }
-                .buttonStyle(.plain)
-
-                HStack(spacing: 8) {
-                    Button(action: {
-                        chatTitleDraft = manager.sessionTitle
-                        showRenameChatAlert = true
-                    }) {
-                        HStack(spacing: 5) {
-                            Image(systemName: "waveform")
-                                .font(.system(size: 10))
-                            Text(manager.sessionTitle)
-                                .lineLimit(1)
-                            Image(systemName: "pencil")
-                                .font(.system(size: 9))
-                        }
-                        .font(.caption2.weight(.medium))
-                        .foregroundColor(.white.opacity(0.75))
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 5)
-                        .background(Color(white: 0.12))
-                        .overlay(Capsule().stroke(Color.white.opacity(0.16), lineWidth: 1))
-                        .clipShape(Capsule())
-                    }
-                    .buttonStyle(.plain)
-
-                    Button(action: {
-                        mediationEnabledDraft = manager.isMediationMode
-                        otherNameDraft = manager.otherPersonName
-                        relationDraft = manager.relationshipContext
-                        debateDraft = manager.debateListenMode
-                        showMediationSheet = true
-                    }) {
-                        HStack(spacing: 4) {
-                            Image(systemName: manager.isMediationMode ? "person.2.fill" : "person.fill")
-                                .font(.system(size: 10))
-                            Text(
-                                manager.isMediationMode
-                                    ? tr(api.appLanguage, "2 voces · Terapia", "2 voices · Therapy", "2 Stimmen · Therapie", "2 voix · Thérapie", "2 vozes · Terapia", "2 voci · Terapia")
-                                    : tr(api.appLanguage, "Individual", "Solo", "Einzel", "Individuel", "Individual", "Singolo")
-                            )
-                            .lineLimit(1)
-                        }
-                        .font(.caption2.weight(.semibold))
-                        .foregroundColor(manager.isMediationMode ? .black : .white.opacity(0.85))
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 5)
-                        .background(manager.isMediationMode ? Color.white : Color(white: 0.12))
-                        .overlay(Capsule().stroke(Color.white.opacity(manager.isMediationMode ? 0.9 : 0.2), lineWidth: 1))
-                        .clipShape(Capsule())
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-            Spacer()
+        HStack(alignment: .center, spacing: 10) {
             Button(action: {
-                manager.stopSession()
-                dismiss()
+                aiNameDraft = api.aiAssistantName
+                showRenameAiAlert = true
             }) {
-                Image(systemName: "xmark")
-                    .font(.system(size: 14, weight: .bold))
-                    .foregroundColor(.white)
-                    .frame(width: 36, height: 36)
-                    .background(Color(white: 0.14))
-                    .clipShape(Circle())
+                HStack(spacing: 7) {
+                    Text("Ψ")
+                        .font(.system(size: 22, weight: .regular, design: .serif))
+                        .foregroundColor(.white)
+                    Text(api.aiAssistantName.uppercased())
+                        .font(.system(size: 17, weight: .semibold))
+                        .tracking(1.6)
+                        .foregroundColor(.white)
+                        .lineLimit(1)
+                }
             }
+            .buttonStyle(.plain)
+            .accessibilityLabel(tr(api.appLanguage, "Renombrar asistente", "Rename assistant", "Assistent umbenennen", "Renommer l'assistant", "Renomear assistente", "Rinomina assistente"))
+
+            Button(action: {
+                chatTitleDraft = manager.sessionTitle
+                showRenameChatAlert = true
+            }) {
+                HStack(spacing: 5) {
+                    Circle()
+                        .fill(manager.isConnected ? Color.white.opacity(0.82) : Color.white.opacity(0.35))
+                        .frame(width: 5.5, height: 5.5)
+                    Text(
+                        manager.isMediationMode
+                            ? tr(api.appLanguage, "Live · 2 voces", "Live · 2 voices", "Live · 2 Stimmen", "Live · 2 voix", "Live · 2 vozes", "Live · 2 voci")
+                            : "Live"
+                    )
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundColor(.white.opacity(0.76))
+                    .lineLimit(1)
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .background(Capsule().fill(Color(white: 0.11)))
+                .overlay(Capsule().stroke(Color.white.opacity(0.10), lineWidth: 1))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(tr(api.appLanguage, "Renombrar sesión", "Rename session", "Sitzung umbenennen", "Renommer la session", "Renomear sessão", "Rinomina sessione"))
+
+            Spacer()
+
+            Button(action: {
+                mediationEnabledDraft = manager.isMediationMode
+                otherNameDraft = manager.otherPersonName
+                relationDraft = manager.relationshipContext
+                debateDraft = manager.debateListenMode
+                showMediationSheet = true
+            }) {
+                Image(systemName: "gearshape")
+                    .font(.system(size: 21, weight: .light))
+                    .foregroundColor(.white.opacity(0.88))
+                    .frame(width: 40, height: 40)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(tr(api.appLanguage, "Ajustes en vivo", "Live settings", "Live-Einstellungen", "Paramètres live", "Ajustes ao vivo", "Impostazioni live"))
         }
-        .padding(.horizontal, 24)
-        .padding(.top, 18)
+        .padding(.horizontal, 22)
+        .padding(.top, 14)
     }
 
-    private var orbSection: some View {
-        VStack(spacing: 16) {
-            AureaFluidMetalOrbView(
-                levelMeter: manager.levelMeter,
-                stateMode: manager.liveState,
-                isMuted: manager.isMuted
-            )
-            .contentShape(Circle())
-            .onTapGesture {
-                if manager.isAiSpeaking {
-                    manager.interruptAiNow()
-                }
-            }
-
+    private var statusSection: some View {
+        VStack(spacing: 8) {
             HStack(spacing: 8) {
+                Text(activeStatusLabel)
+                    .font(.system(size: 15, weight: .regular))
+                    .tracking(0.3)
+                    .foregroundColor(.white.opacity(0.56))
+
                 if manager.isConnecting || manager.isReconnecting {
                     ProgressView()
                         .progressViewStyle(.circular)
-                        .tint(.white)
-                        .scaleEffect(0.72)
+                        .tint(.white.opacity(0.75))
+                        .scaleEffect(0.7)
                 } else {
-                    Circle()
-                        .fill(manager.isConnected ? Color.white : Color.white.opacity(0.35))
-                        .frame(width: 6, height: 6)
+                    NexusMiniSoundBarsView(
+                        levelMeter: manager.levelMeter,
+                        isMuted: manager.isMuted,
+                        isActive: manager.isConnected || manager.isAiSpeaking
+                    )
                 }
-                Text(activeStatusLabel)
-                    .font(.subheadline.weight(.medium))
-                    .foregroundColor(.white.opacity(0.86))
             }
 
             if manager.isAiSpeaking {
-                Text(tr(api.appLanguage, "Toca el orbe para interrumpir", "Tap the orb to interrupt", "Tippe zum Unterbrechen", "Touchez l'orbe pour interrompre", "Toque no orbe para interromper", "Tocca la sfera per interrompere"))
-                    .font(.caption2)
-                    .foregroundColor(.white.opacity(0.42))
+                Text(tr(api.appLanguage, "Toca la onda para interrumpir", "Tap the wave to interrupt", "Welle tippen zum Unterbrechen", "Touchez l'onde pour interrompre", "Toque na onda para interromper", "Tocca l'onda per interrompere"))
+                    .font(.system(size: 11, weight: .regular))
+                    .foregroundColor(.white.opacity(0.34))
+            } else if !manager.vocalProsodyLabel.isEmpty && !manager.isMuted {
+                Text(manager.vocalProsodyLabel)
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundColor(.white.opacity(0.45))
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 3)
+                    .background(Capsule().fill(Color.white.opacity(0.06)))
             }
         }
     }
 
+    private var waveHeroSection: some View {
+        NexusSilkWaveVisualizerView(
+            levelMeter: manager.levelMeter,
+            stateMode: manager.liveState,
+            isMuted: manager.isMuted
+        )
+        .contentShape(Rectangle())
+        .onTapGesture {
+            if manager.isAiSpeaking {
+                NexusHaptics.light()
+                manager.interruptAiNow()
+            }
+        }
+        .padding(.bottom, 6)
+    }
+
     private var transcriptSection: some View {
-        VStack(spacing: 12) {
+        VStack(spacing: 10) {
             if !manager.userTranscript.isEmpty {
                 Text(manager.userTranscript)
                     .font(.footnote)
-                    .foregroundColor(.white.opacity(0.56))
+                    .foregroundColor(.white.opacity(0.46))
                     .multilineTextAlignment(.center)
                     .lineLimit(2)
             }
             if !manager.aiTranscript.isEmpty {
                 Text(manager.aiTranscript)
-                    .font(.body)
-                    .foregroundColor(.white)
+                    .font(.subheadline)
+                    .foregroundColor(.white.opacity(0.84))
                     .multilineTextAlignment(.center)
                     .lineLimit(4)
             }
             if let camErr = manager.cameraError, !camErr.isEmpty {
                 Text(camErr)
                     .font(.caption2)
-                    .foregroundColor(.white.opacity(0.7))
+                    .foregroundColor(.white.opacity(0.65))
                     .multilineTextAlignment(.center)
             }
             if let err = manager.errorMessage, !err.isEmpty {
@@ -2085,86 +2547,110 @@ struct AureaLiveVoiceView: View {
             }
         }
         .padding(.horizontal, 28)
-        .padding(.top, 18)
-        .frame(minHeight: 110)
+        .padding(.top, 14)
+        .frame(minHeight: 72)
     }
 
     private var controlsBar: some View {
-        HStack(spacing: 28) {
-            Button(action: { manager.toggleMute() }) {
-                VStack(spacing: 8) {
-                    Image(systemName: manager.isMuted ? "mic.slash.fill" : "mic.fill")
-                        .font(.system(size: 21, weight: .semibold))
-                        .foregroundColor(manager.isMuted ? .black : .white)
-                        .frame(width: 62, height: 62)
-                        .background(manager.isMuted ? Color.white : Color(white: 0.14))
-                        .overlay(Circle().stroke(Color.white.opacity(0.22), lineWidth: 1))
-                        .clipShape(Circle())
-                    Text(
-                        manager.isMuted
-                            ? tr(api.appLanguage, "Silenciado", "Muted", "Stumm", "Muet", "Mudo", "Muto")
-                            : tr(api.appLanguage, "Silenciar", "Mute", "Stummschalten", "Couper", "Silenciar", "Silenzia")
+        let lang = api.appLanguage
+        return HStack(spacing: 14) {
+            // 1. Cámara
+            Button(action: {
+                NexusHaptics.light()
+                manager.toggleCamera()
+            }) {
+                Image(systemName: manager.isCameraEnabled ? "video.fill" : "video")
+                    .font(.system(size: 19, weight: .light))
+                    .foregroundColor(manager.isCameraEnabled ? .black : .white.opacity(0.92))
+                    .frame(width: 54, height: 54)
+                    .background(manager.isCameraEnabled ? Color.white : Color.white.opacity(0.07))
+                    .overlay(Circle().stroke(Color.white.opacity(manager.isCameraEnabled ? 0.95 : 0.12), lineWidth: 1))
+                    .clipShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(
+                manager.isCameraEnabled
+                    ? tr(lang, "Desactivar cámara", "Turn camera off", "Kamera aus", "Désactiver caméra", "Desativar câmera", "Disattiva fotocamera")
+                    : tr(lang, "Activar cámara", "Turn camera on", "Kamera an", "Activer caméra", "Ativar câmera", "Attiva fotocamera")
+            )
+
+            // 2. Pausa / Interrumpir
+            Button(action: {
+                NexusHaptics.light()
+                if manager.isAiSpeaking {
+                    manager.interruptAiNow()
+                } else {
+                    manager.toggleMute()
+                }
+            }) {
+                let isPausedState = !manager.isAiSpeaking && manager.isMuted
+                Image(systemName: isPausedState ? "play.fill" : "pause")
+                    .font(.system(size: isPausedState ? 17 : 19, weight: isPausedState ? .medium : .regular))
+                    .foregroundColor(isPausedState ? .black : .white.opacity(0.92))
+                    .frame(width: 54, height: 54)
+                    .background(
+                        isPausedState
+                            ? Color.white
+                            : (manager.isAiSpeaking ? Color.white.opacity(0.16) : Color.white.opacity(0.07))
                     )
-                    .font(.caption2)
-                    .foregroundColor(.white.opacity(0.65))
-                }
-            }
-
-            Button(action: { manager.toggleCamera() }) {
-                VStack(spacing: 8) {
-                    Image(systemName: manager.isCameraEnabled ? "video.fill" : "video.slash.fill")
-                        .font(.system(size: 19, weight: .semibold))
-                        .foregroundColor(manager.isCameraEnabled ? .black : .white)
-                        .frame(width: 62, height: 62)
-                        .background(manager.isCameraEnabled ? Color.white : Color(white: 0.14))
-                        .overlay(Circle().stroke(Color.white.opacity(0.22), lineWidth: 1))
-                        .clipShape(Circle())
-                    Text(
-                        manager.isCameraEnabled
-                            ? tr(api.appLanguage, "Cámara ON", "Cam ON", "Kamera AN", "Caméra ON", "Câmera ON", "Cam ON")
-                            : tr(api.appLanguage, "Cámara", "Camera", "Kamera", "Caméra", "Câmera", "Camera")
+                    .overlay(
+                        Circle().stroke(
+                            Color.white.opacity(isPausedState ? 0.95 : (manager.isAiSpeaking ? 0.34 : 0.12)),
+                            lineWidth: 1
+                        )
                     )
-                    .font(.caption2)
-                    .foregroundColor(.white.opacity(0.65))
-                }
+                    .clipShape(Circle())
             }
+            .buttonStyle(.plain)
+            .accessibilityLabel(
+                manager.isAiSpeaking
+                    ? tr(lang, "Interrumpir", "Interrupt", "Stopp", "Interrompre", "Interromper", "Interrompi")
+                    : (manager.isMuted
+                        ? tr(lang, "Reanudar", "Resume", "Fortsetzen", "Reprendre", "Retomar", "Riprendi")
+                        : tr(lang, "Pausar", "Pause", "Pausieren", "Pause", "Pausar", "Pausa"))
+            )
 
-            if manager.isAiSpeaking {
-                Button(action: { manager.interruptAiNow() }) {
-                    VStack(spacing: 8) {
-                        Image(systemName: "hand.raised.fill")
-                            .font(.system(size: 20, weight: .semibold))
-                            .foregroundColor(.white)
-                            .frame(width: 62, height: 62)
-                            .background(Color(white: 0.22))
-                            .overlay(Circle().stroke(Color.white.opacity(0.42), lineWidth: 1))
-                            .clipShape(Circle())
-                        Text(tr(api.appLanguage, "Interrumpir", "Interrupt", "Stopp", "Interrompre", "Interromper", "Interrompi"))
-                            .font(.caption2)
-                            .foregroundColor(.white.opacity(0.85))
-                    }
-                }
+            // 3. Micrófono
+            Button(action: {
+                NexusHaptics.light()
+                manager.toggleMute()
+            }) {
+                Image(systemName: manager.isMuted ? "mic.slash" : "mic")
+                    .font(.system(size: 19, weight: .light))
+                    .foregroundColor(manager.isMuted ? .black : .white.opacity(0.92))
+                    .frame(width: 54, height: 54)
+                    .background(manager.isMuted ? Color.white : Color.white.opacity(0.07))
+                    .overlay(Circle().stroke(Color.white.opacity(manager.isMuted ? 0.95 : 0.12), lineWidth: 1))
+                    .clipShape(Circle())
             }
+            .buttonStyle(.plain)
+            .accessibilityLabel(
+                manager.isMuted
+                    ? tr(lang, "Activar micrófono", "Unmute microphone", "Mikrofon an", "Activer le micro", "Ativar microfone", "Attiva microfono")
+                    : tr(lang, "Silenciar micrófono", "Mute microphone", "Mikrofon stumm", "Couper le micro", "Silenciar microfone", "Silenzia microfono")
+            )
 
+            // 4. Finalizar (botón blanco sólido)
             Button(action: {
                 NexusHaptics.medium()
                 manager.stopSession()
                 dismiss()
             }) {
-                VStack(spacing: 8) {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 21, weight: .bold))
-                        .foregroundColor(.black)
-                        .frame(width: 62, height: 62)
-                        .background(Color.white)
-                        .clipShape(Circle())
-                    Text(tr(api.appLanguage, "Finalizar", "End", "Beenden", "Terminer", "Encerrar", "Termina"))
-                        .font(.caption2)
-                        .foregroundColor(.white.opacity(0.65))
-                }
+                Image(systemName: "xmark")
+                    .font(.system(size: 19, weight: .medium))
+                    .foregroundColor(.black)
+                    .frame(width: 54, height: 54)
+                    .background(Color.white)
+                    .clipShape(Circle())
             }
+            .buttonStyle(.plain)
+            .accessibilityLabel(tr(lang, "Finalizar", "End", "Beenden", "Terminer", "Encerrar", "Termina"))
         }
-        .padding(.bottom, 42)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .background(Capsule().fill(Color(white: 0.065)))
+        .overlay(Capsule().stroke(Color.white.opacity(0.14), lineWidth: 1))
+        .padding(.bottom, 28)
     }
 
     private var mediationSpeakerBar: some View {
@@ -2196,6 +2682,41 @@ struct AureaLiveVoiceView: View {
                 )
                 .font(.caption2)
                 .foregroundColor(.white.opacity(0.55))
+            }
+            if manager.calmPauseSecondsRemaining > 0 {
+                let phase = (manager.calmPauseSecondsRemaining % 12) >= 6
+                    ? tr(lang, "Inhala lento...", "Inhale slowly...", "Langsam einatmen...", "Inspirez lentement...", "Inspire devagar...", "Inspira lentamente...")
+                    : tr(lang, "Exhala suave...", "Exhale gently...", "Sanft ausatmen...", "Expirez doucement...", "Expire suave...", "Espira dolcemente...")
+                HStack(spacing: 8) {
+                    Text("\(phase) \(manager.calmPauseSecondsRemaining)s")
+                        .font(.caption.bold())
+                        .foregroundColor(.black)
+                    Button(tr(lang, "Saltar", "Skip", "Überspringen", "Passer", "Pular", "Salta")) {
+                        manager.cancelCalmPause()
+                    }
+                    .font(.caption2.bold())
+                    .foregroundColor(.black.opacity(0.75))
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 6)
+                .background(Color.white)
+                .clipShape(Capsule())
+            } else if manager.debateTensionLevel >= 0.42 {
+                Button(action: { manager.startCalmPause30s() }) {
+                    HStack(spacing: 6) {
+                        Image(systemName: "wind")
+                            .font(.system(size: 11, weight: .bold))
+                        Text(tr(lang, "Ritmo intenso · Pausa guiada 30s", "High pace · 30s calm pause", "Hohes Tempo · 30s Pause", "Rythme élevé · Pause 30s", "Ritmo alto · Pausa 30s", "Ritmo alto · Pausa 30s"))
+                            .font(.caption2.bold())
+                    }
+                    .foregroundColor(.white)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 6)
+                    .background(Color(white: 0.16))
+                    .overlay(Capsule().stroke(Color.white.opacity(0.45), lineWidth: 1))
+                    .clipShape(Capsule())
+                }
+                .buttonStyle(.plain)
             }
         }
         .padding(.top, 12)
@@ -2247,6 +2768,20 @@ struct AureaLiveVoiceView: View {
                     .clipShape(Capsule())
             }
             .buttonStyle(.plain)
+
+            Button(action: {
+                if manager.calmPauseSecondsRemaining > 0 { manager.cancelCalmPause() } else { manager.startCalmPause30s() }
+            }) {
+                Image(systemName: "wind")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundColor(manager.calmPauseSecondsRemaining > 0 ? .black : .white)
+                    .frame(width: 34, height: 34)
+                    .background(manager.calmPauseSecondsRemaining > 0 ? Color.white : Color(white: 0.14))
+                    .overlay(Circle().stroke(Color.white.opacity(0.24), lineWidth: 1))
+                    .clipShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Pausa guiada 30s")
         }
         .padding(.bottom, 16)
     }
@@ -2264,6 +2799,88 @@ struct AureaLiveVoiceView: View {
                 Color.black.ignoresSafeArea()
                 ScrollView {
                     VStack(alignment: .leading, spacing: 18) {
+                        HStack(spacing: 8) {
+                            Button(action: {
+                                showMediationSheet = false
+                                aiNameDraft = api.aiAssistantName
+                                DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+                                    showRenameAiAlert = true
+                                }
+                            }) {
+                                HStack(spacing: 5) {
+                                    Image(systemName: "pencil")
+                                        .font(.system(size: 11, weight: .medium))
+                                    Text(tr(lang, "Renombrar IA", "Rename AI", "KI umbenennen", "Renommer l'IA", "Renomear IA", "Rinomina IA"))
+                                        .font(.caption.weight(.semibold))
+                                        .lineLimit(1)
+                                }
+                                .foregroundColor(.white)
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 8)
+                                .background(Color(white: 0.12))
+                                .overlay(Capsule().stroke(Color.white.opacity(0.18), lineWidth: 1))
+                                .clipShape(Capsule())
+                            }
+                            .buttonStyle(.plain)
+
+                            Button(action: {
+                                showMediationSheet = false
+                                chatTitleDraft = manager.sessionTitle
+                                DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+                                    showRenameChatAlert = true
+                                }
+                            }) {
+                                HStack(spacing: 5) {
+                                    Image(systemName: "text.cursor")
+                                        .font(.system(size: 11, weight: .medium))
+                                    Text(tr(lang, "Título de sesión", "Session title", "Sitzungstitel", "Titre session", "Título da sessão", "Titolo sessione"))
+                                        .font(.caption.weight(.semibold))
+                                        .lineLimit(1)
+                                }
+                                .foregroundColor(.white)
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 8)
+                                .background(Color(white: 0.12))
+                                .overlay(Capsule().stroke(Color.white.opacity(0.18), lineWidth: 1))
+                                .clipShape(Capsule())
+                            }
+                            .buttonStyle(.plain)
+                        }
+
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text(tr(lang, "Voz neuronal en vivo", "Live neural voice", "Live-KI-Stimme", "Voix neuronale en direct", "Voz neural ao vivo", "Voce neurale live"))
+                                .font(.caption.weight(.semibold))
+                                .foregroundColor(.white.opacity(0.72))
+                            let voices: [(String, String)] = [
+                                ("Aoede", "Aoede · Cálida"),
+                                ("Kore", "Kore · Serena"),
+                                ("Leda", "Leda · Suave"),
+                                ("Zephyr", "Zephyr · Clara"),
+                                ("Puck", "Puck · Ágil"),
+                                ("Fenrir", "Fenrir · Grave"),
+                                ("Orus", "Orus · Firme"),
+                                ("Charon", "Charon · Profunda")
+                            ]
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                HStack(spacing: 8) {
+                                    ForEach(voices, id: \.0) { v in
+                                        let active = api.aiVoiceName == v.0
+                                        Button(action: { manager.switchVoiceAndReconnect(v.0) }) {
+                                            Text(v.1)
+                                                .font(.caption.weight(.semibold))
+                                                .foregroundColor(active ? .black : .white)
+                                                .padding(.horizontal, 12)
+                                                .padding(.vertical, 8)
+                                                .background(active ? Color.white : Color(white: 0.12))
+                                                .overlay(Capsule().stroke(Color.white.opacity(active ? 1.0 : 0.2), lineWidth: 1))
+                                                .clipShape(Capsule())
+                                        }
+                                        .buttonStyle(.plain)
+                                    }
+                                }
+                            }
+                        }
+
                         Toggle(isOn: $mediationEnabledDraft) {
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(tr(lang, "Mediación y terapia a 2 voces", "2-voice mediation & therapy", "2-Stimmen-Mediation", "Médiation à 2 voix", "Mediação a 2 vozes", "Mediazione a 2 voci"))
@@ -2350,6 +2967,12 @@ struct AureaLiveVoiceView: View {
                                 if manager.isCalibratingVoice {
                                     ProgressView(value: manager.calibrationProgress)
                                         .tint(.white)
+                                }
+
+                                if let calMsg = manager.calibrationStatusMessage, !calMsg.isEmpty {
+                                    Text(calMsg)
+                                        .font(.caption2.weight(.medium))
+                                        .foregroundColor(.white.opacity(0.85))
                                 }
 
                                 Button(action: { manager.startVoiceCalibration() }) {

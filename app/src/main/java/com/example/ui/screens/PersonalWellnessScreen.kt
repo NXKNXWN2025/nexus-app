@@ -444,6 +444,15 @@ fun PersonalWellnessScreen(
             }
         }
 
+        // 0. LABORATORIO PSICOLÓGICO AVANZADO (Pánico 1-Toque, Analizar Chats, Roleplay, Genograma, TCC, Historia, Cápsulas)
+        item {
+            val isPrem = remember {
+                com.example.util.SecurePreferencesHelper.getPrefs(context, "NexusSubscriptionPrefs")
+                    .getBoolean("is_premium", false)
+            }
+            com.example.clinical.NexusAdvancedLabSection(isPremium = isPrem)
+        }
+
         // 1. RESPIRACIÓN GUIADA REAL
         item {
             Column(

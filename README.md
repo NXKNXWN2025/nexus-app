@@ -9,29 +9,48 @@ Plataforma multiplataforma de **acompañamiento emocional, terapia sistémica po
 
 ---
 
-## Descargas Oficiales (v2.0.0)
+## Descargas Oficiales (v2.1.0)
 
 | Plataforma | Archivo | Requisitos | Enlace directo |
 | :--- | :--- | :--- | :--- |
-| **Android** | `nexus.2.0.0.apk` | Android 8.0+ (ARM64 / ARMv7, firma permanente) | [Descargar APK](https://github.com/NXKNXWN2025/nexus-app/releases/download/v2.0.0/nexus.2.0.0.apk) |
-| **Apple / iOS** | `Nexus-iOS.ipa` | iOS 16.0+ (iPhone) | [Descargar IPA](https://github.com/NXKNXWN2025/nexus-app/releases/download/v2.0.0/Nexus-iOS.ipa) |
+| **Android** | `nexus.2.1.0.apk` | Android 8.0+ (ARM64 / ARMv7, firma permanente) | [Descargar APK](https://github.com/NXKNXWN2025/nexus-app/releases/download/v2.1.0/nexus.2.1.0.apk) |
+| **Apple / iOS** | `Nexus-iOS.ipa` | iOS 16.0+ (iPhone) | [Descargar IPA](https://github.com/NXKNXWN2025/nexus-app/releases/download/v2.1.0/Nexus-iOS.ipa) |
 
-Ver lanzamiento completo: **[Releases `v2.0.0`](https://github.com/NXKNXWN2025/nexus-app/releases/tag/v2.0.0)**
+Ver lanzamiento completo: **[Releases `v2.1.0`](https://github.com/NXKNXWN2025/nexus-app/releases/tag/v2.1.0)**
 
 ---
 
-## Novedades principales
+## Novedades principales (v2.1.0)
 
-### 1. Voz en Vivo Bidireccional y Mediación Terapéutica a 2 Voces (Debate)
-- **Conversación en tiempo real** con voz natural, reanudación automática de sesión, nombre de asistente **100% personalizable** (por defecto *Áurea*), título editable por sesión y **memoria continua en 3 capas** (conversación activa, memoria vectorial/local y nube).
-- **Modo Mediación y Debate a 2 Voces:**
-  - **Diferenciación vocal:** calibración acústica opcional de tu voz en **2 segundos** (centroide espectral FFT en iOS y filtros Goertzel en Android) con histéresis anti-parpadeo, más selector táctil de hablante (`Auto` · `Tú` · `<Otra persona>`) e indicadores silenciosos de turno en vivo.
-  - **Neutralidad clínica y terapia sistémica:** aborda el caso aplicando **Terapia Sistémica, EFT, Método Gottman y Comunicación No Violenta (CNV)** — validación bilateral por nombre, detección de ciclos relacionales, preguntas circulares de empatía y seguimiento continuo.
-  - **Modo Debate (escucha sin interrumpir):** permite que ambas personas debatan libremente mientras la IA observa y absorbe detonantes, emociones y argumentos (`silenceDurationMs: 1800`).
-  - **Acciones en 1 toque:** **Mediar ahora** (intervención terapéutica neutral inmediata) y **Plan del caso** (resumen estructurado y 2 micro-acuerdos concretos guardados en el historial del chat y memoria).
-  - **Historial etiquetado por hablante:** cada intervención queda registrada como `[Nombre]: ...` para dar continuidad entre sesiones.
-- **Cámara Emocional y de Gestos opcional:** apagada por defecto; cuando el usuario la activa, envía fotogramas ligeros (480px JPEG @ 55%, cada 1.5s) para observar expresiones y lenguaje corporal con una vista previa flotante monocromática (`Gestos`) y botón para voltear cámara.
-- **Visualizador reactivo GPU:** orbe fluido en **Metal** (iOS) y **AGSL/Canvas** (Android) a 60–120 fps sincronizado con bandas espectrales en tiempo real.
+### 1. Motor de Inteligencia Psicológica Profunda (500% Clinical Core)
+- **Formulación Clínica Integrativa (5Ps + A-B-C):** integra automáticamente en chat y voz en vivo criterios de **TCC (Beck/Ellis)**, **ACT (Hexaflex)**, **DBT (TIPP, análisis en cadena, DEAR MAN)**, **Terapia de Esquemas (Young)**, **Teoría del Apego**, **EFT**, **Terapia Sistémica**, **Teoría Polivagal** y semiología **DSM-5-TR / CIE-11**.
+- **Modo Espejo Socrático:** activable en 1 toque para cruzar tu historial y señalar con calidez contradicciones, ciclos repetitivos y puntos ciegos.
+- **Razonamiento profundo automático:** activa `thinkingLevel: medium` (hasta `3584` tokens) para consultas clínicas, diagnósticos diferenciales, apego, trauma, gaslighting, roleplay o genograma.
+- **Respaldo multi-proveedor:** Gemini principal con failover automático a **OpenAI** (`OPENAI_API_KEY`), **OpenRouter** y **Groq**.
+
+### 2. Interfaz Editorial del Chat + Lectura por Voz Neuronal Real (`/api/ai/tts`)
+- **Diseño editorial monocromático:** cabecera minimalista (`[=]` · `Ψ NEXUS / Asistente Clínico` · nuevo chat), render nativo de **negritas, encabezados y viñetas** en iOS y Android, y barra inferior flotante con nuestro botón circular blanco de ondas (`|ı|ı|`).
+- **3 iconos funcionales bajo cada respuesta de la IA:**
+  - **Copiar** con confirmación háptica y visual (`✓`).
+  - **Escuchar (`POST /api/ai/tts`):** reproduce la respuesta con la **voz neuronal natural de la IA** (Gemini TTS + respaldo OpenAI TTS, sin TTS robótico del sistema).
+  - **Regenerar:** re-genera cualquier respuesta del historial.
+- **Botón de detener generación** cancelable en tiempo real tanto en iOS como en Android.
+
+### 3. Voz en Vivo con Ondas de Seda Dinámicas, Mapa Emocional Vocal y Mediación a 2 Voces
+- **Interfaz Live rediseñada:** ondas de seda luminosas de borde a borde a 60–120 fps con micro-partículas ascendentes, mini barras de audio (`|ı|`) junto al estado (`Escuchando` / `Hablando` / `Pensando...`) y dock flotante oscuro con 4 botones modernos (**Cámara**, **Pausa/Interrumpir**, **Micrófono** y **Finalizar** blanco sólido).
+- **8 voces neuronales de estudio** (`Aoede`, `Kore`, `Leda`, `Zephyr`, `Puck`, `Fenrir`, `Orus`, `Charon`) intercambiables en vivo sin cerrar la sesión.
+- **Mapa Emocional Vocal en tiempo real:** analiza prosodia, energía y ritmo (`Tono sereno`, `Ritmo acelerado`, `Tono tenso`, `Voz pausada`) en iOS y Android.
+- **Mediación y Debate a 2 Voces:** calibración vocal en 2 segundos, selector `Auto · Tú · <Persona>`, termómetro de tensión con **pausa guiada de calma (30s)**, **Mediar ahora** y **Plan del caso** con expediente por persona.
+
+### 4. Laboratorio Psicológico Avanzado (iOS y Android)
+- **Protocolo de Pánico / Tierra 1-Toque:** pantalla negra inmersiva con ondas de seda sincronizadas a respiración fisiológica (`4-2-6`), anclaje **5-4-3-2-1** y guía por **voz neuronal real**.
+- **Análisis de Chats / Capturas de WhatsApp (`POST /api/ai/analyze-chat`):** sube hasta 10 capturas o pega texto para detectar estilo de apego, señales de gaslighting/manipulación, carga emocional y **3 respuestas asertivas listas para copiar**.
+- **Roleplay Terapéutico (`POST /api/ai/roleplay-feedback`):** ensaya conversaciones difíciles con la IA interpretando a la otra persona y recibe **feedback táctico línea por línea**.
+- **Genograma y Mapa de Vínculos Interactivo:** grafo visual táctil (`TÚ` + vínculos sano/tenso/distante/dependiente) sincronizado automáticamente con la IA.
+- **Entrenamiento Cognitivo Activo (4 Pasos):** reestructuración guiada con medición de alivio emocional (`0–10` antes y después).
+- **Búsqueda Semántica Longitudinal (`POST /api/ai/semantic-search`):** cruza todos tus chats y diario emocional para detectar fechas, patrones y evolución.
+- **Cápsulas del Futuro (`7 / 30 / 90 días` · `POST /api/ai/capsule-reflection`):** cartas selladas con análisis de evolución IA al desbloquearse.
+- **Escucha Ambiental de Consulta Presencial → Historia Clínica + SOAP + DSM-5-TR/CIE-11 + PDF nativo** (`POST /api/ai/ambient-consultation`, Modo Profesional).
 
 ### 2. Chat Multimodal y Productividad
 - **Hasta 15 archivos adjuntos por mensaje** (imágenes, fotos de cámara, PDFs, documentos y notas de voz).
@@ -99,6 +118,7 @@ Configura estas variables en tu entorno de servidor (nunca subas valores reales 
 | :--- | :--- |
 | `DATABASE_URL` | Cadena de conexión PostgreSQL (Neon) |
 | `GEMINI_API_KEY` | Clave para chat multimodal y tokens efímeros de voz en vivo |
+| `OPENAI_API_KEY` / `OPENAI_MODEL` | Respaldo oficial de IA (clave secreta `sk-...`) |
 | `OPENROUTER_API_KEY` / `GROQ_API_KEY` | Proveedores de respaldo opcionales |
 | `NEXUS_ADMIN_API_KEY` | Token administrativo para endpoints protegidos |
 | `BINANCE_PLAN_AMOUNT_USDT` / `MIN_PAGOMOVIL_BS_AMOUNT` | Montos mínimos validados en servidor |
