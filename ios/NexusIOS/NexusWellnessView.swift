@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import ContactsUI
 import PhotosUI
 
@@ -397,6 +398,9 @@ struct NexusWellnessView: View {
                     .background(Color(white: 0.08))
                     .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color(white: 0.18), lineWidth: 1))
                     .cornerRadius(16)
+
+                    // 4. Hábitos, sueño y medicación diaria
+                    NexusHabitsSectionView()
                 }
                 .padding()
             }
@@ -582,12 +586,61 @@ struct NexusWellnessView: View {
 
 struct NexusProgressView: View {
     @EnvironmentObject var api: NexusAPIClient
+    @ObservedObject private var habitsStore = NexusHabitsStore.shared
+    @ObservedObject private var healthKit = NexusHealthKitManager.shared
     var onSendToChat: (String) -> Void = { _ in }
     @State private var selectedMood = "En calma"
     @State private var noteText = ""
     @State private var entries: [JournalEntryItem] = []
 
     private let moods = ["En calma", "Bien", "Pensativo", "Cansado", "Ansioso", "Abrumado"]
+
+    private func moodScore(_ mood: String) -> Double {
+        switch mood {
+        case "Bien": return 1.0
+        case "En calma": return 0.85
+        case "Pensativo": return 0.62
+        case "Cansado": return 0.45
+        case "Ansioso": return 0.30
+        case "Abrumado": return 0.20
+        default: return 0.55
+        }
+    }
+
+    private var activeStreakDays: Int {
+        let cal = Calendar.current
+        let fmt = DateFormatter()
+        fmt.dateFormat = "yyyy-MM-dd"
+        let days = Set(entries.map { fmt.string(from: $0.date) })
+        var streak = 0
+        for offset in 0..<60 {
+            guard let d = cal.date(byAdding: .day, value: -offset, to: Date()) else { break }
+            if days.contains(fmt.string(from: d)) {
+                streak += 1
+            } else if offset == 0 {
+                continue
+            } else {
+                break
+            }
+        }
+        return streak
+    }
+
+    private var last7Bars: [(label: String, score: Double)] {
+        let cal = Calendar.current
+        let dayFmt = DateFormatter()
+        dayFmt.dateFormat = "E"
+        dayFmt.locale = Locale(identifier: api.appLanguage)
+        let keyFmt = DateFormatter()
+        keyFmt.dateFormat = "yyyy-MM-dd"
+        return (0..<7).reversed().compactMap { offset in
+            guard let d = cal.date(byAdding: .day, value: -offset, to: Date()) else { return nil }
+            let key = keyFmt.string(from: d)
+            let dayEntries = entries.filter { keyFmt.string(from: $0.date) == key }
+            let score = dayEntries.isEmpty ? 0.0 : dayEntries.map { moodScore($0.mood) }.reduce(0, +) / Double(dayEntries.count)
+            return (String(dayFmt.string(from: d).prefix(2)).uppercased(), score)
+        }
+    }
 
     private var weeklyEntries: [JournalEntryItem] {
         let cutoff = Calendar.current.date(byAdding: .day, value: -7, to: Date()) ?? Date()
@@ -653,6 +706,105 @@ struct NexusProgressView: View {
                     Text(tr(api.appLanguage, "Historial emocional", "Emotional history"))
                         .font(.headline)
                         .foregroundColor(.white)
+
+                    // Racha + Gráfica emocional 7 días + Adherencia de hábitos + Salud
+                    VStack(alignment: .leading, spacing: 12) {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(tr(api.appLanguage, "RACHA DE CHECK-INS", "CHECK-IN STREAK", "CHECK-IN-SERIE", "SÉRIE DE SUIVI", "SEQUÊNCIA", "SERIE DI CHECK-IN"))
+                                    .font(.caption2.bold())
+                                    .tracking(1)
+                                    .foregroundColor(.gray)
+                                Text("\(activeStreakDays) \(tr(api.appLanguage, "días", "days", "Tage", "jours", "dias", "giorni"))")
+                                    .font(.title3.bold())
+                                    .foregroundColor(.white)
+                            }
+                            Spacer()
+                            VStack(alignment: .trailing, spacing: 2) {
+                                Text(tr(api.appLanguage, "HÁBITOS HOY", "HABITS TODAY", "GEWOHNHEITEN HEUTE", "HABITUDES", "HÁBITOS HOJE", "ABITUDINI OGGI"))
+                                    .font(.caption2.bold())
+                                    .tracking(1)
+                                    .foregroundColor(.gray)
+                                Text("\(habitsStore.todayDoneCount)/\(habitsStore.habits.count)")
+                                    .font(.title3.bold())
+                                    .foregroundColor(.white)
+                            }
+                        }
+
+                        // Mini barra de adherencia
+                        GeometryReader { geo in
+                            ZStack(alignment: .leading) {
+                                RoundedRectangle(cornerRadius: 4).fill(Color(white: 0.16)).frame(height: 6)
+                                RoundedRectangle(cornerRadius: 4).fill(Color.white)
+                                    .frame(width: geo.size.width * CGFloat(habitsStore.todayCompletionRatio), height: 6)
+                            }
+                        }
+                        .frame(height: 6)
+
+                        Divider().background(Color(white: 0.18))
+
+                        // Gráfica de barras monocromática (últimos 7 días)
+                        HStack(alignment: .bottom, spacing: 8) {
+                            ForEach(Array(last7Bars.enumerated()), id: \.offset) { _, bar in
+                                VStack(spacing: 4) {
+                                    RoundedRectangle(cornerRadius: 4)
+                                        .fill(bar.score > 0 ? Color.white : Color(white: 0.16))
+                                        .frame(height: max(6, CGFloat(bar.score) * 58))
+                                    Text(bar.label)
+                                        .font(.system(size: 10, weight: .medium))
+                                        .foregroundColor(.gray)
+                                }
+                                .frame(maxWidth: .infinity)
+                            }
+                        }
+                        .frame(height: 76, alignment: .bottom)
+
+                        if healthKit.isAvailable {
+                            Divider().background(Color(white: 0.18))
+                            HStack {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(tr(api.appLanguage, "APPLE SALUD", "APPLE HEALTH", "APPLE HEALTH", "APPLE SANTÉ", "APPLE SAÚDE", "APPLE SALUTE"))
+                                        .font(.caption2.bold())
+                                        .tracking(1)
+                                        .foregroundColor(.gray)
+                                    Text(
+                                        healthKit.summaryText.isEmpty
+                                            ? tr(api.appLanguage, "Conecta sueño, pulso y pasos", "Connect sleep, HR and steps", "Schlaf, Puls & Schritte verbinden", "Connecter sommeil, FC et pas", "Conecte sono, pulso e passos", "Connetti sonno, FC e passi")
+                                            : healthKit.summaryText
+                                    )
+                                    .font(.caption)
+                                    .foregroundColor(.white.opacity(0.86))
+                                }
+                                Spacer()
+                                Button(action: { healthKit.requestAuthorizationAndRefresh() }) {
+                                    Text(healthKit.isConnected ? tr(api.appLanguage, "Actualizar", "Refresh", "Aktualisieren", "Actualiser", "Atualizar", "Aggiorna") : tr(api.appLanguage, "Conectar", "Connect", "Verbinden", "Connecter", "Conectar", "Connetti"))
+                                        .font(.caption2.bold())
+                                        .padding(.horizontal, 10)
+                                        .padding(.vertical, 6)
+                                        .background(Color.white)
+                                        .foregroundColor(.black)
+                                        .cornerRadius(8)
+                                }
+                            }
+                        }
+
+                        Button(action: {
+                            let summary = "Revisa mi semana con calma: llevo \(activeStreakDays) días de check-in, estado predominante \(predominantMood), hábitos hoy \(habitsStore.todayDoneCount)/\(habitsStore.habits.count)\(healthKit.summaryText.isEmpty ? "" : ", Apple Salud: \(healthKit.summaryText)"). ¿Qué me sugieres?"
+                            onSendToChat(summary)
+                        }) {
+                            Text(tr(api.appLanguage, "Revisar mi semana con \(api.aiAssistantName)", "Review my week with \(api.aiAssistantName)", "Woche mit \(api.aiAssistantName) prüfen", "Analyser ma semaine avec \(api.aiAssistantName)", "Revisar minha semana com \(api.aiAssistantName)", "Rivedi la settimana con \(api.aiAssistantName)"))
+                                .font(.caption.bold())
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 9)
+                                .background(Color.white)
+                                .foregroundColor(.black)
+                                .cornerRadius(10)
+                        }
+                    }
+                    .padding(14)
+                    .background(Color(white: 0.08))
+                    .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color(white: 0.2), lineWidth: 1))
+                    .cornerRadius(14)
 
                     // Resumen emocional semanal automático (últimos 7 días)
                     if !weeklyEntries.isEmpty {
@@ -750,6 +902,130 @@ struct NexusProgressView: View {
         if let data = UserDefaults.standard.data(forKey: "nexus_journal_entries"),
            let decoded = try? JSONDecoder().decode([JournalEntryItem].self, from: data) {
             entries = decoded
+        }
+    }
+}
+
+
+/// Sección de hábitos, sueño, medicación y rutinas diarias (monocromático B&N).
+struct NexusHabitsSectionView: View {
+    @EnvironmentObject var api: NexusAPIClient
+    @ObservedObject private var store = NexusHabitsStore.shared
+    @State private var showAddHabit = false
+    @State private var newHabitTitle = ""
+    @State private var newHabitReminder = false
+
+    var body: some View {
+        let dayKeys = store.last7DayKeys()
+        let today = store.todayKey()
+
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(tr(api.appLanguage, "Hábitos y medicación diaria", "Daily habits & medication", "Tägliche Gewohnheiten & Medikamente", "Habitudes & traitement", "Hábitos e medicação", "Abitudini e farmaci"))
+                        .font(.headline)
+                        .foregroundColor(.white)
+                    Text("\(store.todayDoneCount)/\(store.habits.count) " + tr(api.appLanguage, "completados hoy", "completed today", "heute erledigt", "complétés aujourd'hui", "concluídos hoje", "completati oggi"))
+                        .font(.caption)
+                        .foregroundColor(.gray)
+                }
+                Spacer()
+                Button(action: {
+                    newHabitTitle = ""
+                    newHabitReminder = false
+                    showAddHabit = true
+                }) {
+                    Text("+ " + tr(api.appLanguage, "Añadir", "Add", "Hinzufügen", "Ajouter", "Adicionar", "Aggiungi"))
+                        .font(.caption.bold())
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(Color.white)
+                        .foregroundColor(.black)
+                        .cornerRadius(8)
+                }
+            }
+
+            GeometryReader { geo in
+                ZStack(alignment: .leading) {
+                    RoundedRectangle(cornerRadius: 4).fill(Color(white: 0.16)).frame(height: 5)
+                    RoundedRectangle(cornerRadius: 4).fill(Color.white)
+                        .frame(width: geo.size.width * CGFloat(store.todayCompletionRatio), height: 5)
+                }
+            }
+            .frame(height: 5)
+
+            VStack(spacing: 8) {
+                ForEach(store.habits) { habit in
+                    let done = habit.completedDates.contains(today)
+                    let streak = store.streakDays(for: habit)
+                    HStack(spacing: 10) {
+                        Button(action: {
+                            store.toggleToday(id: habit.id)
+                            NexusHaptics.light()
+                        }) {
+                            Image(systemName: done ? "checkmark.circle.fill" : "circle")
+                                .font(.system(size: 20))
+                                .foregroundColor(done ? .white : .gray)
+                        }
+                        .buttonStyle(.plain)
+
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(habit.title)
+                                .font(.subheadline)
+                                .strikethrough(done, color: .gray)
+                                .foregroundColor(done ? .gray : .white)
+                                .lineLimit(1)
+                            HStack(spacing: 4) {
+                                ForEach(dayKeys, id: \.self) { dk in
+                                    Circle()
+                                        .fill(habit.completedDates.contains(dk) ? Color.white : Color(white: 0.22))
+                                        .frame(width: 6, height: 6)
+                                }
+                                if streak > 0 {
+                                    Text("· \(streak)d")
+                                        .font(.caption2)
+                                        .foregroundColor(.white.opacity(0.65))
+                                }
+                            }
+                        }
+
+                        Spacer()
+
+                        Button(action: { store.toggleReminder(id: habit.id) }) {
+                            Image(systemName: habit.reminderEnabled ? "bell.fill" : "bell.slash")
+                                .font(.caption)
+                                .foregroundColor(habit.reminderEnabled ? .white : .gray)
+                                .padding(6)
+                        }
+                        .buttonStyle(.plain)
+
+                        Button(action: { store.deleteHabit(id: habit.id) }) {
+                            Image(systemName: "trash")
+                                .font(.caption)
+                                .foregroundColor(.gray)
+                                .padding(6)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    .padding(10)
+                    .background(Color(white: 0.11))
+                    .cornerRadius(10)
+                }
+            }
+        }
+        .padding(16)
+        .background(Color(white: 0.08))
+        .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color(white: 0.18), lineWidth: 1))
+        .cornerRadius(16)
+        .alert(tr(api.appLanguage, "Nuevo hábito o rutina", "New habit or routine", "Neue Gewohnheit", "Nouvelle habitude", "Novo hábito", "Nuova abitudine"), isPresented: $showAddHabit) {
+            TextField(tr(api.appLanguage, "Ej. Tomar vitaminas, Leer 15 min", "E.g. Vitamins, Read 15 min", "Z.B. Lesen 15 Min", "Ex. Lire 15 min", "Ex. Ler 15 min", "Es. Leggere 15 min"), text: $newHabitTitle)
+            Button(tr(api.appLanguage, "Guardar con aviso", "Save with reminder", "Mit Erinnerung", "Avec rappel", "Com lembrete", "Con promemoria")) {
+                store.addHabit(title: newHabitTitle, reminderEnabled: true)
+            }
+            Button(tr(api.appLanguage, "Guardar", "Save", "Speichern", "Enregistrer", "Salvar", "Salva")) {
+                store.addHabit(title: newHabitTitle, reminderEnabled: false)
+            }
+            Button(tr(api.appLanguage, "Cancelar", "Cancel", "Abbrechen", "Annuler", "Cancelar", "Annulla"), role: .cancel) {}
         }
     }
 }

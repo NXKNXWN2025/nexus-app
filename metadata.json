@@ -1,0 +1,6 @@
+{
+  "name": "Nexus Us",
+  "description": "Inteligencia artificial para el bienestar mental",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

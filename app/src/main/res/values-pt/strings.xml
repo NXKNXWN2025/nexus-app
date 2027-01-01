@@ -1,0 +1,14 @@
+<resources>
+    <string name="settings_title">Configurações</string>
+    <string name="language_selection">Idioma</string>
+    <string name="admin_verification">Verificação de Admin</string>
+    <string name="nav_chat">Nexus</string>
+    <string name="nav_historial">Histórico</string>
+    <string name="nav_pulse">Pulso</string>
+    <string name="nav_test">Teste</string>
+    <string name="nav_zen">Zen</string>
+    <string name="nav_config">Configurações</string>
+    <string name="settings_profile">Perfil</string>
+    <string name="settings_notifications">Notificações</string>
+    <string name="settings_security">Segurança</string>
+</resources>

@@ -174,12 +174,22 @@ router.post('/live-token', async (req, res, next) => {
       isPremium = false,
       language = 'es',
       userName = '',
+      assistantName = 'Áurea',
+      sessionTitle = '',
+      memoryContext = '',
+      resumeHandle = null,
+      visionEnabled = false,
+      sessionMode = 'individual',
+      otherPersonName = '',
+      relationshipContext = '',
+      debateListenMode = false,
     } = req.body || {};
 
     const cleanUserId = String(userId || 'anonymous').trim();
+    const isResuming = Boolean(resumeHandle && String(resumeHandle).trim().length > 0);
     const quotaBefore = aiProxyService.getQuotaStatus(cleanUserId, Boolean(isPremium));
 
-    if (!quotaBefore.allowed) {
+    if (!isResuming && !quotaBefore.allowed) {
       const planLabel = quotaBefore.isPremium ? 'Plan Profesional' : 'Plan Gratuito';
       return res.status(429).json({
         code: quotaBefore.isPremium ? 'DELUXE_PLAN_QUOTA_EXCEEDED' : 'FREE_PLAN_QUOTA_EXCEEDED',
@@ -188,12 +198,28 @@ router.post('/live-token', async (req, res, next) => {
       });
     }
 
+    const cloudMemorySummary = await chatHistoryService
+      .getRecentMemorySummary(cleanUserId, 8)
+      .catch(() => '');
+
     const sessionInfo = await aiProxyService.createLiveVoiceToken({
       language,
       userName,
+      assistantName,
+      sessionTitle,
+      memoryContext,
+      cloudMemorySummary,
+      resumeHandle,
+      visionEnabled: Boolean(visionEnabled),
+      sessionMode,
+      otherPersonName,
+      relationshipContext,
+      debateListenMode: Boolean(debateListenMode),
     });
 
-    const quotaAfter = aiProxyService.consumeQuota(cleanUserId, Boolean(isPremium));
+    const quotaAfter = isResuming
+      ? quotaBefore
+      : aiProxyService.consumeQuota(cleanUserId, Boolean(isPremium));
 
     return res.status(200).json({
       ...sessionInfo,
@@ -208,6 +234,39 @@ router.post('/live-token', async (req, res, next) => {
     }
     return next(err);
   }
+});
+
+/**
+ * POST /api/ai/live-turn
+ * Guarda un turno consolidado de una conversación de voz (Live) en Neon
+ * para memoria continua entre dispositivos (retención de 6 meses).
+ */
+router.post('/live-turn', async (req, res) => {
+  const {
+    userId,
+    sessionTitle = '',
+    userMessage = '',
+    assistantReply = '',
+  } = req.body || {};
+
+  const cleanUserId = String(userId || '').trim();
+  const cleanTitle = String(sessionTitle || '').trim().slice(0, 120);
+  if (!cleanUserId) {
+    return res.status(400).json({ ok: false, error: 'userId requerido' });
+  }
+
+  try {
+    await chatHistoryService.recordTurn({
+      userId: cleanUserId,
+      userMessage: String(userMessage || '').trim(),
+      assistantReply: String(assistantReply || '').trim(),
+      attachment: cleanTitle ? { mimeType: 'audio/live', name: cleanTitle } : { mimeType: 'audio/live', name: 'Sesión de voz' },
+    });
+  } catch (_) {
+    // Nunca fallar la experiencia de voz por un error transitorio de persistencia
+  }
+
+  return res.status(200).json({ ok: true });
 });
 
 module.exports = router;

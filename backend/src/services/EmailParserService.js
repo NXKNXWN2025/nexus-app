@@ -117,11 +117,24 @@ class EmailParserService {
   }
 
   amountsMatch(expected, detected, tolerance = null) {
-    if (expected == null || detected == null) return true;
+    if (expected == null || detected == null) return false;
     const exp = Number(expected);
     const det = Number(detected);
+    if (!Number.isFinite(exp) || !Number.isFinite(det) || exp <= 0 || det <= 0) return false;
     const tol = tolerance !== null ? tolerance : (exp > 50 ? Math.max(1.0, exp * 0.02) : 0.01);
     return Math.abs(exp - det) <= tol;
+  }
+
+  referencesMatch(a, b) {
+    const cleanA = String(a || '').trim();
+    const cleanB = String(b || '').trim();
+    if (!cleanA || !cleanB) return false;
+    if (cleanA === cleanB) return true;
+    // Coincidencia por sufijo solo permitida con mínimo 6 dígitos (antifraude)
+    if (cleanA.length >= 6 && cleanB.length >= 6) {
+      return cleanA.endsWith(cleanB) || cleanB.endsWith(cleanA);
+    }
+    return false;
   }
 
   pruneRecentEmails() {
@@ -157,7 +170,7 @@ class EmailParserService {
     if (!cleanRef) return null;
 
     for (const [key, entry] of this.recentBankEmails.entries()) {
-      const refMatches = key === cleanRef || key.endsWith(cleanRef) || cleanRef.endsWith(key);
+      const refMatches = this.referencesMatch(key, cleanRef);
       if (refMatches && !entry.used && this.amountsMatch(expectedAmount, entry.amount)) {
         entry.used = true;
         this.recentBankEmails.delete(key);
@@ -186,7 +199,7 @@ class EmailParserService {
       const cleanRef = String(reference || '').trim();
       const payment = pendingPayments.find((p) => {
         const pRef = String(p.reference || '').trim();
-        return pRef && (pRef === cleanRef || pRef.endsWith(cleanRef) || cleanRef.endsWith(pRef));
+        return pRef && this.referencesMatch(pRef, cleanRef);
       });
 
       if (!payment) {

@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Nexus Studios · Bienestar Emocional y Copiloto Clínico</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: #000;
+      color: #fff;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      line-height: 1.6;
+    }
+    .container { max-width: 920px; margin: 0 auto; padding: 48px 20px; }
+    header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 64px; }
+    .brand { font-size: 15px; font-weight: 700; letter-spacing: 0.22em; text-transform: uppercase; }
+    nav a { color: #a1a1a1; text-decoration: none; margin-left: 20px; font-size: 14px; }
+    nav a:hover { color: #fff; }
+    .hero { text-align: center; padding: 40px 0 64px; }
+    .hero h1 { font-size: clamp(32px, 6vw, 52px); font-weight: 700; letter-spacing: -0.03em; margin-bottom: 18px; }
+    .hero p { color: #b4b4b4; max-width: 620px; margin: 0 auto 32px; font-size: 17px; }
+    .buttons { display: flex; flex-wrap: wrap; gap: 14px; justify-content: center; }
+    .btn {
+      display: inline-block; padding: 14px 26px; border-radius: 999px;
+      font-weight: 600; font-size: 15px; text-decoration: none; transition: opacity .2s;
+    }
+    .btn-primary { background: #fff; color: #000; }
+    .btn-secondary { background: #141414; color: #fff; border: 1px solid #333; }
+    .btn:hover { opacity: 0.85; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 18px; margin: 48px 0; }
+    .card { background: #0c0c0c; border: 1px solid #222; border-radius: 16px; padding: 24px; }
+    .card h3 { font-size: 16px; margin-bottom: 8px; }
+    .card p { font-size: 14px; color: #a1a1a1; }
+    footer {
+      border-top: 1px solid #1e1e1e; margin-top: 64px; padding-top: 24px;
+      display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px;
+      font-size: 13px; color: #7a7a7a;
+    }
+    footer a { color: #b4b4b4; text-decoration: none; margin-right: 16px; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="brand">NEXUS STUDIOS</div>
+      <nav>
+        <a href="#funciones">Funciones</a>
+        <a href="privacy.html">Privacidad</a>
+        <a href="terms.html">Términos</a>
+      </nav>
+    </header>
+
+    <section class="hero">
+      <h1>Claridad emocional y precisión clínica en un solo lugar.</h1>
+      <p>Acompañamiento conversacional por texto y voz en tiempo real, cámara emocional opcional, hábitos diarios, sincronización cifrada y Suite Profesional DSM-5-TR / CIE-11.</p>
+      <div class="buttons">
+        <a class="btn btn-primary" href="https://github.com/NXKNXWN2025/nexus-app/releases/latest">Descargar para Android (APK)</a>
+        <a class="btn btn-secondary" href="https://github.com/NXKNXWN2025/nexus-app/releases/latest">Descargar para iPhone (IPA)</a>
+      </div>
+    </section>
+
+    <section id="funciones" class="grid">
+      <div class="card">
+        <h3>Voz en tiempo real con memoria</h3>
+        <p>Conversaciones fluidas, personaliza el nombre de tu asistente, retoma sesiones pasadas y activa visión emocional de gestos de forma opcional.</p>
+      </div>
+      <div class="card">
+        <h3>Bienestar y hábitos diarios</h3>
+        <p>Respiración guiada, diario emocional, seguimiento de hábitos y medicación, integración con Apple Salud y Health Connect.</p>
+      </div>
+      <div class="card">
+        <h3>Privacidad y cifrado</h3>
+        <p>Bloqueo biométrico con Face ID / Huella y respaldos cifrados AES-256-GCM sincronizados entre tus dispositivos.</p>
+      </div>
+      <div class="card">
+        <h3>Suite Profesional (17 módulos)</h3>
+        <p>Notas SOAP, escalas validadas, expedientes clínicos, consentimiento informado PDF, protocolo de crisis y seguimiento terapéutico.</p>
+      </div>
+    </section>
+
+    <footer>
+      <div>© 2026 Nexus Studios · com.nexus.studios</div>
+      <div>
+        <a href="privacy.html">Política de Privacidad</a>
+        <a href="terms.html">Términos y Aviso Clínico</a>
+      </div>
+    </footer>
+  </div>
+</body>
+</html>

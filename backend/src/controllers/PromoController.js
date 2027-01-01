@@ -5,8 +5,10 @@ const promoService = require('../services/PromoService');
 class PromoController {
   async redeem(req, res) {
     try {
-      const { user_id, code } = req.validated;
-      const result = await promoService.redeem(user_id, code);
+      const { user_id, code, device_id } = req.validated;
+      const result = device_id
+        ? await promoService.redeem(user_id, code, { deviceId: device_id })
+        : await promoService.redeem(user_id, code);
 
       if (!result.ok) {
         const status = result.code === 'ALREADY_USED' ? 409 : 400;

@@ -6,6 +6,8 @@ const binanceService = require('../services/BinanceService');
 const pagoMovilService = require('../services/PagoMovilService');
 const paymentService = require('../services/PaymentService');
 const emailParserService = require('../services/EmailParserService');
+const emailNotificationService = require('../services/EmailNotificationService');
+const env = require('../config/env');
 const { sanitizeUserId } = require('../middleware/validate');
 
 const prisma = new PrismaClient();
@@ -80,12 +82,27 @@ class PaymentController {
   async reportManualPayment(req, res) {
     try {
       const { user_id, amount, reference, phone, bank, payment_method, receipt_img } = req.validated;
+      const normalizedUserId = user_id.trim().toLowerCase();
 
       const isBinance = payment_method === 'BINANCE_PAY';
+      if (isBinance && Number(amount) < (env.binancePlanAmountUsdt || 20) - 0.05) {
+        return res.status(400).json({
+          success: false,
+          code: 'INVALID_AMOUNT',
+          error: `El monto mínimo para Binance Pay es ${env.binancePlanAmountUsdt || 20} USDT.`,
+        });
+      }
+      if (!isBinance && Number(amount) < (env.minPagoMovilBsAmount || 100)) {
+        return res.status(400).json({
+          success: false,
+          code: 'INVALID_AMOUNT',
+          error: `El monto mínimo para Pago Móvil es ${env.minPagoMovilBsAmount || 100} Bs.`,
+        });
+      }
 
       const payment = await prisma.payment.create({
         data: {
-          user_id,
+          user_id: normalizedUserId,
           amount,
           currency: isBinance ? 'USDT' : 'VES',
           payment_method: payment_method || 'PAGOMOVIL_MANUAL',
@@ -118,9 +135,12 @@ class PaymentController {
         }
       }
 
+      const maskedPhone = phone ? `***${String(phone).slice(-4)}` : 'n/a';
       console.log(
-        `[Payment] Pago manual reportado: id=${payment.id} user=${user_id} ref=${reference} phone=${phone} bank=${bank}`
+        `[Payment] Pago manual reportado: id=${payment.id} ref=${reference} phone=${maskedPhone} bank=${bank}`
       );
+
+      emailNotificationService.notifyOwnerPaymentReported(payment).catch(() => {});
 
       res.status(200).json({
         success: true,
@@ -128,6 +148,13 @@ class PaymentController {
         paymentId: payment.id,
       });
     } catch (error) {
+      if (error && error.code === 'P2002') {
+        return res.status(409).json({
+          success: false,
+          code: 'DUPLICATE_REFERENCE',
+          error: 'Esta referencia de pago ya fue registrada anteriormente.',
+        });
+      }
       console.error('[Payment] reportManualPayment:', error);
       res.status(500).json({ success: false, error: 'Error interno del servidor' });
     }
@@ -150,14 +177,20 @@ class PaymentController {
 
   async getSubscriptionStatus(req, res) {
     try {
-      const userId = sanitizeUserId(req.params.user_id);
-      if (!userId) {
+      const rawUserId = sanitizeUserId(req.params.user_id);
+      if (!rawUserId) {
         return res.status(400).json({ success: false, error: 'user_id inválido' });
       }
+      const userId = rawUserId.toLowerCase();
 
-      const sub = await prisma.userSubscription.findUnique({
+      let sub = await prisma.userSubscription.findUnique({
         where: { user_id: userId },
       });
+      if (!sub && rawUserId !== userId) {
+        sub = await prisma.userSubscription.findUnique({
+          where: { user_id: rawUserId },
+        });
+      }
 
       const now = new Date();
       const isActive = Boolean(

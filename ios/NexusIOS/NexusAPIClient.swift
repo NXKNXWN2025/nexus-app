@@ -1,4 +1,40 @@
 import Foundation
+import Security
+
+/// Identificador estable del dispositivo persistido en iOS Keychain (sobrevive a reinstalaciones).
+enum NexusKeychainDeviceID {
+    private static let service = "com.nexus.studios.ios.deviceid"
+    private static let account = "promo_device_id"
+
+    static func getOrCreate() -> String {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: account,
+            kSecReturnData as String: true,
+            kSecMatchLimit as String: kSecMatchLimitOne
+        ]
+        var result: AnyObject?
+        if SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess,
+           let data = result as? Data,
+           let existing = String(data: data, encoding: .utf8),
+           !existing.isEmpty {
+            return existing
+        }
+        let created = "ios_" + UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased().prefix(16)
+        let newData = Data(created.utf8)
+        let addQuery: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: account,
+            kSecValueData as String: newData,
+            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        ]
+        SecItemDelete(addQuery as CFDictionary)
+        SecItemAdd(addQuery as CFDictionary, nil)
+        return String(created)
+    }
+}
 
 struct NexusUser: Codable {
     let id: String
@@ -146,9 +182,23 @@ final class NexusAPIClient: ObservableObject {
     @Published var appLanguage: String {
         didSet { UserDefaults.standard.set(appLanguage, forKey: "nexus_app_lang") }
     }
+    @Published var aiAssistantName: String {
+        didSet {
+            let clean = aiAssistantName.trimmingCharacters(in: .whitespacesAndNewlines)
+            let finalName = clean.isEmpty ? "Áurea" : String(clean.prefix(32))
+            UserDefaults.standard.set(finalName, forKey: "nexus_ai_assistant_name")
+        }
+    }
     @Published var dailyUsed: Int = 0
     @Published var dailyLimit: Int = 30
     @Published var monthlyAttachmentsUsed: Int = 0
+    @Published var availableUpdateVersion: String? = nil
+    @Published var availableUpdateUrl: String? = nil
+    @Published var availableUpdateNotes: String? = nil
+    @Published var forceUpdateRequired: Bool = false
+    @Published var emailVerified: Bool = UserDefaults.standard.bool(forKey: "nexus_email_verified") {
+        didSet { UserDefaults.standard.set(emailVerified, forKey: "nexus_email_verified") }
+    }
 
     var monthlyAttachmentLimit: Int {
         isPremium ? 100 : 30
@@ -179,7 +229,7 @@ final class NexusAPIClient: ObservableObject {
 
     init() {
         let saved = UserDefaults.standard.string(forKey: "nexus_backend_url") ?? ""
-        if saved.isEmpty || saved.contains("tu-servidor-nexus.onrender.com") {
+        if saved.isEmpty || !saved.hasPrefix("https://") {
             self.backendURL = "https://nexus-backend-b0vm.onrender.com"
         } else {
             self.backendURL = saved
@@ -191,6 +241,8 @@ final class NexusAPIClient: ObservableObject {
         self.isPremium = UserDefaults.standard.bool(forKey: "nexus_is_premium")
         self.remainingDays = UserDefaults.standard.integer(forKey: "nexus_remaining_days")
         self.appLanguage = UserDefaults.standard.string(forKey: "nexus_app_lang") ?? "es"
+        let savedAssistant = UserDefaults.standard.string(forKey: "nexus_ai_assistant_name")?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        self.aiAssistantName = savedAssistant.isEmpty ? "Áurea" : savedAssistant
         self.dailyLimit = self.isPremium ? 100 : 30
         self.monthlyAttachmentsUsed = UserDefaults.standard.integer(forKey: "nexus_monthly_attachments")
         self.refreshAttachmentMonthIfNeeded()
@@ -205,7 +257,7 @@ final class NexusAPIClient: ObservableObject {
     }
 
     var effectiveUserId: String {
-        let clean = currentUserEmail.trimmingCharacters(in: .whitespacesAndNewlines)
+        let clean = currentUserEmail.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         if !clean.isEmpty { return clean }
         let cleanName = currentUserName.trimmingCharacters(in: .whitespacesAndNewlines)
         return cleanName.isEmpty ? "ios_user" : cleanName
@@ -217,6 +269,139 @@ final class NexusAPIClient: ObservableObject {
         isPremium = false
         remainingDays = 0
         dailyLimit = 30
+        emailVerified = false
+    }
+
+    func checkForAppUpdate() {
+        let base = backendURL.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        guard let url = URL(string: "\(base)/api/app/version") else { return }
+        let current = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "1.0.1"
+        session.dataTask(with: url) { [weak self] data, resp, _ in
+            guard (resp as? HTTPURLResponse)?.statusCode == 200,
+                  let data = data,
+                  let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let latest = json["latestVersion"] as? String else { return }
+            let iosUrl = (json["iosUrl"] as? String) ?? (json["repoUrl"] as? String) ?? "https://github.com/NXKNXWN2025/nexus-app/releases/latest"
+            let notes = (json["releaseNotes"] as? String) ?? ""
+            let minSupported = (json["minSupportedVersion"] as? String) ?? "1.0.0"
+            let forceFlag = (json["forceUpdate"] as? Bool) ?? true
+            if Self.isVersion(latest, newerThan: current) {
+                let mustUpdate = forceFlag || Self.isVersion(minSupported, newerThan: current)
+                DispatchQueue.main.async {
+                    self?.availableUpdateVersion = latest
+                    self?.availableUpdateUrl = iosUrl
+                    self?.availableUpdateNotes = notes
+                    self?.forceUpdateRequired = mustUpdate
+                }
+            } else {
+                DispatchQueue.main.async {
+                    self?.availableUpdateVersion = nil
+                    self?.forceUpdateRequired = false
+                }
+            }
+        }.resume()
+    }
+
+    private static func isVersion(_ candidate: String, newerThan current: String) -> Bool {
+        let cParts = candidate.split(separator: ".").compactMap { Int($0) }
+        let curParts = current.split(separator: ".").compactMap { Int($0) }
+        let maxLen = max(cParts.count, curParts.count)
+        for i in 0..<maxLen {
+            let a = i < cParts.count ? cParts[i] : 0
+            let b = i < curParts.count ? curParts[i] : 0
+            if a != b { return a > b }
+        }
+        return false
+    }
+
+    func requestEmailVerification(email: String) async -> (ok: Bool, message: String, hint: String?) {
+        let base = backendURL.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        guard let url = URL(string: "\(base)/api/auth/verify-email/request") else {
+            return (false, "URL inválida.", nil)
+        }
+        var req = URLRequest(url: url)
+        req.httpMethod = "POST"
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.httpBody = try? JSONSerialization.data(withJSONObject: ["email": email.trimmingCharacters(in: .whitespacesAndNewlines)])
+        do {
+            let (data, resp) = try await session.data(for: req)
+            let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+            let json = (try? JSONSerialization.jsonObject(with: data) as? [String: Any]) ?? [:]
+            if (200...299).contains(code), (json["success"] as? Bool) == true {
+                let hint = json["verificationCodeHint"] as? String
+                let msg = hint != nil
+                    ? "Código generado (verificación en app): \(hint!)"
+                    : "Te enviamos un código de 6 dígitos a tu correo."
+                return (true, msg, hint)
+            }
+            return (false, (json["error"] as? String) ?? "No se pudo solicitar el código.", nil)
+        } catch {
+            return (false, "Sin conexión con el servidor.", nil)
+        }
+    }
+
+    func confirmEmailVerification(email: String, code: String) async -> (ok: Bool, message: String) {
+        let base = backendURL.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        guard let url = URL(string: "\(base)/api/auth/verify-email/confirm") else {
+            return (false, "URL inválida.")
+        }
+        var req = URLRequest(url: url)
+        req.httpMethod = "POST"
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.httpBody = try? JSONSerialization.data(withJSONObject: [
+            "email": email.trimmingCharacters(in: .whitespacesAndNewlines),
+            "code": code.trimmingCharacters(in: .whitespacesAndNewlines)
+        ])
+        do {
+            let (data, resp) = try await session.data(for: req)
+            let status = (resp as? HTTPURLResponse)?.statusCode ?? 0
+            let json = (try? JSONSerialization.jsonObject(with: data) as? [String: Any]) ?? [:]
+            if (200...299).contains(status), (json["emailVerified"] as? Bool) == true {
+                await MainActor.run { self.emailVerified = true }
+                return (true, "Correo verificado correctamente.")
+            }
+            return (false, (json["error"] as? String) ?? "Código inválido o expirado.")
+        } catch {
+            return (false, "Sin conexión con el servidor.")
+        }
+    }
+
+    func deleteAccount(password: String) async -> (ok: Bool, message: String) {
+        let base = backendURL.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        guard let url = URL(string: "\(base)/api/auth/account") else {
+            return (false, "URL inválida.")
+        }
+        var req = URLRequest(url: url)
+        req.httpMethod = "DELETE"
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        if let token = authToken, !token.isEmpty {
+            req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        }
+        req.httpBody = try? JSONSerialization.data(withJSONObject: [
+            "email": currentUserEmail,
+            "password": password
+        ])
+        do {
+            let (data, resp) = try await session.data(for: req)
+            let status = (resp as? HTTPURLResponse)?.statusCode ?? 0
+            let json = (try? JSONSerialization.jsonObject(with: data) as? [String: Any]) ?? [:]
+            if (200...299).contains(status), (json["deleted"] as? Bool) == true {
+                await MainActor.run {
+                    self.logout()
+                    self.currentUserName = "Usuario"
+                    self.currentUserLicense = ""
+                    NexusMemoryStore.clearAll()
+                    _ = ChatThreadStore.clearAll()
+                    UserDefaults.standard.removeObject(forKey: "nexus_journal_entries")
+                    UserDefaults.standard.removeObject(forKey: NexusHabitsStore.storageKey)
+                    UserDefaults.standard.removeObject(forKey: NexusHealthKitManager.summaryKey)
+                }
+                return (true, "Cuenta y datos eliminados permanentemente.")
+            }
+            return (false, (json["error"] as? String) ?? "No se pudo eliminar la cuenta.")
+        } catch {
+            return (false, "Sin conexión con el servidor.")
+        }
     }
 
     func login(email: String, password: String) async -> (Bool, String) {
@@ -319,15 +504,26 @@ final class NexusAPIClient: ObservableObject {
     }
 
     func redeemPromoCode(_ code: String) async -> (Bool, String) {
+        let cleanCode = code.trimmingCharacters(in: .whitespacesAndNewlines)
+        let normCode = cleanCode.lowercased()
+        let savedUsed = Set(UserDefaults.standard.stringArray(forKey: "nexus_redeemed_promos") ?? [])
+        if savedUsed.contains(normCode) {
+            return (false, "Ya has utilizado este código promocional anteriormente.")
+        }
         guard let url = URL(string: backendURL.trimmingCharacters(in: CharacterSet(charactersIn: "/")) + "/api/payments/promo/redeem") else {
             return (false, "URL inválida")
         }
+        let deviceId = NexusKeychainDeviceID.getOrCreate()
+        let email = currentUserEmail.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let promoUserId = email.contains("@") ? email : deviceId
+
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         let body: [String: String] = [
-            "user_id": effectiveUserId,
-            "code": code.trimmingCharacters(in: .whitespacesAndNewlines)
+            "user_id": promoUserId,
+            "code": cleanCode,
+            "device_id": deviceId
         ]
         request.httpBody = try? JSONSerialization.data(withJSONObject: body)
 
@@ -336,6 +532,9 @@ final class NexusAPIClient: ObservableObject {
             let decoded = try JSONDecoder().decode(PromoRedeemResponse.self, from: data)
             if decoded.success == true {
                 let days = decoded.durationDays ?? 7
+                var nextUsed = savedUsed
+                nextUsed.insert(normCode)
+                UserDefaults.standard.set(Array(nextUsed), forKey: "nexus_redeemed_promos")
                 await MainActor.run {
                     self.isPremium = true
                     self.remainingDays = days
@@ -343,7 +542,13 @@ final class NexusAPIClient: ObservableObject {
                 }
                 return (true, decoded.message ?? "¡Cupón activado! Tienes \(days) días de Plan Profesional.")
             }
-            return (false, decoded.error ?? "Código inválido o ya utilizado.")
+            let errText = decoded.error ?? "Código inválido o ya utilizado."
+            if errText.lowercased().contains("anteriormente") || errText.lowercased().contains("ya has utilizado") {
+                var nextUsed = savedUsed
+                nextUsed.insert(normCode)
+                UserDefaults.standard.set(Array(nextUsed), forKey: "nexus_redeemed_promos")
+            }
+            return (false, errText)
         } catch {
             return (false, "No se pudo conectar con el servidor.")
         }
@@ -396,10 +601,18 @@ final class NexusAPIClient: ObservableObject {
         dateFormatter.locale = Locale(identifier: appLanguage)
         dateFormatter.dateFormat = "EEEE d 'de' MMMM 'de' yyyy, HH:mm"
         let currentDateTimeStr = dateFormatter.string(from: Date())
+        let memoryContext = NexusMemoryStore.buildMemoryContext(query: text, limit: 6)
+        let habitsSummary = NexusHabitsStore.shared.contextSummary()
+        let healthSummary = (UserDefaults.standard.string(forKey: NexusHealthKitManager.summaryKey) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        var extraBlocks: [String] = []
+        if !memoryContext.isEmpty { extraBlocks.append("Memoria previa relevante del usuario:\n\(memoryContext)") }
+        if !habitsSummary.isEmpty { extraBlocks.append("Rutina actual:\n\(habitsSummary)") }
+        if !healthSummary.isEmpty { extraBlocks.append("Bienestar físico reciente (Apple Salud):\n\(healthSummary)") }
+        let memoryBlock = extraBlocks.isEmpty ? "" : "\n\n" + extraBlocks.joined(separator: "\n\n")
 
         let systemPrompt = isProfessional
-            ? "Eres Nexus Profesional, psicólogo clínico senior y copiloto basado en DSM-5-TR y CIE-11. Fecha y hora local actual del usuario: \(currentDateTimeStr). Responde con rigor clínico, estructura clara y trato humano maduro (nada infantil, cero juicios). Analiza el contexto a fondo y mantén seguimiento continuo."
-            : "Eres Nexus, un psicólogo clínico senior y acompañante emocional maduro. Fecha y hora local actual del usuario: \(currentDateTimeStr). Combina estructura clara con calidez humana real: nada infantil, sin clichés, sin juicios, sin emojis. Analiza muy bien el contexto de lo que la persona comparte, ten en cuenta la hora actual y haz seguimiento continuo."
+            ? "Eres Nexus Profesional, psicólogo clínico senior y copiloto basado en DSM-5-TR y CIE-11. Fecha y hora local actual del usuario: \(currentDateTimeStr). Responde con rigor clínico, estructura clara y trato humano maduro (nada infantil, cero juicios). Analiza el contexto a fondo y mantén seguimiento continuo.\(memoryBlock)"
+            : "Eres \(aiAssistantName) (Nexus), un psicólogo clínico senior y acompañante emocional maduro. Fecha y hora local actual del usuario: \(currentDateTimeStr). Combina estructura clara con calidez humana real: nada infantil, sin clichés, sin juicios, sin emojis. Analiza muy bien el contexto de lo que la persona comparte, ten en cuenta la hora actual y haz seguimiento continuo.\(memoryBlock)"
 
         var apiMessages = Array(history.suffix(12))
         apiMessages.append(["role": "user", "content": text])
@@ -444,13 +657,27 @@ final class NexusAPIClient: ObservableObject {
                     if let l = q.limit, l > 0 { self.dailyLimit = l }
                 }
             }
-            return decoded.reply ?? decoded.error ?? "Sin respuesta del servidor."
+            let replyText = decoded.reply ?? decoded.error ?? "Sin respuesta del servidor."
+            if let r = decoded.reply, !r.isEmpty {
+                NexusMemoryStore.extractAndStoreFromTurn(userText: text, aiText: r)
+            }
+            return replyText
         } catch {
             return "No se pudo conectar con el servidor de Nexus."
         }
     }
 
-    func requestLiveVoiceToken() async -> (wsUrl: String, setupMessage: String?, error: String?) {
+    func requestLiveVoiceToken(
+        assistantName: String? = nil,
+        sessionTitle: String = "",
+        memoryContext: String = "",
+        resumeHandle: String? = nil,
+        visionEnabled: Bool = false,
+        sessionMode: String = "individual",
+        otherPersonName: String = "",
+        relationshipContext: String = "",
+        debateListenMode: Bool = false
+    ) async -> (wsUrl: String, setupMessage: String?, error: String?) {
         guard let url = URL(string: backendURL.trimmingCharacters(in: CharacterSet(charactersIn: "/")) + "/api/ai/live-token") else {
             return ("", nil, "Configura la URL del servidor en Ajustes.")
         }
@@ -458,12 +685,30 @@ final class NexusAPIClient: ObservableObject {
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
 
-        let payload: [String: Any] = [
+        let habitsSummary = NexusHabitsStore.shared.contextSummary()
+        let healthSummary = (UserDefaults.standard.string(forKey: NexusHealthKitManager.summaryKey) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        var mergedMemory = memoryContext
+        if !habitsSummary.isEmpty { mergedMemory += (mergedMemory.isEmpty ? "" : "\n") + habitsSummary }
+        if !healthSummary.isEmpty { mergedMemory += (mergedMemory.isEmpty ? "" : "\n") + "Apple Salud: \(healthSummary)" }
+
+        let resolvedName = (assistantName ?? aiAssistantName).trimmingCharacters(in: .whitespacesAndNewlines)
+        var payload: [String: Any] = [
             "userId": effectiveUserId,
             "isPremium": isPremium,
             "language": appLanguage,
-            "userName": currentUserName
+            "userName": currentUserName,
+            "assistantName": resolvedName.isEmpty ? "Áurea" : resolvedName,
+            "sessionTitle": sessionTitle,
+            "memoryContext": mergedMemory,
+            "visionEnabled": visionEnabled,
+            "sessionMode": sessionMode == "mediation" ? "mediation" : "individual",
+            "otherPersonName": String(otherPersonName.trimmingCharacters(in: .whitespacesAndNewlines).prefix(40)),
+            "relationshipContext": String(relationshipContext.trimmingCharacters(in: .whitespacesAndNewlines).prefix(40)),
+            "debateListenMode": debateListenMode
         ]
+        if let handle = resumeHandle, !handle.isEmpty {
+            payload["resumeHandle"] = handle
+        }
         request.httpBody = try? JSONSerialization.data(withJSONObject: payload)
 
         do {
@@ -493,7 +738,29 @@ final class NexusAPIClient: ObservableObject {
             }
             return (wsUrl, setupMessage, nil)
         } catch {
-            return ("", nil, "No se pudo conectar con Áurea. Verifica tu conexión.")
+            return ("", nil, "No se pudo conectar con \(resolvedName.isEmpty ? "Áurea" : resolvedName). Verifica tu conexión.")
+        }
+    }
+
+    func recordLiveTurn(sessionTitle: String, userMessage: String, assistantReply: String) {
+        let cleanUser = userMessage.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanAi = assistantReply.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleanUser.isEmpty || !cleanAi.isEmpty else { return }
+        guard let url = URL(string: backendURL.trimmingCharacters(in: CharacterSet(charactersIn: "/")) + "/api/ai/live-turn") else { return }
+
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        let payload: [String: Any] = [
+            "userId": effectiveUserId,
+            "sessionTitle": sessionTitle,
+            "userMessage": cleanUser,
+            "assistantReply": cleanAi
+        ]
+        request.httpBody = try? JSONSerialization.data(withJSONObject: payload)
+        let sess = self.session
+        Task.detached(priority: .utility) {
+            _ = try? await sess.data(for: request)
         }
     }
 }

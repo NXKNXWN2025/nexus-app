@@ -274,3 +274,25 @@ func nexusCompressImageToData(_ rawData: Data, maxDimension: CGFloat = 360, qual
 func nexusCompressImageToBase64(_ rawData: Data, maxDimension: CGFloat = 1024, quality: CGFloat = 0.72) -> String {
     return nexusCompressImageToData(rawData, maxDimension: maxDimension, quality: quality).base64EncodedString()
 }
+
+
+/// Caché en memoria thread-safe para evitar re-decodificar fotos en cada frame de scroll (60–120 fps).
+enum NexusImageCache {
+    private static let cache: NSCache<NSNumber, UIImage> = {
+        let c = NSCache<NSNumber, UIImage>()
+        c.countLimit = 48
+        c.totalCostLimit = 24 * 1024 * 1024
+        return c
+    }()
+
+    static func image(for data: Data) -> UIImage? {
+        let key = NSNumber(value: data.hashValue)
+        if let cached = cache.object(forKey: key) {
+            return cached
+        }
+        guard let img = UIImage(data: data) else { return nil }
+        let cost = Int(img.size.width * img.size.height * img.scale * img.scale * 4)
+        cache.setObject(img, forKey: key, cost: max(1, cost))
+        return img
+    }
+}

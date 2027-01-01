@@ -1,21 +1,269 @@
 import Foundation
 import SwiftUI
 import AVFoundation
+import Accelerate
+import UIKit
+import CoreImage
 
-/// Referencia ligera y thread-safe del nivel de voz (0...1) para animar a 60 fps
-/// sin disparar diffs ni recompilaciones de SwiftUI.
+// MARK: - Cámara Emocional Opcional (Live Vision)
+
+/// Controlador de cámara opcional en modo Live Voice: envía 1 fotograma JPEG cada 1.5 s
+/// (máx. 480 px, calidad 0.55) para que la IA observe expresiones faciales y gestos.
+final class NexusLiveCameraController: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
+    let session = AVCaptureSession()
+    private let queue = DispatchQueue(label: "com.nexus.live.camera", qos: .userInitiated)
+    private let ciContext = CIContext()
+    private var currentPosition: AVCaptureDevice.Position = .front
+    private var lastFrameSentAt: CFAbsoluteTime = 0
+    private var isRunning = false
+    var onFrame: ((Data) -> Void)?
+
+    func start(front: Bool, completion: @escaping (Bool, String?) -> Void) {
+        currentPosition = front ? .front : .back
+        let status = AVCaptureDevice.authorizationStatus(for: .video)
+        switch status {
+        case .authorized:
+            configureAndStart(completion: completion)
+        case .notDetermined:
+            AVCaptureDevice.requestAccess(for: .video) { [weak self] granted in
+                if granted {
+                    self?.configureAndStart(completion: completion)
+                } else {
+                    DispatchQueue.main.async {
+                        completion(false, "Permiso de cámara denegado.")
+                    }
+                }
+            }
+        default:
+            DispatchQueue.main.async {
+                completion(false, "Activa el permiso de cámara en Ajustes del iPhone.")
+            }
+        }
+    }
+
+    private func configureAndStart(completion: @escaping (Bool, String?) -> Void) {
+        queue.async { [weak self] in
+            guard let self = self else { return }
+            self.session.beginConfiguration()
+            self.session.sessionPreset = .medium
+
+            self.session.inputs.forEach { self.session.removeInput($0) }
+            self.session.outputs.forEach { self.session.removeOutput($0) }
+
+            guard let device = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: self.currentPosition),
+                  let input = try? AVCaptureDeviceInput(device: device),
+                  self.session.canAddInput(input) else {
+                self.session.commitConfiguration()
+                DispatchQueue.main.async { completion(false, "Cámara no disponible.") }
+                return
+            }
+            self.session.addInput(input)
+
+            let output = AVCaptureVideoDataOutput()
+            output.alwaysDiscardsLateVideoFrames = true
+            output.videoSettings = [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA]
+            output.setSampleBufferDelegate(self, queue: self.queue)
+            if self.session.canAddOutput(output) {
+                self.session.addOutput(output)
+            }
+            if let conn = output.connection(with: .video), conn.isVideoOrientationSupported {
+                conn.videoOrientation = .portrait
+            }
+            if let conn = output.connection(with: .video), conn.isVideoMirroringSupported {
+                conn.isVideoMirrored = (self.currentPosition == .front)
+            }
+            self.session.commitConfiguration()
+            if !self.session.isRunning {
+                self.session.startRunning()
+            }
+            self.isRunning = true
+            self.lastFrameSentAt = 0
+            DispatchQueue.main.async { completion(true, nil) }
+        }
+    }
+
+    func flipCamera(front: Bool) {
+        currentPosition = front ? .front : .back
+        guard isRunning else { return }
+        configureAndStart { _, _ in }
+    }
+
+    func stop() {
+        queue.async { [weak self] in
+            guard let self = self else { return }
+            self.isRunning = false
+            if self.session.isRunning {
+                self.session.stopRunning()
+            }
+        }
+    }
+
+    func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
+        guard isRunning else { return }
+        let now = CFAbsoluteTimeGetCurrent()
+        guard now - lastFrameSentAt >= 1.5 else { return }
+        guard let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
+        lastFrameSentAt = now
+
+        let ciImage = CIImage(cvPixelBuffer: pixelBuffer)
+        let extent = ciImage.extent
+        let maxSide: CGFloat = 480.0
+        let scale = min(1.0, maxSide / max(extent.width, extent.height))
+        let scaled = scale < 1.0 ? ciImage.transformed(by: CGAffineTransform(scaleX: scale, y: scale)) : ciImage
+
+        guard let cgImage = ciContext.createCGImage(scaled, from: scaled.extent) else { return }
+        let uiImage = UIImage(cgImage: cgImage)
+        guard let jpegData = uiImage.jpegData(compressionQuality: 0.55) else { return }
+        onFrame?(jpegData)
+    }
+}
+
+struct NexusLiveCameraPreviewView: UIViewRepresentable {
+    let session: AVCaptureSession
+    let isMirrored: Bool
+
+    final class PreviewUIView: UIView {
+        override class var layerClass: AnyClass { AVCaptureVideoPreviewLayer.self }
+        var previewLayer: AVCaptureVideoPreviewLayer { layer as! AVCaptureVideoPreviewLayer }
+    }
+
+    func makeUIView(context: Context) -> PreviewUIView {
+        let view = PreviewUIView()
+        view.backgroundColor = .black
+        view.previewLayer.session = session
+        view.previewLayer.videoGravity = .resizeAspectFill
+        if let conn = view.previewLayer.connection {
+            if conn.isVideoOrientationSupported { conn.videoOrientation = .portrait }
+            if conn.isVideoMirroringSupported {
+                conn.automaticallyAdjustsVideoMirroring = false
+                conn.isVideoMirrored = isMirrored
+            }
+        }
+        return view
+    }
+
+    func updateUIView(_ uiView: PreviewUIView, context: Context) {
+        if uiView.previewLayer.session !== session {
+            uiView.previewLayer.session = session
+        }
+        if let conn = uiView.previewLayer.connection, conn.isVideoMirroringSupported {
+            conn.automaticallyAdjustsVideoMirroring = false
+            conn.isVideoMirrored = isMirrored
+        }
+    }
+}
+
+/// Referencia ligera y thread-safe del espectro vocal (nivel + graves/medios/agudos 0...1)
+/// calculado con FFT (`Accelerate / vDSP`) para animar el shader Metal a 60–120 fps sin diffs SwiftUI.
 final class LiveAudioLevelMeter {
     private let lock = NSLock()
     private var _targetLevel: CGFloat = 0.0
+    private var _low: Float = 0.0
+    private var _mid: Float = 0.0
+    private var _high: Float = 0.0
+    private var _voiceCentroidHz: Float = 0.0
     private var _lastUpdate: CFAbsoluteTime = 0
 
     func update(rawLevel: CGFloat) {
         let clamped = max(0.0, min(1.0, rawLevel))
+        let f = Float(clamped)
         lock.lock()
         if clamped >= _targetLevel {
             _targetLevel = _targetLevel * 0.25 + clamped * 0.75
         } else {
             _targetLevel = _targetLevel * 0.65 + clamped * 0.35
+        }
+        _low = _low * 0.5 + (f * 0.95) * 0.5
+        _mid = _mid * 0.5 + (f * 0.85) * 0.5
+        _high = _high * 0.5 + (f * 0.65) * 0.5
+        _lastUpdate = CFAbsoluteTimeGetCurrent()
+        lock.unlock()
+    }
+
+    /// Calcula RMS + 3 bandas espectrales (graves/medios/agudos) vía FFT real de `vDSP`.
+    func updateFromSamples(floatSamples: [Float], sampleRate: Double, boost: Float = 6.5) {
+        let n = floatSamples.count
+        guard n > 0, sampleRate > 0 else { return }
+
+        var rms: Float = 0
+        vDSP_rmsqv(floatSamples, 1, &rms, vDSP_Length(n))
+        let level = min(1.0, max(0.0, rms * boost))
+
+        // FFT en ventana potencia de 2 (256 o 512)
+        let fftSize = n >= 512 ? 512 : 256
+        var lowBand: Float = level * 0.7
+        var midBand: Float = level * 0.6
+        var highBand: Float = level * 0.4
+        var vocalCentroidHz: Float = 0.0
+
+        if n >= fftSize {
+            let log2n = vDSP_Length(log2(Double(fftSize)))
+            if let fftSetup = vDSP_create_fftsetup(log2n, FFTRadix(kFFTRadix2)) {
+                let halfN = fftSize / 2
+                var real = [Float](repeating: 0, count: halfN)
+                var imag = [Float](repeating: 0, count: halfN)
+                var windowed = [Float](repeating: 0, count: fftSize)
+                var window = [Float](repeating: 0, count: fftSize)
+
+                vDSP_hann_window(&window, vDSP_Length(fftSize), Int32(vDSP_HANN_NORM))
+                let slice = Array(floatSamples.prefix(fftSize))
+                vDSP_vmul(slice, 1, window, 1, &windowed, 1, vDSP_Length(fftSize))
+
+                real.withUnsafeMutableBufferPointer { realBuf in
+                    imag.withUnsafeMutableBufferPointer { imagBuf in
+                        var split = DSPSplitComplex(realp: realBuf.baseAddress!, imagp: imagBuf.baseAddress!)
+                        windowed.withUnsafeBufferPointer { winBuf in
+                            winBuf.baseAddress!.withMemoryRebound(to: DSPComplex.self, capacity: halfN) { cpxPtr in
+                                vDSP_ctoz(cpxPtr, 2, &split, 1, vDSP_Length(halfN))
+                            }
+                        }
+                        vDSP_fft_zrip(fftSetup, &split, 1, log2n, FFTDirection(FFT_FORWARD))
+                        var mags = [Float](repeating: 0, count: halfN)
+                        vDSP_zvmags(&split, 1, &mags, 1, vDSP_Length(halfN))
+
+                        let binHz = Float(sampleRate) / Float(fftSize)
+                        var lSum: Float = 0; var lCnt: Float = 0
+                        var mSum: Float = 0; var mCnt: Float = 0
+                        var hSum: Float = 0; var hCnt: Float = 0
+                        var vocalWeightedSum: Float = 0
+                        var vocalMagSum: Float = 0
+
+                        for b in 1..<halfN {
+                            let hz = Float(b) * binHz
+                            let m = sqrt(mags[b]) / Float(fftSize)
+                            if hz >= 85 && hz <= 1200 {
+                                vocalWeightedSum += hz * m
+                                vocalMagSum += m
+                            }
+                            if hz >= 80 && hz < 300 {
+                                lSum += m; lCnt += 1
+                            } else if hz >= 300 && hz < 1800 {
+                                mSum += m; mCnt += 1
+                            } else if hz >= 1800 && hz < 6500 {
+                                hSum += m; hCnt += 1
+                            }
+                        }
+
+                        if vocalMagSum > 0.0004 && level > 0.08 {
+                            vocalCentroidHz = vocalWeightedSum / vocalMagSum
+                        }
+                        if lCnt > 0 { lowBand = min(1.0, (lSum / lCnt) * boost * 4.2) }
+                        if mCnt > 0 { midBand = min(1.0, (mSum / mCnt) * boost * 5.8) }
+                        if hCnt > 0 { highBand = min(1.0, (hSum / hCnt) * boost * 8.5) }
+                    }
+                }
+                vDSP_destroy_fftsetup(fftSetup)
+            }
+        }
+
+        lock.lock()
+        let cgLevel = CGFloat(level)
+        _targetLevel = cgLevel >= _targetLevel ? (_targetLevel * 0.25 + cgLevel * 0.75) : (_targetLevel * 0.68 + cgLevel * 0.32)
+        _low = lowBand >= _low ? (_low * 0.25 + lowBand * 0.75) : (_low * 0.68 + lowBand * 0.32)
+        _mid = midBand >= _mid ? (_mid * 0.22 + midBand * 0.78) : (_mid * 0.65 + midBand * 0.35)
+        _high = highBand >= _high ? (_high * 0.20 + highBand * 0.80) : (_high * 0.62 + highBand * 0.38)
+        if vocalCentroidHz >= 85 {
+            _voiceCentroidHz = _voiceCentroidHz > 0 ? (_voiceCentroidHz * 0.65 + vocalCentroidHz * 0.35) : vocalCentroidHz
         }
         _lastUpdate = CFAbsoluteTimeGetCurrent()
         lock.unlock()
@@ -24,8 +272,19 @@ final class LiveAudioLevelMeter {
     func reset() {
         lock.lock()
         _targetLevel = 0.0
+        _low = 0.0
+        _mid = 0.0
+        _high = 0.0
+        _voiceCentroidHz = 0.0
         _lastUpdate = CFAbsoluteTimeGetCurrent()
         lock.unlock()
+    }
+
+    func readVoiceCentroidHz() -> Float {
+        lock.lock()
+        let hz = _voiceCentroidHz
+        lock.unlock()
+        return hz
     }
 
     func readDecayed() -> CGFloat {
@@ -39,30 +298,88 @@ final class LiveAudioLevelMeter {
         lock.unlock()
         return val
     }
+
+    func readSpectrumDecayed() -> AudioSpectrumSnapshot {
+        lock.lock()
+        let age = CFAbsoluteTimeGetCurrent() - _lastUpdate
+        if age > 0.12 {
+            _targetLevel *= 0.88
+            _low *= 0.88
+            _mid *= 0.86
+            _high *= 0.84
+            if _targetLevel < 0.005 { _targetLevel = 0.0 }
+            if _low < 0.005 { _low = 0.0 }
+            if _mid < 0.005 { _mid = 0.0 }
+            if _high < 0.005 { _high = 0.0 }
+        }
+        let snap = AudioSpectrumSnapshot(level: Float(_targetLevel), low: _low, mid: _mid, high: _high)
+        lock.unlock()
+        return snap
+    }
 }
 
-/// Gestor de voz bidireccional en tiempo real para **Áurea**.
-/// Diseñado para estabilidad total en iPhone:
-/// - Sin `setVoiceProcessingEnabled` manual (`.voiceChat` ya provee AEC/AGC seguro).
-/// - Sin `AVAudioConverter` ni `bindMemory` (remuestreo lineal puro Swift, cero traps de alineación).
-/// - Sin `overrideOutputAudioPort` dentro de `routeChangeNotification` (evita bucle infinito/watchdog).
-/// - Control temporal monotónico `playbackEndTime` (el micrófono nunca se queda mudo).
-/// - `sessionGeneration` para aislar sesiones anteriores y permitir reintentos seguros.
+/// Gestor de voz bidireccional en tiempo real (con memoria, reanudación automática,
+/// cambio de nombre de IA, título de chat editable, FFT multibanda y CoreHaptics).
 final class NexusLiveVoiceManager: NSObject, ObservableObject {
     @Published var isConnected = false
     @Published var isConnecting = false
+    @Published var isReconnecting = false
     @Published var isMuted = false
     @Published var isAiSpeaking = false
-    @Published var statusText = "Listo para hablar con Áurea"
+    @Published var liveState: Int = 0 // 0 conectando, 1 escuchando, 2 pensando, 3 hablando
+    @Published var statusText = "Listo para hablar"
+    @Published var sessionTitle = "Sesión de voz"
     @Published var userTranscript = ""
     @Published var aiTranscript = ""
     @Published var errorMessage: String? = nil
+    @Published var isCameraEnabled = false
+    @Published var isFrontCamera = true
+    @Published var cameraError: String? = nil
+    @Published var crisisDetected = false
+    @Published var isMediationMode = false
+    @Published var otherPersonName = "Otra persona"
+    @Published var relationshipContext = "Pareja"
+    @Published var debateListenMode = false
+    @Published var speakerSelectionMode: Int = 0 // 0 Auto, 1 Usuario, 2 Otra persona
+    @Published var detectedSpeakerLabel = ""
+    @Published var isCalibratingVoice = false
+    @Published var calibrationProgress: Double = 0.0
+    @Published var hasVoiceCalibration: Bool = UserDefaults.standard.float(forKey: "nexus_user_voice_centroid_hz") > 80
 
-    /// Medidor en tiempo real leído directamente por el Canvas a 60 fps.
+    private let voiceBaselineKey = "nexus_user_voice_centroid_hz"
+    private var _userVoiceBaselineHz: Float = UserDefaults.standard.float(forKey: "nexus_user_voice_centroid_hz")
+    private var _calibrationSamples: [Float] = []
+    private var _calibrationStartTime: CFAbsoluteTime = 0
+    private var _calibrationDeadline: CFAbsoluteTime = 0
+    private var _isCalibratingFlag = false
+    private var _mediationEnabledFlag = false
+    private var _debateListenFlag = false
+    private var _speakerSelectionFlag: Int = 0
+    private var _userDisplayName = "Usuario"
+    private var _otherDisplayName = "Otra persona"
+    private var _relationshipFlag = "Pareja"
+    private var _lastAutoSpeaker = ""
+    private var _candidateSpeaker = ""
+    private var _candidateSince: CFAbsoluteTime = 0
+    private var _lastSentSpeakerCue = ""
+    private var _currentSpeakerName = ""
+
+    let cameraController = NexusLiveCameraController()
+
+    /// Medidor espectral en tiempo real leído por Metal / Canvas a 60–120 fps.
     let levelMeter = LiveAudioLevelMeter()
+
+    /// Callback disparado al consolidar cada turno completo (usuario, asistente).
+    var onTurnCommitted: ((String, String) -> Void)?
 
     private let audioQueue = DispatchQueue(label: "com.nexus.aurea.audio", qos: .userInteractive)
     private let stateLock = NSLock()
+
+    private var activeApi: NexusAPIClient?
+    private var initialHistoryTurns: [(role: String, text: String)] = []
+    private var memoryContextText: String = ""
+    private var currentAssistantName: String = "Áurea"
+    private var didInjectInitialHistory = false
 
     private var webSocketTask: URLSessionWebSocketTask?
     private var urlSession: URLSession?
@@ -75,9 +392,11 @@ final class NexusLiveVoiceManager: NSObject, ObservableObject {
     private var isBufferingTurn = true
     private var prebufferFlushWorkItem: DispatchWorkItem?
     private var aiSpeakingDoneWorkItem: DispatchWorkItem?
+    private var reconnectWorkItem: DispatchWorkItem?
+    private var inactivityCheckTimer: DispatchSourceTimer?
 
-    private let prebufferMinBytes = 24000 * 2 * 160 / 1000 // ~160 ms de PCM 24 kHz 16-bit mono
-    private let pcmSendChunkBytes = 3200 // 100 ms de PCM 16 kHz, 16-bit LE, mono
+    private let prebufferMinBytes = 24000 * 2 * 160 / 1000 // ~160 ms PCM 24 kHz 16-bit mono
+    private let pcmSendChunkBytes = 3200 // 100 ms PCM 16 kHz 16-bit mono
     private let echoTailSeconds: CFAbsoluteTime = 0.22
 
     private var _sessionGeneration: Int = 0
@@ -86,9 +405,14 @@ final class NexusLiveVoiceManager: NSObject, ObservableObject {
     private var _setupCompleteState = false
     private var _usingExternalHeadsetState = false
     private var _playbackEndTimeState: CFAbsoluteTime = 0
-    private var _shouldResetAiTranscript = false
     private var _audioStarted = false
     private var _resamplePhase: Double = 0.0
+    private var _resumptionHandle: String? = nil
+    private var _lastClientActivityAt: CFAbsoluteTime = CFAbsoluteTimeGetCurrent()
+    private var _reconnectAttempts: Int = 0
+    private var _currentUserUtterance: String = ""
+    private var _currentAiUtterance: String = ""
+    private var _lastCommittedUser: String = ""
 
     private var sessionGeneration: Int {
         get { stateLock.lock(); defer { stateLock.unlock() }; return _sessionGeneration }
@@ -132,7 +456,12 @@ final class NexusLiveVoiceManager: NSObject, ObservableObject {
         stopSession()
     }
 
-    func startSession(api: NexusAPIClient) {
+    func startSession(
+        api: NexusAPIClient,
+        title: String? = nil,
+        history: [(role: String, text: String)] = [],
+        memoryContext: String = ""
+    ) {
         if isConnecting || isConnected { return }
 
         stateLock.lock()
@@ -142,18 +471,38 @@ final class NexusLiveVoiceManager: NSObject, ObservableObject {
         _mutedState = false
         _setupCompleteState = false
         _playbackEndTimeState = 0
-        _shouldResetAiTranscript = false
         _audioStarted = false
         _resamplePhase = 0.0
+        _resumptionHandle = nil
+        _reconnectAttempts = 0
+        _currentUserUtterance = ""
+        _currentAiUtterance = ""
+        _lastCommittedUser = ""
+        _lastClientActivityAt = CFAbsoluteTimeGetCurrent()
         stateLock.unlock()
 
+        self.activeApi = api
+        self.initialHistoryTurns = Array(history.suffix(10))
+        self.memoryContextText = memoryContext
+        self.currentAssistantName = api.aiAssistantName
+        let cleanUserName = api.currentUserName.trimmingCharacters(in: .whitespacesAndNewlines)
+        stateLock.lock()
+        _userDisplayName = cleanUserName.isEmpty ? "Usuario" : String(cleanUserName.prefix(40))
+        if _currentSpeakerName.isEmpty { _currentSpeakerName = _userDisplayName }
+        stateLock.unlock()
+        self.didInjectInitialHistory = false
+        if let t = title?.trimmingCharacters(in: .whitespacesAndNewlines), !t.isEmpty {
+            self.sessionTitle = t
+        }
         levelMeter.reset()
 
         DispatchQueue.main.async {
             self.errorMessage = nil
             self.isConnecting = true
+            self.isReconnecting = false
             self.isMuted = false
             self.isAiSpeaking = false
+            self.liveState = 0
             self.userTranscript = ""
             self.aiTranscript = ""
             self.statusText = "Solicitando micrófono..."
@@ -165,45 +514,96 @@ final class NexusLiveVoiceManager: NSObject, ObservableObject {
                 DispatchQueue.main.async {
                     guard self.isActive(gen: gen) else { return }
                     self.isConnecting = false
+                    self.liveState = 0
                     self.statusText = "Permiso de micrófono requerido"
-                    self.errorMessage = "Activa el micrófono en Ajustes > Nexus para hablar con Áurea."
+                    self.errorMessage = "Activa el micrófono en Ajustes > Nexus para hablar."
                 }
                 return
             }
 
-            DispatchQueue.main.async {
-                guard self.isActive(gen: gen) else { return }
-                self.statusText = "Conectando con Áurea..."
+            self.connectWithToken(api: api, resumeHandle: nil, gen: gen)
+        }
+    }
+
+    private func connectWithToken(api: NexusAPIClient, resumeHandle: String?, gen: Int) {
+        guard isActive(gen: gen) else { return }
+        DispatchQueue.main.async {
+            guard self.isActive(gen: gen) else { return }
+            self.statusText = resumeHandle == nil ? "Conectando con \(self.currentAssistantName)..." : "Reconectando..."
+            self.liveState = 0
+        }
+
+        Task {
+            let memCtx = self.memoryContextText.isEmpty
+                ? NexusMemoryStore.buildMemoryContext(query: self.sessionTitle, limit: 6)
+                : self.memoryContextText
+            let result = await api.requestLiveVoiceToken(
+                assistantName: self.currentAssistantName,
+                sessionTitle: self.sessionTitle,
+                memoryContext: memCtx,
+                resumeHandle: resumeHandle,
+                visionEnabled: self.isCameraEnabled,
+                sessionMode: self.isMediationMode ? "mediation" : "individual",
+                otherPersonName: self.otherPersonName,
+                relationshipContext: self.relationshipContext,
+                debateListenMode: self.debateListenMode
+            )
+            guard self.isActive(gen: gen) else { return }
+            if let err = result.error, !err.isEmpty {
+                await MainActor.run {
+                    guard self.isActive(gen: gen) else { return }
+                    self.isConnecting = false
+                    self.isReconnecting = false
+                    self.statusText = "No se pudo conectar"
+                    self.errorMessage = err
+                }
+                return
+            }
+            guard let url = URL(string: result.wsUrl), !result.wsUrl.isEmpty else {
+                await MainActor.run {
+                    guard self.isActive(gen: gen) else { return }
+                    self.isConnecting = false
+                    self.isReconnecting = false
+                    self.statusText = "No se pudo conectar"
+                    self.errorMessage = "Respuesta inválida del servidor de voz."
+                }
+                return
             }
 
-            Task {
-                let result = await api.requestLiveVoiceToken()
+            self.audioQueue.async {
                 guard self.isActive(gen: gen) else { return }
-                if let err = result.error, !err.isEmpty {
-                    await MainActor.run {
-                        guard self.isActive(gen: gen) else { return }
-                        self.isConnecting = false
-                        self.statusText = "No se pudo conectar"
-                        self.errorMessage = err
-                    }
-                    return
-                }
-                guard let url = URL(string: result.wsUrl), !result.wsUrl.isEmpty else {
-                    await MainActor.run {
-                        guard self.isActive(gen: gen) else { return }
-                        self.isConnecting = false
-                        self.statusText = "No se pudo conectar"
-                        self.errorMessage = "Respuesta inválida del servidor de voz."
-                    }
-                    return
-                }
-
-                self.audioQueue.async {
-                    guard self.isActive(gen: gen) else { return }
-                    self.openWebSocketAndAudio(url: url, setupMessage: result.setupMessage, gen: gen)
-                }
+                self.openWebSocketAndAudio(url: url, setupMessage: result.setupMessage, gen: gen)
             }
         }
+    }
+
+    private func scheduleReconnect(gen: Int, reason: String) {
+        guard isActive(gen: gen), let api = activeApi else { return }
+        let attempts = _reconnectAttempts
+        if attempts >= 4 {
+            handleConnectionError(reason, gen: gen)
+            return
+        }
+        _reconnectAttempts += 1
+        let handle = _resumptionHandle
+        let delaySec = min(4.0, 0.8 * Double(attempts + 1))
+
+        DispatchQueue.main.async {
+            guard self.isActive(gen: gen) else { return }
+            self.isReconnecting = true
+            self.isConnecting = true
+            self.isAiSpeaking = false
+            self.liveState = 0
+            self.statusText = "Reconectando..."
+        }
+
+        reconnectWorkItem?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            guard let self = self, self.isActive(gen: gen) else { return }
+            self.connectWithToken(api: api, resumeHandle: handle, gen: gen)
+        }
+        reconnectWorkItem = work
+        audioQueue.asyncAfter(deadline: .now() + delaySec, execute: work)
     }
 
     private func requestMicrophonePermission(completion: @escaping (Bool) -> Void) {
@@ -237,9 +637,11 @@ final class NexusLiveVoiceManager: NSObject, ObservableObject {
         }
     }
 
-    private func teardownResourcesOnAudioQueue() {
-        NotificationCenter.default.removeObserver(self, name: AVAudioSession.routeChangeNotification, object: nil)
-        NotificationCenter.default.removeObserver(self, name: AVAudioSession.interruptionNotification, object: nil)
+    private func teardownResourcesOnAudioQueue(keepAudioEngine: Bool = false) {
+        reconnectWorkItem?.cancel()
+        reconnectWorkItem = nil
+        inactivityCheckTimer?.cancel()
+        inactivityCheckTimer = nil
         prebufferFlushWorkItem?.cancel()
         prebufferFlushWorkItem = nil
         aiSpeakingDoneWorkItem?.cancel()
@@ -247,17 +649,21 @@ final class NexusLiveVoiceManager: NSObject, ObservableObject {
         pendingPlaybackPCM.removeAll(keepingCapacity: false)
         pendingMicPCM.removeAll(keepingCapacity: false)
         isBufferingTurn = true
-        _audioStarted = false
-        _resamplePhase = 0.0
 
-        if let engine = audioEngine {
-            engine.inputNode.removeTap(onBus: 0)
-            playerNode?.stop()
-            engine.stop()
+        if !keepAudioEngine {
+            NotificationCenter.default.removeObserver(self, name: AVAudioSession.routeChangeNotification, object: nil)
+            NotificationCenter.default.removeObserver(self, name: AVAudioSession.interruptionNotification, object: nil)
+            _audioStarted = false
+            _resamplePhase = 0.0
+            if let engine = audioEngine {
+                engine.inputNode.removeTap(onBus: 0)
+                playerNode?.stop()
+                engine.stop()
+            }
+            audioEngine = nil
+            playerNode = nil
+            pcmPlaybackFormat = nil
         }
-        audioEngine = nil
-        playerNode = nil
-        pcmPlaybackFormat = nil
 
         webSocketTask?.cancel(with: .normalClosure, reason: nil)
         webSocketTask = nil
@@ -267,7 +673,7 @@ final class NexusLiveVoiceManager: NSObject, ObservableObject {
 
     private func openWebSocketAndAudio(url: URL, setupMessage: String?, gen: Int) {
         guard isActive(gen: gen) else { return }
-        teardownResourcesOnAudioQueue()
+        teardownResourcesOnAudioQueue(keepAudioEngine: _audioStarted)
 
         let config = URLSessionConfiguration.default
         config.timeoutIntervalForRequest = 30
@@ -283,13 +689,33 @@ final class NexusLiveVoiceManager: NSObject, ObservableObject {
             task.send(.string(setup)) { [weak self] error in
                 guard let self = self, self.isActive(gen: gen) else { return }
                 if let error = error {
-                    self.handleConnectionError("Error iniciando sesión: \(error.localizedDescription)", gen: gen)
+                    self.scheduleReconnect(gen: gen, reason: "Error iniciando sesión: \(error.localizedDescription)")
                 }
             }
         }
 
+        startInactivityWatchdog(gen: gen)
         receiveLoop(gen: gen)
-        setupAndStartAudio(gen: gen)
+        if !_audioStarted {
+            setupAndStartAudio(gen: gen)
+        }
+    }
+
+    private func startInactivityWatchdog(gen: Int) {
+        inactivityCheckTimer?.cancel()
+        let timer = DispatchSource.makeTimerSource(queue: audioQueue)
+        timer.schedule(deadline: .now() + 20, repeating: 20)
+        timer.setEventHandler { [weak self] in
+            guard let self = self, self.isActive(gen: gen), self.setupCompleteFlag else { return }
+            let idleSec = CFAbsoluteTimeGetCurrent() - self._lastClientActivityAt
+            // Evitar el cierre silencioso del servidor tras 120s de inactividad
+            if idleSec > 102 {
+                self._lastClientActivityAt = CFAbsoluteTimeGetCurrent()
+                self.scheduleReconnect(gen: gen, reason: "Pausa prolongada")
+            }
+        }
+        timer.resume()
+        inactivityCheckTimer = timer
     }
 
     private func detectExternalOutput(session: AVAudioSession) -> Bool {
@@ -306,8 +732,6 @@ final class NexusLiveVoiceManager: NSObject, ObservableObject {
         guard isActive(gen: gen) else { return }
         do {
             let audioSession = AVAudioSession.sharedInstance()
-            // .voiceChat provee AEC y AGC nativos por hardware sin necesitar setVoiceProcessingEnabled manual.
-            // Solo .defaultToSpeaker + .allowBluetooth (NO .allowBluetoothA2DP que bloquea micrófono HFP).
             do {
                 try audioSession.setCategory(
                     .playAndRecord,
@@ -351,33 +775,30 @@ final class NexusLiveVoiceManager: NSObject, ObservableObject {
                 handleConnectionError("El micrófono no está disponible en este momento.", gen: gen)
                 return
             }
-            // format: nil usa siempre el formato real del hardware evitando NSException por mismatch
+
             inputNode.installTap(onBus: 0, bufferSize: 1024, format: nil) { [weak self] buffer, _ in
                 guard let self = self, self.isActive(gen: gen) else { return }
                 let count = Int(buffer.frameLength)
                 let srcRate = buffer.format.sampleRate
                 guard count > 0, srcRate > 0, let channelData = buffer.floatChannelData?[0] else { return }
 
-                // Extraer nivel RMS + copiar solo muestras mono en un Array<Float> seguro
-                var sum: Float = 0
                 var monoSamples = [Float](repeating: 0, count: count)
                 for i in 0..<count {
-                    let s = channelData[i]
-                    monoSamples[i] = s
-                    sum += s * s
+                    monoSamples[i] = channelData[i]
                 }
-                let rms = sqrt(sum / Float(count))
 
                 let now = CFAbsoluteTimeGetCurrent()
                 let isAiPlaying = now < (self.playbackEndTime + self.echoTailSeconds)
 
                 if !self.mutedFlag && !isAiPlaying {
-                    let visualLevel = min(1.0, max(0.0, CGFloat(rms) * 8.0))
-                    self.levelMeter.update(rawLevel: visualLevel)
+                    self.levelMeter.updateFromSamples(floatSamples: monoSamples, sampleRate: srcRate, boost: 7.5)
+                    let snap = self.levelMeter.readSpectrumDecayed()
+                    let hz = self.levelMeter.readVoiceCentroidHz()
+                    if hz >= 85 {
+                        self.processVoiceFrame(centroidHz: hz, level: snap.level)
+                    }
                 }
 
-                // Solo enviar voz del usuario cuando setupComplete esté listo y el micrófono no esté silenciado.
-                // En altavoz, evitamos devolver el eco de Áurea durante su habla + 220 ms de cola.
                 guard self.setupCompleteFlag && !self.mutedFlag else { return }
                 if !self.usingExternalHeadset && isAiPlaying {
                     return
@@ -392,6 +813,8 @@ final class NexusLiveVoiceManager: NSObject, ObservableObject {
                 }
             }
 
+            NotificationCenter.default.removeObserver(self, name: AVAudioSession.routeChangeNotification, object: nil)
+            NotificationCenter.default.removeObserver(self, name: AVAudioSession.interruptionNotification, object: nil)
             NotificationCenter.default.addObserver(
                 self,
                 selector: #selector(handleAudioRouteChange),
@@ -418,8 +841,6 @@ final class NexusLiveVoiceManager: NSObject, ObservableObject {
         }
     }
 
-    /// Remuestreo lineal puro en Swift: cualquier frecuencia -> PCM 16 kHz, 16-bit LE, mono.
-    /// No depende de AVAudioConverter ni genera excepciones de CoreAudio.
     private func resampleFloatMonoToInt16_16k(samples: [Float], sourceRate: Double) -> Data {
         let srcCount = samples.count
         guard srcCount > 0, sourceRate > 0 else { return Data() }
@@ -449,9 +870,29 @@ final class NexusLiveVoiceManager: NSObject, ObservableObject {
     }
 
     @objc private func handleAudioRouteChange(_ notification: Notification) {
-        // IMPORTANTE: Nunca llamar overrideOutputAudioPort aquí (dispara bucle infinito de notificaciones).
+        // Nunca llamar overrideOutputAudioPort aquí (dispara bucle infinito).
         let hasExternal = detectExternalOutput(session: AVAudioSession.sharedInstance())
+        let prevExternal = usingExternalHeadset
         usingExternalHeadset = hasExternal
+
+        guard let reasonRaw = notification.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt,
+              let reason = AVAudioSession.RouteChangeReason(rawValue: reasonRaw) else { return }
+
+        if (reason == .newDeviceAvailable || reason == .oldDeviceUnavailable) || prevExternal != hasExternal {
+            let gen = sessionGeneration
+            audioQueue.async { [weak self] in
+                guard let self = self, self.isActive(gen: gen) else { return }
+                if let oldEngine = self.audioEngine {
+                    oldEngine.inputNode.removeTap(onBus: 0)
+                    self.playerNode?.stop()
+                    oldEngine.stop()
+                }
+                self.audioEngine = nil
+                self.playerNode = nil
+                self._audioStarted = false
+                self.setupAndStartAudio(gen: gen)
+            }
+        }
     }
 
     @objc private func handleAudioInterruption(_ notification: Notification) {
@@ -459,8 +900,9 @@ final class NexusLiveVoiceManager: NSObject, ObservableObject {
               let typeVal = info[AVAudioSessionInterruptionTypeKey] as? UInt,
               let type = AVAudioSession.InterruptionType(rawValue: typeVal) else { return }
         if type == .ended {
+            let gen = sessionGeneration
             audioQueue.async { [weak self] in
-                guard let self = self, !self.isStopped else { return }
+                guard let self = self, self.isActive(gen: gen) else { return }
                 try? AVAudioSession.sharedInstance().setActive(true)
                 if let engine = self.audioEngine, !engine.isRunning {
                     try? engine.start()
@@ -480,8 +922,35 @@ final class NexusLiveVoiceManager: NSObject, ObservableObject {
             pendingMicPCM = Data(pendingMicPCM.dropFirst(pcmSendChunkBytes))
             let b64 = chunk.base64EncodedString()
             let jsonText = "{\"realtimeInput\":{\"audio\":{\"mimeType\":\"audio/pcm;rate=16000\",\"data\":\"\(b64)\"}}}"
+            _lastClientActivityAt = CFAbsoluteTimeGetCurrent()
             webSocketTask?.send(.string(jsonText)) { _ in }
         }
+    }
+
+    private func sendInitialHistoryIfNeeded(gen: Int) {
+        guard !didInjectInitialHistory, !initialHistoryTurns.isEmpty else { return }
+        didInjectInitialHistory = true
+
+        let turnsPayload: [[String: Any]] = initialHistoryTurns.compactMap { item in
+            let text = item.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !text.isEmpty else { return nil }
+            return [
+                "role": item.role == "model" ? "model" : "user",
+                "parts": [["text": String(text.prefix(1000))]]
+            ]
+        }
+        guard !turnsPayload.isEmpty else { return }
+
+        let body: [String: Any] = [
+            "clientContent": [
+                "turns": turnsPayload,
+                "turnComplete": false
+            ]
+        ]
+        guard let data = try? JSONSerialization.data(withJSONObject: body),
+              let jsonStr = String(data: data, encoding: .utf8) else { return }
+        _lastClientActivityAt = CFAbsoluteTimeGetCurrent()
+        webSocketTask?.send(.string(jsonStr)) { _ in }
     }
 
     private func receiveLoop(gen: Int) {
@@ -508,9 +977,35 @@ final class NexusLiveVoiceManager: NSObject, ObservableObject {
                 self.receiveLoop(gen: gen)
             case .failure(let error):
                 if self.isActive(gen: gen) {
-                    self.handleConnectionError("Conexión finalizada: \(error.localizedDescription)", gen: gen)
+                    self.scheduleReconnect(gen: gen, reason: "Conexión finalizada: \(error.localizedDescription)")
                 }
             }
+        }
+    }
+
+    private func commitCurrentTurnIfNeeded(userOverride: String? = nil) {
+        let rawUserText = (userOverride ?? _currentUserUtterance).trimmingCharacters(in: .whitespacesAndNewlines)
+        let aiText = _currentAiUtterance.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !rawUserText.isEmpty || !aiText.isEmpty else { return }
+
+        stateLock.lock()
+        let medOn = _mediationEnabledFlag
+        let speaker = _currentSpeakerName.isEmpty ? _userDisplayName : _currentSpeakerName
+        stateLock.unlock()
+
+        let userText: String
+        if medOn && !rawUserText.isEmpty && !rawUserText.hasPrefix("[") {
+            userText = "[\(speaker)]: \(rawUserText)"
+        } else {
+            userText = rawUserText
+        }
+
+        if !userText.isEmpty { _lastCommittedUser = userText }
+        _currentUserUtterance = ""
+        _currentAiUtterance = ""
+
+        DispatchQueue.main.async {
+            self.onTurnCommitted?(userText, aiText)
         }
     }
 
@@ -518,16 +1013,34 @@ final class NexusLiveVoiceManager: NSObject, ObservableObject {
         guard isActive(gen: gen),
               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return }
 
+        if let sru = json["sessionResumptionUpdate"] as? [String: Any],
+           let newHandle = sru["newHandle"] as? String, !newHandle.isEmpty {
+            _resumptionHandle = newHandle
+        }
+
+        if json["goAway"] != nil {
+            scheduleReconnect(gen: gen, reason: "Renovando sesión de voz...")
+            return
+        }
+
         if json["setupComplete"] != nil {
             setupCompleteFlag = true
+            _reconnectAttempts = 0
+            _lastClientActivityAt = CFAbsoluteTimeGetCurrent()
             if !_audioStarted {
                 setupAndStartAudio(gen: gen)
             }
+            if _resumptionHandle == nil {
+                sendInitialHistoryIfNeeded(gen: gen)
+            }
+            NexusLiveHaptics.shared.playConnect()
             DispatchQueue.main.async {
                 guard self.isActive(gen: gen) else { return }
                 self.isConnecting = false
+                self.isReconnecting = false
                 self.isConnected = true
-                self.statusText = self.mutedFlag ? "Micrófono en silencio" : "Áurea te escucha"
+                self.liveState = self.mutedFlag ? 1 : 1
+                self.statusText = self.mutedFlag ? "Micrófono en silencio" : "\(self.currentAssistantName) te escucha"
             }
             return
         }
@@ -536,7 +1049,6 @@ final class NexusLiveVoiceManager: NSObject, ObservableObject {
 
         if let interrupted = serverContent["interrupted"] as? Bool, interrupted {
             let now = CFAbsoluteTimeGetCurrent()
-            // Si estamos en altavoz y realmente queda voz de Áurea sonando, ignora falsa interrupción por eco
             if !usingExternalHeadset && now < playbackEndTime {
                 return
             }
@@ -547,33 +1059,40 @@ final class NexusLiveVoiceManager: NSObject, ObservableObject {
             playbackEndTime = now
             playerNode?.stop()
             playerNode?.play()
+            commitCurrentTurnIfNeeded()
             DispatchQueue.main.async {
                 guard self.isActive(gen: gen) else { return }
                 self.isAiSpeaking = false
-                self.statusText = self.mutedFlag ? "Micrófono en silencio" : "Áurea te escucha"
+                self.liveState = 1
+                self.statusText = self.mutedFlag ? "Micrófono en silencio" : "\(self.currentAssistantName) te escucha"
             }
             return
         }
 
         if let inputTx = serverContent["inputTranscription"] as? [String: Any],
            let text = inputTx["text"] as? String, !text.isEmpty {
+            _currentUserUtterance += text
+            let display = _currentUserUtterance.trimmingCharacters(in: .whitespacesAndNewlines)
+            let hasCrisis = NexusCrisisDetector.containsCrisisSignal(display)
             DispatchQueue.main.async {
                 guard self.isActive(gen: gen) else { return }
-                self.userTranscript = text
+                self.userTranscript = display
+                if hasCrisis {
+                    self.crisisDetected = true
+                }
+                if !self.isAiSpeaking {
+                    self.liveState = 2 // pensando
+                }
             }
         }
 
         if let outputTx = serverContent["outputTranscription"] as? [String: Any],
            let text = outputTx["text"] as? String, !text.isEmpty {
-            let shouldReset = _shouldResetAiTranscript
-            if shouldReset { _shouldResetAiTranscript = false }
+            _currentAiUtterance += text
+            let display = _currentAiUtterance.trimmingCharacters(in: .whitespacesAndNewlines)
             DispatchQueue.main.async {
                 guard self.isActive(gen: gen) else { return }
-                if shouldReset {
-                    self.aiTranscript = text
-                } else {
-                    self.aiTranscript += text
-                }
+                self.aiTranscript = display
             }
         }
 
@@ -592,8 +1111,8 @@ final class NexusLiveVoiceManager: NSObject, ObservableObject {
         }
 
         if let turnComplete = serverContent["turnComplete"] as? Bool, turnComplete {
-            _shouldResetAiTranscript = true
             flushPendingPlaybackBuffer(gen: gen)
+            commitCurrentTurnIfNeeded()
             scheduleAiSpeakingDone(gen: gen)
         }
     }
@@ -606,7 +1125,7 @@ final class NexusLiveVoiceManager: NSObject, ObservableObject {
 
         prebufferFlushWorkItem?.cancel()
 
-        let minChunkToEmit = isBufferingTurn ? prebufferMinBytes : 4800 // 160 ms al iniciar, luego 100 ms
+        let minChunkToEmit = isBufferingTurn ? prebufferMinBytes : 4800
         if pendingPlaybackPCM.count >= minChunkToEmit {
             isBufferingTurn = false
             flushPendingPlaybackBuffer(gen: gen)
@@ -638,20 +1157,17 @@ final class NexusLiveVoiceManager: NSObject, ObservableObject {
               let floatPtr = buffer.floatChannelData?[0] else { return }
         buffer.frameLength = AVAudioFrameCount(sampleCount)
 
-        // Decodificación LE segura byte a byte (sin bindMemory / cero riesgo de desalineación arm64)
-        var sum: Float = 0
+        var floatSamples = [Float](repeating: 0, count: sampleCount)
         for i in 0..<sampleCount {
             let lo = UInt16(pcmBytes[i * 2])
             let hi = UInt16(pcmBytes[i * 2 + 1])
             let leSample = Int16(bitPattern: lo | (hi << 8))
             let floatSample = Float(leSample) / 32768.0
             floatPtr[i] = floatSample
-            sum += floatSample * floatSample
+            floatSamples[i] = floatSample
         }
 
-        let rms = sqrt(sum / Float(sampleCount))
-        let level = min(1.0, max(0.0, CGFloat(rms) * 5.2))
-        levelMeter.update(rawLevel: level)
+        levelMeter.updateFromSamples(floatSamples: floatSamples, sampleRate: 24000.0, boost: 5.5)
 
         let now = CFAbsoluteTimeGetCurrent()
         let wasSpeaking = now < playbackEndTime
@@ -659,6 +1175,7 @@ final class NexusLiveVoiceManager: NSObject, ObservableObject {
         playbackEndTime = max(now, playbackEndTime) + duration
 
         if !wasSpeaking {
+            NexusLiveHaptics.shared.playTurnSwitch()
             DispatchQueue.main.async {
                 guard self.isActive(gen: gen) else { return }
                 if !self.isConnected {
@@ -666,7 +1183,8 @@ final class NexusLiveVoiceManager: NSObject, ObservableObject {
                     self.isConnecting = false
                 }
                 self.isAiSpeaking = true
-                self.statusText = "Áurea está hablando"
+                self.liveState = 3
+                self.statusText = "\(self.currentAssistantName) está hablando"
             }
         }
 
@@ -692,11 +1210,273 @@ final class NexusLiveVoiceManager: NSObject, ObservableObject {
             DispatchQueue.main.async {
                 guard self.isActive(gen: gen) else { return }
                 self.isAiSpeaking = false
-                self.statusText = self.mutedFlag ? "Micrófono en silencio" : "Áurea te escucha"
+                self.liveState = 1
+                self.statusText = self.mutedFlag ? "Micrófono en silencio" : "\(self.currentAssistantName) te escucha"
             }
         }
         aiSpeakingDoneWorkItem = doneItem
         audioQueue.asyncAfter(deadline: .now() + remaining, execute: doneItem)
+    }
+
+    /// Permite interrumpir a la IA inmediatamente con un toque (ideal sin audífonos / altavoz).
+    func interruptAiNow() {
+        let gen = sessionGeneration
+        NexusLiveHaptics.shared.playInterrupt()
+        audioQueue.async { [weak self] in
+            guard let self = self, self.isActive(gen: gen) else { return }
+            self.prebufferFlushWorkItem?.cancel()
+            self.aiSpeakingDoneWorkItem?.cancel()
+            self.pendingPlaybackPCM.removeAll(keepingCapacity: true)
+            self.isBufferingTurn = true
+            self.playbackEndTime = 0
+            self.playerNode?.stop()
+            self.playerNode?.play()
+            self.commitCurrentTurnIfNeeded()
+            DispatchQueue.main.async {
+                guard self.isActive(gen: gen) else { return }
+                self.isAiSpeaking = false
+                self.liveState = 1
+                self.statusText = self.mutedFlag ? "Micrófono en silencio" : "\(self.currentAssistantName) te escucha"
+            }
+        }
+    }
+
+    private func sendSessionContextCue(_ text: String, turnComplete: Bool = false) {
+        let gen = sessionGeneration
+        let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !clean.isEmpty else { return }
+        let payload: [String: Any] = [
+            "clientContent": [
+                "turns": [
+                    ["role": "user", "parts": [["text": clean]]]
+                ],
+                "turnComplete": turnComplete
+            ]
+        ]
+        guard let data = try? JSONSerialization.data(withJSONObject: payload),
+              let jsonStr = String(data: data, encoding: .utf8) else { return }
+        audioQueue.async { [weak self] in
+            guard let self = self, self.isActive(gen: gen), self.setupCompleteFlag else { return }
+            self._lastClientActivityAt = CFAbsoluteTimeGetCurrent()
+            self.webSocketTask?.send(.string(jsonStr)) { _ in }
+        }
+    }
+
+    private func processVoiceFrame(centroidHz: Float, level: Float) {
+        let now = CFAbsoluteTimeGetCurrent()
+        var progressToEmit: Double? = nil
+        var finishedCalibrationHz: Float? = nil
+        var timedOutCalibration = false
+        var speakerToEmit: String? = nil
+
+        stateLock.lock()
+        if _isCalibratingFlag {
+            if level > 0.10 && centroidHz >= 85 && centroidHz <= 1150 {
+                _calibrationSamples.append(centroidHz)
+            }
+            let elapsed = max(0, now - _calibrationStartTime)
+            let countFrac = Double(_calibrationSamples.count) / 22.0
+            let timeFrac = elapsed / 2.2
+            progressToEmit = min(1.0, max(countFrac, timeFrac))
+
+            if _calibrationSamples.count >= 22 || (elapsed >= 2.2 && _calibrationSamples.count >= 6) {
+                let sorted = _calibrationSamples.sorted()
+                let trim = sorted.count >= 6 ? max(1, sorted.count / 6) : 0
+                let core = Array(sorted[trim..<(sorted.count - trim)])
+                let avg = core.reduce(0, +) / Float(max(1, core.count))
+                _userVoiceBaselineHz = avg
+                _isCalibratingFlag = false
+                _calibrationSamples.removeAll()
+                finishedCalibrationHz = avg
+            } else if now >= _calibrationDeadline {
+                _isCalibratingFlag = false
+                _calibrationSamples.removeAll()
+                timedOutCalibration = true
+            }
+        } else if _mediationEnabledFlag && _speakerSelectionFlag == 0 && _userVoiceBaselineHz > 80 && level > 0.14 && centroidHz >= 85 {
+            let tolerance = max(Float(48.0), _userVoiceBaselineHz * 0.22)
+            let candidate = abs(centroidHz - _userVoiceBaselineHz) <= tolerance ? _userDisplayName : _otherDisplayName
+            if candidate != _candidateSpeaker {
+                _candidateSpeaker = candidate
+                _candidateSince = now
+            } else if candidate != _lastAutoSpeaker && (now - _candidateSince) >= 0.65 {
+                _lastAutoSpeaker = candidate
+                _currentSpeakerName = candidate
+                if _lastSentSpeakerCue != candidate {
+                    _lastSentSpeakerCue = candidate
+                    speakerToEmit = candidate
+                }
+            }
+        }
+        stateLock.unlock()
+
+        if let avg = finishedCalibrationHz {
+            UserDefaults.standard.set(avg, forKey: voiceBaselineKey)
+            DispatchQueue.main.async {
+                self.isCalibratingVoice = false
+                self.calibrationProgress = 1.0
+                self.hasVoiceCalibration = true
+                NexusHaptics.light()
+            }
+        } else if timedOutCalibration {
+            DispatchQueue.main.async {
+                self.isCalibratingVoice = false
+                self.calibrationProgress = 0.0
+            }
+        } else if let p = progressToEmit {
+            DispatchQueue.main.async {
+                self.calibrationProgress = p
+            }
+        }
+
+        if let speaker = speakerToEmit {
+            DispatchQueue.main.async {
+                self.detectedSpeakerLabel = speaker
+            }
+            sendSessionContextCue("[Hablante activo ahora: \(speaker)]", turnComplete: false)
+        }
+    }
+
+    func startVoiceCalibration() {
+        let now = CFAbsoluteTimeGetCurrent()
+        stateLock.lock()
+        _isCalibratingFlag = true
+        _calibrationSamples.removeAll()
+        _calibrationStartTime = now
+        _calibrationDeadline = now + 3.6
+        stateLock.unlock()
+
+        DispatchQueue.main.async {
+            self.isCalibratingVoice = true
+            self.calibrationProgress = 0.05
+        }
+        NexusHaptics.light()
+    }
+
+    func setSpeakerSelection(_ mode: Int) {
+        let clamped = max(0, min(2, mode))
+        stateLock.lock()
+        _speakerSelectionFlag = clamped
+        let label: String
+        let cueName: String?
+        if clamped == 1 {
+            label = _userDisplayName
+            _currentSpeakerName = _userDisplayName
+            _lastSentSpeakerCue = _userDisplayName
+            cueName = _userDisplayName
+        } else if clamped == 2 {
+            label = _otherDisplayName
+            _currentSpeakerName = _otherDisplayName
+            _lastSentSpeakerCue = _otherDisplayName
+            cueName = _otherDisplayName
+        } else {
+            label = _lastAutoSpeaker.isEmpty ? "" : _lastAutoSpeaker
+            cueName = nil
+        }
+        stateLock.unlock()
+
+        DispatchQueue.main.async {
+            self.speakerSelectionMode = clamped
+            self.detectedSpeakerLabel = label
+        }
+        if let name = cueName {
+            sendSessionContextCue("[Hablante activo ahora: \(name)]", turnComplete: false)
+        }
+        NexusHaptics.light()
+    }
+
+    func configureMediation(enabled: Bool, otherName: String, relationship: String, debateMode: Bool) {
+        let cleanOther = String(otherName.trimmingCharacters(in: .whitespacesAndNewlines).prefix(40))
+        let finalOther = cleanOther.isEmpty ? "Otra persona" : cleanOther
+        let cleanRel = String(relationship.trimmingCharacters(in: .whitespacesAndNewlines).prefix(40))
+        let finalRel = cleanRel.isEmpty ? "Pareja" : cleanRel
+
+        stateLock.lock()
+        let wasEnabled = _mediationEnabledFlag
+        _mediationEnabledFlag = enabled
+        _otherDisplayName = finalOther
+        _relationshipFlag = finalRel
+        _debateListenFlag = enabled && debateMode
+        _lastAutoSpeaker = ""
+        _candidateSpeaker = ""
+        _lastSentSpeakerCue = ""
+        if !enabled {
+            _speakerSelectionFlag = 0
+            _currentSpeakerName = _userDisplayName
+        }
+        let userLabel = _userDisplayName
+        stateLock.unlock()
+
+        DispatchQueue.main.async {
+            self.isMediationMode = enabled
+            self.otherPersonName = finalOther
+            self.relationshipContext = finalRel
+            self.debateListenMode = enabled && debateMode
+            if !enabled {
+                self.speakerSelectionMode = 0
+                self.detectedSpeakerLabel = ""
+            }
+        }
+
+        if isConnected {
+            if enabled {
+                let debateNote = debateMode
+                    ? " [MODO DEBATE: ESCUCHA ACTIVA SIN INTERRUMPIR hasta recibir solicitud de intervención]"
+                    : " [MODO MEDIACIÓN INTERACTIVA: responde con ritmo pausado y neutral]"
+                sendSessionContextCue("[MODO MEDIACIÓN 2 VOCES ACTIVADO] Participantes: \"\(userLabel)\" y \"\(finalOther)\" (\(finalRel)). Diferencia ambas voces y trabaja el caso con terapia sistémica neutral (EFT, Gottman y CNV).\(debateNote)", turnComplete: false)
+            } else if wasEnabled {
+                sendSessionContextCue("[MODO MEDIACIÓN 2 VOCES DESACTIVADO] Vuelve a conversación individual cálida y enfocada en \(userLabel).", turnComplete: false)
+            }
+        }
+        NexusHaptics.light()
+    }
+
+    func toggleDebateListenMode() {
+        guard isMediationMode else { return }
+        let next = !debateListenMode
+        stateLock.lock()
+        _debateListenFlag = next
+        stateLock.unlock()
+        debateListenMode = next
+        let cue = next
+            ? "[MODO DEBATE: ESCUCHA ACTIVA] Quédate en silencio analizando ambas posturas, emociones y patrones SIN interrumpir hasta que te lo pidamos."
+            : "[MODO MEDIACIÓN INTERACTIVA] Puedes intervenir de forma breve, neutral y equilibrada entre ambos."
+        sendSessionContextCue(cue, turnComplete: false)
+        NexusHaptics.light()
+    }
+
+    func requestTherapeuticMediationNow() {
+        if isAiSpeaking {
+            interruptAiNow()
+        }
+        stateLock.lock()
+        let uName = _userDisplayName
+        let oName = _otherDisplayName
+        let rel = _relationshipFlag
+        stateLock.unlock()
+        let prompt = "[SOLICITUD DE INTERVENCIÓN TERAPÉUTICA] Intervén ahora como terapeuta sistémico neutral entre \(uName) y \(oName) (\(rel)). 1) Valida brevemente la emoción central de ambos por nombre. 2) Señala con tacto la dinámica o ciclo relacional que observas. 3) Formula una pregunta circular de empatía para avanzar y desescalar."
+        sendSessionContextCue(prompt, turnComplete: true)
+        NexusLiveHaptics.shared.playTurnSwitch()
+    }
+
+    func requestCaseSummaryAndPlan() {
+        if isAiSpeaking {
+            interruptAiNow()
+        }
+        stateLock.lock()
+        let uName = _userDisplayName
+        let oName = _otherDisplayName
+        let rel = _relationshipFlag
+        stateLock.unlock()
+        let prompt = "[SOLICITUD DE RESUMEN Y PLAN DEL CASO] Realiza un resumen terapéutico claro del caso entre \(uName) y \(oName) (\(rel)): postura y necesidad de cada uno, patrón relacional detectado, y 2 micro-acuerdos concretos y verificables para trabajar esta semana."
+        sendSessionContextCue(prompt, turnComplete: true)
+        NexusLiveHaptics.shared.playTurnSwitch()
+    }
+
+    func updateAssistantName(_ newName: String) {
+        let clean = newName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !clean.isEmpty else { return }
+        currentAssistantName = String(clean.prefix(32))
     }
 
     func toggleMute() {
@@ -712,11 +1492,74 @@ final class NexusLiveVoiceManager: NSObject, ObservableObject {
                 let endMsg = "{\"realtimeInput\":{\"audioStreamEnd\":true}}"
                 self.webSocketTask?.send(.string(endMsg)) { _ in }
             }
-            statusText = speaking ? "Áurea está hablando" : "Micrófono en silencio"
+            statusText = speaking ? "\(currentAssistantName) está hablando" : "Micrófono en silencio"
         } else {
-            statusText = speaking ? "Áurea está hablando" : "Áurea te escucha"
+            _lastClientActivityAt = CFAbsoluteTimeGetCurrent()
+            statusText = speaking ? "\(currentAssistantName) está hablando" : "\(currentAssistantName) te escucha"
         }
         NexusHaptics.light()
+    }
+
+    func toggleCamera() {
+        if isCameraEnabled {
+            isCameraEnabled = false
+            cameraError = nil
+            cameraController.stop()
+            NexusHaptics.light()
+            return
+        }
+        cameraController.onFrame = { [weak self] jpegData in
+            self?.sendVideoFrame(jpegData)
+        }
+        cameraController.start(front: isFrontCamera) { [weak self] ok, errMsg in
+            guard let self = self else { return }
+            if ok {
+                self.isCameraEnabled = true
+                self.cameraError = nil
+                self.notifyVisionModeChanged(enabled: true)
+            } else {
+                self.isCameraEnabled = false
+                self.cameraError = errMsg
+            }
+        }
+        NexusHaptics.light()
+    }
+
+    func flipCamera() {
+        isFrontCamera.toggle()
+        cameraController.flipCamera(front: isFrontCamera)
+        NexusHaptics.light()
+    }
+
+    private func notifyVisionModeChanged(enabled: Bool) {
+        let gen = sessionGeneration
+        guard enabled else { return }
+        let note = "Nota de sesión: El usuario acaba de activar su cámara emocional opcional para que puedas observar sus expresiones faciales, mirada, postura y gestos con calidez y empatía."
+        let payload: [String: Any] = [
+            "clientContent": [
+                "turns": [
+                    ["role": "user", "parts": [["text": note]]]
+                ],
+                "turnComplete": false
+            ]
+        ]
+        guard let data = try? JSONSerialization.data(withJSONObject: payload),
+              let jsonStr = String(data: data, encoding: .utf8) else { return }
+        audioQueue.async { [weak self] in
+            guard let self = self, self.isActive(gen: gen), self.setupCompleteFlag else { return }
+            self.webSocketTask?.send(.string(jsonStr)) { _ in }
+        }
+    }
+
+    func sendVideoFrame(_ jpegData: Data) {
+        let gen = sessionGeneration
+        guard isActive(gen: gen), setupCompleteFlag else { return }
+        let b64 = jpegData.base64EncodedString()
+        let jsonStr = "{\"realtimeInput\":{\"video\":{\"mimeType\":\"image/jpeg\",\"data\":\"\(b64)\"}}}"
+        audioQueue.async { [weak self] in
+            guard let self = self, self.isActive(gen: gen), self.setupCompleteFlag else { return }
+            self.webSocketTask?.send(.string(jsonStr)) { _ in }
+        }
     }
 
     private func handleConnectionError(_ message: String, gen: Int) {
@@ -727,35 +1570,54 @@ final class NexusLiveVoiceManager: NSObject, ObservableObject {
         DispatchQueue.main.async {
             guard self.isActive(gen: gen) else { return }
             self.isConnecting = false
+            self.isReconnecting = false
             self.isConnected = false
             self.isAiSpeaking = false
+            self.liveState = 0
             self.errorMessage = message
             self.statusText = "Sesión interrumpida"
         }
     }
 
     func stopSession() {
+        let finalUser = _currentUserUtterance
+        let finalAi = _currentAiUtterance
+
         stateLock.lock()
         _sessionGeneration += 1
         _stoppedState = true
         _setupCompleteState = false
         _mutedState = false
         _playbackEndTimeState = 0
+        _currentUserUtterance = ""
+        _currentAiUtterance = ""
         stateLock.unlock()
 
         levelMeter.reset()
+        cameraController.stop()
+
+        if !finalUser.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
+            !finalAi.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            DispatchQueue.main.async {
+                self.onTurnCommitted?(finalUser, finalAi)
+            }
+        }
 
         DispatchQueue.main.async {
             self.isConnected = false
+            self.isCameraEnabled = false
+            self.cameraError = nil
             self.isConnecting = false
+            self.isReconnecting = false
             self.isAiSpeaking = false
             self.isMuted = false
-            self.statusText = "Listo para hablar con Áurea"
+            self.liveState = 0
+            self.statusText = "Listo para hablar"
         }
 
         audioQueue.async { [weak self] in
             guard let self = self else { return }
-            self.teardownResourcesOnAudioQueue()
+            self.teardownResourcesOnAudioQueue(keepAudioEngine: false)
             try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
         }
     }
@@ -771,8 +1633,7 @@ private struct AureaParticleSeed {
     let brightness: Double
 }
 
-/// Visualizador moderno de partículas 3D + halo armónico en blanco y negro puro a 60 fps.
-/// No dispara diffs ni recomposiciones de SwiftUI (render directo en `Canvas`).
+/// Respaldo Canvas monocromático en caso de que el dispositivo no soporte Metal.
 struct AureaParticleOrbVisualizerView: View {
     let levelMeter: LiveAudioLevelMeter
     let isMuted: Bool
@@ -813,7 +1674,6 @@ struct AureaParticleOrbVisualizerView: View {
                 let breathe = sin(t * (isAiSpeaking ? 3.2 : 1.7)) * 0.035
                 let pulseScale = CGFloat(1.0 + breathe) + energy * (isAiSpeaking ? 0.24 : 0.30)
 
-                // 1. Resplandor monocromático suave alrededor del núcleo
                 let glowRadius = baseR * (1.05 + energy * 0.55)
                 let glowGradient = Gradient(colors: [
                     Color.white.opacity(Double(0.14 + energy * 0.22)),
@@ -825,9 +1685,7 @@ struct AureaParticleOrbVisualizerView: View {
                     with: .radialGradient(glowGradient, center: center, startRadius: baseR * 0.15, endRadius: glowRadius)
                 )
 
-                // 2. Anillos armónicos sutiles que reaccionan a la voz
-                let ringCount = 2
-                for rIdx in 0..<ringCount {
+                for rIdx in 0..<2 {
                     let phase = t * (isAiSpeaking ? 2.4 : 1.3) + Double(rIdx) * 1.4
                     var ringPath = Path()
                     let steps = 72
@@ -836,18 +1694,13 @@ struct AureaParticleOrbVisualizerView: View {
                         let wave = sin(a * (rIdx == 0 ? 6.0 : 4.0) + phase) * (0.02 + Double(energy) * 0.11)
                         let rr = Double(baseR) * (rIdx == 0 ? 0.56 : 0.72) * (1.0 + wave) * (1.0 + Double(energy) * 0.14)
                         let pt = CGPoint(x: cx + CGFloat(cos(a) * rr), y: cy + CGFloat(sin(a) * rr))
-                        if s == 0 {
-                            ringPath.move(to: pt)
-                        } else {
-                            ringPath.addLine(to: pt)
-                        }
+                        if s == 0 { ringPath.move(to: pt) } else { ringPath.addLine(to: pt) }
                     }
                     ringPath.closeSubpath()
                     let ringAlpha = rIdx == 0 ? (0.28 + Double(energy) * 0.45) : (0.12 + Double(energy) * 0.25)
                     context.stroke(ringPath, with: .color(Color.white.opacity(ringAlpha)), lineWidth: rIdx == 0 ? 1.2 : 0.8)
                 }
 
-                // 3. Partículas orbitales 3D en blanco puro con profundidad
                 let speedMult = isConnecting ? 0.55 : (isMuted ? 0.35 : (1.0 + Double(energy) * 1.85))
                 let spread = isMuted ? 0.78 : (1.0 + Double(energy) * 0.34)
                 let baseRD = Double(baseR)
@@ -857,29 +1710,17 @@ struct AureaParticleOrbVisualizerView: View {
                     let x0 = cos(ang) * rr
                     let z0 = sin(ang) * rr
                     let y0 = sin(ang * 2.0 + p.tiltX) * rr * 0.22
-
-                    // Rotación 3D en X y Y
-                    let cy1 = cos(p.tiltX)
-                    let sy1 = sin(p.tiltX)
-                    let y1 = y0 * cy1 - z0 * sy1
-                    let z1 = y0 * sy1 + z0 * cy1
-
-                    let cx2 = cos(p.tiltY)
-                    let sx2 = sin(p.tiltY)
-                    let x2 = x0 * cx2 + z1 * sx2
-                    let z2 = -x0 * sx2 + z1 * cx2
-
+                    let y1 = y0 * cos(p.tiltX) - z0 * sin(p.tiltX)
+                    let z1 = y0 * sin(p.tiltX) + z0 * cos(p.tiltX)
+                    let x2 = x0 * cos(p.tiltY) + z1 * sin(p.tiltY)
+                    let z2 = -x0 * sin(p.tiltY) + z1 * cos(p.tiltY)
                     let depth = max(0.0, min(1.0, (z2 / max(1.0, baseRD)) * 0.5 + 0.5))
                     let ptSize = p.baseSize * CGFloat(0.62 + depth * 0.85) * (1.0 + energy * 0.42)
                     let alpha = p.brightness * (0.16 + depth * 0.84) * (isMuted ? 0.45 : (0.72 + Double(energy) * 0.28))
-
-                    let px = cx + CGFloat(x2)
-                    let py = cy + CGFloat(y1)
-                    let rect = CGRect(x: px - ptSize * 0.5, y: py - ptSize * 0.5, width: ptSize, height: ptSize)
+                    let rect = CGRect(x: cx + CGFloat(x2) - ptSize * 0.5, y: cy + CGFloat(y1) - ptSize * 0.5, width: ptSize, height: ptSize)
                     context.fill(Path(ellipseIn: rect), with: .color(Color.white.opacity(alpha)))
                 }
 
-                // 4. Núcleo central luminoso minimalista
                 let coreR = baseR * 0.21 * pulseScale
                 let coreGradient = Gradient(colors: [
                     Color.white.opacity(isMuted ? 0.35 : 0.98),
@@ -890,195 +1731,132 @@ struct AureaParticleOrbVisualizerView: View {
                     Path(ellipseIn: CGRect(x: cx - coreR * 1.4, y: cy - coreR * 1.4, width: coreR * 2.8, height: coreR * 2.8)),
                     with: .radialGradient(coreGradient, center: center, startRadius: coreR * 0.1, endRadius: coreR * 1.4)
                 )
-                context.fill(
-                    Path(ellipseIn: CGRect(x: cx - coreR * 0.52, y: cy - coreR * 0.52, width: coreR * 1.04, height: coreR * 1.04)),
-                    with: .color(Color.white.opacity(isMuted ? 0.45 : 1.0))
-                )
             }
         }
         .frame(maxWidth: .infinity)
-        .frame(height: 260)
+        .frame(height: 290)
     }
 }
 
-/// Pantalla completa de conversación de voz en tiempo real con Áurea (partículas B&N de alto contraste).
+/// Pantalla completa de voz en tiempo real con shader GPU Metal, FFT, memoria,
+/// nombre personalizable de la IA y título editable del chat Live.
 struct AureaLiveVoiceView: View {
     @EnvironmentObject var api: NexusAPIClient
     @Environment(\.dismiss) private var dismiss
     @StateObject private var manager = NexusLiveVoiceManager()
+
+    var initialTitle: String = "Sesión de voz"
+    var initialHistory: [(role: String, text: String)] = []
+    var onTitleChanged: ((String) -> Void)? = nil
+    var onTurnCommitted: ((String, String) -> Void)? = nil
+
     @State private var dragOffset: CGSize = .zero
+    @State private var showRenameAiAlert = false
+    @State private var aiNameDraft = ""
+    @State private var showRenameChatAlert = false
+    @State private var chatTitleDraft = ""
+    @State private var showMediationSheet = false
+    @State private var mediationEnabledDraft = false
+    @State private var otherNameDraft = "Otra persona"
+    @State private var relationDraft = "Pareja"
+    @State private var debateDraft = false
+
+    private var activeStatusLabel: String {
+        let ai = api.aiAssistantName
+        if manager.isReconnecting {
+            return tr(api.appLanguage, "Reconectando...", "Reconnecting...", "Verbinde neu...", "Reconnexion...", "Reconectando...", "Riconnessione...")
+        }
+        if manager.isConnecting {
+            return tr(api.appLanguage, "Conectando con \(ai)...", "Connecting to \(ai)...", "Verbinde mit \(ai)...", "Connexion à \(ai)...", "Conectando à \(ai)...", "Connessione a \(ai)...")
+        }
+        if manager.isAiSpeaking {
+            return tr(api.appLanguage, "\(ai) está hablando", "\(ai) is speaking", "\(ai) spricht", "\(ai) parle", "\(ai) está falando", "\(ai) sta parlando")
+        }
+        if manager.isMuted {
+            return tr(api.appLanguage, "Micrófono en silencio", "Microphone muted", "Mikrofon stumm", "Micro coupé", "Microfone mudo", "Microfono muto")
+        }
+        if manager.liveState == 2 {
+            return tr(api.appLanguage, "\(ai) está pensando...", "\(ai) is thinking...", "\(ai) denkt nach...", "\(ai) réfléchit...", "\(ai) está pensando...", "\(ai) sta pensando...")
+        }
+        if manager.isConnected {
+            return tr(api.appLanguage, "\(ai) te escucha", "\(ai) is listening", "\(ai) hört zu", "\(ai) vous écoute", "\(ai) está ouvindo", "\(ai) ti ascolta")
+        }
+        return tr(api.appLanguage, manager.statusText, "Ready to talk", "Bereit", "Prêt", "Pronto", "Pronto")
+    }
 
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
 
             VStack(spacing: 0) {
-                // Barra superior limpia
-                HStack {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("ÁUREA")
-                            .font(.system(size: 16, weight: .semibold))
-                            .tracking(6)
-                            .foregroundColor(.white)
-                        Text(tr(api.appLanguage, "Asistente de voz · Tiempo real", "Voice assistant · Real-time", "Sprachassistentin · Echtzeit", "Assistante vocale · Temps réel", "Assistente de voz · Tempo real", "Assistente vocale · Tempo reale"))
-                            .font(.caption2)
-                            .foregroundColor(.white.opacity(0.55))
+                headerBar
+                if manager.crisisDetected {
+                    NexusCrisisBannerView {
+                        manager.crisisDetected = false
                     }
-                    Spacer()
-                    Button(action: {
-                        manager.stopSession()
-                        dismiss()
-                    }) {
-                        Image(systemName: "xmark")
-                            .font(.system(size: 14, weight: .bold))
-                            .foregroundColor(.white)
-                            .frame(width: 36, height: 36)
-                            .background(Color(white: 0.14))
-                            .clipShape(Circle())
-                    }
+                    .padding(.horizontal, 18)
+                    .padding(.top, 10)
                 }
-                .padding(.horizontal, 24)
-                .padding(.top, 18)
-
                 Spacer()
-
-                // Orbe de partículas interactivo a 60 fps
-                VStack(spacing: 20) {
-                    AureaParticleOrbVisualizerView(
-                        levelMeter: manager.levelMeter,
-                        isMuted: manager.isMuted,
-                        isAiSpeaking: manager.isAiSpeaking,
-                        isConnecting: manager.isConnecting
-                    )
-                    .padding(.horizontal, 12)
-
-                    HStack(spacing: 8) {
-                        if manager.isConnecting {
-                            ProgressView()
-                                .progressViewStyle(.circular)
-                                .tint(.white)
-                                .scaleEffect(0.75)
-                        } else {
-                            Circle()
-                                .fill(manager.isConnected ? Color.white : Color.white.opacity(0.35))
-                                .frame(width: 6, height: 6)
-                        }
-                        Text(
-                            manager.isConnecting
-                                ? tr(api.appLanguage, "Conectando con Áurea...", "Connecting to Áurea...", "Verbinde mit Áurea...", "Connexion à Áurea...", "Conectando à Áurea...", "Connessione ad Áurea...")
-                                : manager.isAiSpeaking
-                                    ? tr(api.appLanguage, "Áurea está hablando", "Áurea is speaking", "Áurea spricht", "Áurea parle", "Áurea está falando", "Áurea sta parlando")
-                                    : manager.isMuted
-                                        ? tr(api.appLanguage, "Micrófono en silencio", "Microphone muted", "Mikrofon stumm", "Micro coupé", "Microfone mudo", "Microfono muto")
-                                        : manager.isConnected
-                                            ? tr(api.appLanguage, "Áurea te escucha", "Áurea is listening", "Áurea hört zu", "Áurea vous écoute", "Áurea está ouvindo", "Áurea ti ascolta")
-                                            : tr(api.appLanguage, manager.statusText, "Ready to talk to Áurea", "Bereit für Áurea", "Prêt pour Áurea", "Pronto para Áurea", "Pronto per Áurea")
-                        )
-                            .font(.subheadline.weight(.medium))
-                            .foregroundColor(.white.opacity(0.84))
-                    }
+                orbSection
+                if manager.isMediationMode {
+                    mediationSpeakerBar
                 }
-
-                // Subtítulos en vivo discretos
-                VStack(spacing: 12) {
-                    if !manager.userTranscript.isEmpty {
-                        Text(manager.userTranscript)
-                            .font(.footnote)
-                            .foregroundColor(.white.opacity(0.55))
-                            .multilineTextAlignment(.center)
-                            .lineLimit(2)
-                    }
-                    if !manager.aiTranscript.isEmpty {
-                        Text(manager.aiTranscript)
-                            .font(.body)
-                            .foregroundColor(.white)
-                            .multilineTextAlignment(.center)
-                            .lineLimit(4)
-                    }
-                    if let err = manager.errorMessage, !err.isEmpty {
-                        VStack(spacing: 10) {
-                            Text(err)
-                                .font(.caption)
-                                .foregroundColor(.white.opacity(0.75))
-                                .multilineTextAlignment(.center)
-                            Button(action: {
-                                manager.startSession(api: api)
-                            }) {
-                                Text(tr(api.appLanguage, "Reintentar", "Retry", "Erneut", "Réessayer", "Tentar novamente", "Riprova"))
-                                    .font(.caption.bold())
-                                    .padding(.horizontal, 18)
-                                    .padding(.vertical, 8)
-                                    .background(Color.white)
-                                    .foregroundColor(.black)
-                                    .clipShape(Capsule())
-                            }
-                        }
-                        .padding(.top, 8)
-                    }
-                }
-                .padding(.horizontal, 28)
-                .padding(.top, 24)
-                .frame(minHeight: 110)
-
+                transcriptSection
                 Spacer()
-
-                // Controles inferiores minimalistas (Silenciar / Finalizar)
-                HStack(spacing: 40) {
-                    Button(action: {
-                        manager.toggleMute()
-                    }) {
-                        VStack(spacing: 8) {
-                            Image(systemName: manager.isMuted ? "mic.slash.fill" : "mic.fill")
-                                .font(.system(size: 22, weight: .semibold))
-                                .foregroundColor(manager.isMuted ? .black : .white)
-                                .frame(width: 64, height: 64)
-                                .background(manager.isMuted ? Color.white : Color(white: 0.14))
-                                .overlay(
-                                    Circle().stroke(Color.white.opacity(0.22), lineWidth: 1)
-                                )
-                                .clipShape(Circle())
-                            Text(
-                                manager.isMuted
-                                    ? tr(api.appLanguage, "Silenciado", "Muted", "Stumm", "Muet", "Mudo", "Muto")
-                                    : tr(api.appLanguage, "Silenciar", "Mute", "Stummschalten", "Couper", "Silenciar", "Silenzia")
-                            )
-                                .font(.caption2)
-                                .foregroundColor(.white.opacity(0.65))
-                        }
-                    }
-
-                    Button(action: {
-                        NexusHaptics.medium()
-                        manager.stopSession()
-                        dismiss()
-                    }) {
-                        VStack(spacing: 8) {
-                            Image(systemName: "xmark")
-                                .font(.system(size: 22, weight: .bold))
-                                .foregroundColor(.black)
-                                .frame(width: 64, height: 64)
-                                .background(Color.white)
-                                .clipShape(Circle())
-                            Text(tr(api.appLanguage, "Finalizar", "End", "Beenden", "Terminer", "Encerrar", "Termina"))
-                                .font(.caption2)
-                                .foregroundColor(.white.opacity(0.65))
-                        }
-                    }
+                if manager.isMediationMode {
+                    mediationActionRow
                 }
-                .padding(.bottom, 42)
+                controlsBar
             }
             .offset(x: dragOffset.width * 0.65, y: max(0, dragOffset.height * 0.65))
             .opacity(Double(max(0.45, 1.0 - max(abs(dragOffset.width), max(0, dragOffset.height)) / 420.0)))
+
+            if manager.isCameraEnabled {
+                VStack {
+                    HStack {
+                        Spacer()
+                        ZStack(alignment: .bottom) {
+                            NexusLiveCameraPreviewView(
+                                session: manager.cameraController.session,
+                                isMirrored: manager.isFrontCamera
+                            )
+                            .frame(width: 112, height: 150)
+                            .clipShape(RoundedRectangle(cornerRadius: 16))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 16)
+                                    .stroke(Color.white.opacity(0.65), lineWidth: 1.2)
+                            )
+                            .shadow(color: .black.opacity(0.6), radius: 8, x: 0, y: 4)
+
+                            HStack(spacing: 6) {
+                                Text(tr(api.appLanguage, "Gestos", "Mood", "Mimik", "Gestes", "Gestos", "Gesti"))
+                                    .font(.system(size: 10, weight: .semibold))
+                                    .foregroundColor(.white)
+                                Button(action: { manager.flipCamera() }) {
+                                    Image(systemName: "arrow.triangle.2.circlepath.camera")
+                                        .font(.system(size: 11, weight: .bold))
+                                        .foregroundColor(.white)
+                                }
+                            }
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                            .background(Color.black.opacity(0.68))
+                            .clipShape(Capsule())
+                            .padding(.bottom, 6)
+                        }
+                        .padding(.trailing, 20)
+                        .padding(.top, 78)
+                    }
+                    Spacer()
+                }
+            }
         }
         .gesture(
             DragGesture(minimumDistance: 36)
-                .onChanged { value in
-                    dragOffset = value.translation
-                }
+                .onChanged { value in dragOffset = value.translation }
                 .onEnded { value in
-                    let dx = value.translation.width
-                    let dy = value.translation.height
-                    if abs(dx) > 90 || dy > 100 {
+                    if abs(value.translation.width) > 90 || value.translation.height > 100 {
                         NexusHaptics.light()
                         manager.stopSession()
                         dismiss()
@@ -1089,11 +1867,544 @@ struct AureaLiveVoiceView: View {
                     }
                 }
         )
+        .alert(tr(api.appLanguage, "Nombre de tu IA", "Your AI Name", "KI-Name", "Nom de votre IA", "Nome da sua IA", "Nome della tua IA"), isPresented: $showRenameAiAlert) {
+            TextField(tr(api.appLanguage, "Ej. Sofía, Elena, Áurea", "E.g. Sofia, Elena, Áurea", "Z.B. Sofia, Elena", "Ex. Sofia, Elena", "Ex. Sofia, Elena", "Es. Sofia, Elena"), text: $aiNameDraft)
+            Button(tr(api.appLanguage, "Guardar", "Save", "Speichern", "Enregistrer", "Salvar", "Salva")) {
+                let clean = aiNameDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !clean.isEmpty {
+                    api.aiAssistantName = String(clean.prefix(32))
+                    manager.updateAssistantName(api.aiAssistantName)
+                }
+            }
+            Button(tr(api.appLanguage, "Cancelar", "Cancel", "Abbrechen", "Annuler", "Cancelar", "Annulla"), role: .cancel) {}
+        }
+        .alert(tr(api.appLanguage, "Nombre de este chat", "Live chat name", "Chat-Name", "Nom de cette session", "Nome desta conversa", "Nome di questa chat"), isPresented: $showRenameChatAlert) {
+            TextField(tr(api.appLanguage, "Ej. Estrés laboral, Charla nocturna", "E.g. Work stress, Evening check-in", "Z.B. Arbeitsstress", "Ex. Stress au travail", "Ex. Estresse no trabalho", "Es. Stress lavorativo"), text: $chatTitleDraft)
+            Button(tr(api.appLanguage, "Guardar", "Save", "Speichern", "Enregistrer", "Salvar", "Salva")) {
+                let clean = chatTitleDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !clean.isEmpty {
+                    let finalTitle = String(clean.prefix(60))
+                    manager.sessionTitle = finalTitle
+                    onTitleChanged?(finalTitle)
+                }
+            }
+            Button(tr(api.appLanguage, "Cancelar", "Cancel", "Abbrechen", "Annuler", "Cancelar", "Annulla"), role: .cancel) {}
+        }
+        .sheet(isPresented: $showMediationSheet) {
+            mediationSetupSheet
+        }
         .onAppear {
-            manager.startSession(api: api)
+            manager.onTurnCommitted = { userText, aiText in
+                onTurnCommitted?(userText, aiText)
+                NexusMemoryStore.extractAndStoreFromTurn(userText: userText, aiText: aiText, topic: manager.sessionTitle)
+                api.recordLiveTurn(sessionTitle: manager.sessionTitle, userMessage: userText, assistantReply: aiText)
+            }
+            manager.startSession(
+                api: api,
+                title: initialTitle,
+                history: initialHistory,
+                memoryContext: NexusMemoryStore.buildMemoryContext(query: initialTitle, limit: 6)
+            )
         }
         .onDisappear {
             manager.stopSession()
+        }
+    }
+
+    private var headerBar: some View {
+        HStack(alignment: .top) {
+            VStack(alignment: .leading, spacing: 6) {
+                Button(action: {
+                    aiNameDraft = api.aiAssistantName
+                    showRenameAiAlert = true
+                }) {
+                    HStack(spacing: 6) {
+                        Text(api.aiAssistantName.uppercased())
+                            .font(.system(size: 16, weight: .semibold))
+                            .tracking(5)
+                            .foregroundColor(.white)
+                        Image(systemName: "pencil")
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundColor(.white.opacity(0.45))
+                    }
+                }
+                .buttonStyle(.plain)
+
+                HStack(spacing: 8) {
+                    Button(action: {
+                        chatTitleDraft = manager.sessionTitle
+                        showRenameChatAlert = true
+                    }) {
+                        HStack(spacing: 5) {
+                            Image(systemName: "waveform")
+                                .font(.system(size: 10))
+                            Text(manager.sessionTitle)
+                                .lineLimit(1)
+                            Image(systemName: "pencil")
+                                .font(.system(size: 9))
+                        }
+                        .font(.caption2.weight(.medium))
+                        .foregroundColor(.white.opacity(0.75))
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(Color(white: 0.12))
+                        .overlay(Capsule().stroke(Color.white.opacity(0.16), lineWidth: 1))
+                        .clipShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+
+                    Button(action: {
+                        mediationEnabledDraft = manager.isMediationMode
+                        otherNameDraft = manager.otherPersonName
+                        relationDraft = manager.relationshipContext
+                        debateDraft = manager.debateListenMode
+                        showMediationSheet = true
+                    }) {
+                        HStack(spacing: 4) {
+                            Image(systemName: manager.isMediationMode ? "person.2.fill" : "person.fill")
+                                .font(.system(size: 10))
+                            Text(
+                                manager.isMediationMode
+                                    ? tr(api.appLanguage, "2 voces · Terapia", "2 voices · Therapy", "2 Stimmen · Therapie", "2 voix · Thérapie", "2 vozes · Terapia", "2 voci · Terapia")
+                                    : tr(api.appLanguage, "Individual", "Solo", "Einzel", "Individuel", "Individual", "Singolo")
+                            )
+                            .lineLimit(1)
+                        }
+                        .font(.caption2.weight(.semibold))
+                        .foregroundColor(manager.isMediationMode ? .black : .white.opacity(0.85))
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(manager.isMediationMode ? Color.white : Color(white: 0.12))
+                        .overlay(Capsule().stroke(Color.white.opacity(manager.isMediationMode ? 0.9 : 0.2), lineWidth: 1))
+                        .clipShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            Spacer()
+            Button(action: {
+                manager.stopSession()
+                dismiss()
+            }) {
+                Image(systemName: "xmark")
+                    .font(.system(size: 14, weight: .bold))
+                    .foregroundColor(.white)
+                    .frame(width: 36, height: 36)
+                    .background(Color(white: 0.14))
+                    .clipShape(Circle())
+            }
+        }
+        .padding(.horizontal, 24)
+        .padding(.top, 18)
+    }
+
+    private var orbSection: some View {
+        VStack(spacing: 16) {
+            AureaFluidMetalOrbView(
+                levelMeter: manager.levelMeter,
+                stateMode: manager.liveState,
+                isMuted: manager.isMuted
+            )
+            .contentShape(Circle())
+            .onTapGesture {
+                if manager.isAiSpeaking {
+                    manager.interruptAiNow()
+                }
+            }
+
+            HStack(spacing: 8) {
+                if manager.isConnecting || manager.isReconnecting {
+                    ProgressView()
+                        .progressViewStyle(.circular)
+                        .tint(.white)
+                        .scaleEffect(0.72)
+                } else {
+                    Circle()
+                        .fill(manager.isConnected ? Color.white : Color.white.opacity(0.35))
+                        .frame(width: 6, height: 6)
+                }
+                Text(activeStatusLabel)
+                    .font(.subheadline.weight(.medium))
+                    .foregroundColor(.white.opacity(0.86))
+            }
+
+            if manager.isAiSpeaking {
+                Text(tr(api.appLanguage, "Toca el orbe para interrumpir", "Tap the orb to interrupt", "Tippe zum Unterbrechen", "Touchez l'orbe pour interrompre", "Toque no orbe para interromper", "Tocca la sfera per interrompere"))
+                    .font(.caption2)
+                    .foregroundColor(.white.opacity(0.42))
+            }
+        }
+    }
+
+    private var transcriptSection: some View {
+        VStack(spacing: 12) {
+            if !manager.userTranscript.isEmpty {
+                Text(manager.userTranscript)
+                    .font(.footnote)
+                    .foregroundColor(.white.opacity(0.56))
+                    .multilineTextAlignment(.center)
+                    .lineLimit(2)
+            }
+            if !manager.aiTranscript.isEmpty {
+                Text(manager.aiTranscript)
+                    .font(.body)
+                    .foregroundColor(.white)
+                    .multilineTextAlignment(.center)
+                    .lineLimit(4)
+            }
+            if let camErr = manager.cameraError, !camErr.isEmpty {
+                Text(camErr)
+                    .font(.caption2)
+                    .foregroundColor(.white.opacity(0.7))
+                    .multilineTextAlignment(.center)
+            }
+            if let err = manager.errorMessage, !err.isEmpty {
+                VStack(spacing: 10) {
+                    Text(err)
+                        .font(.caption)
+                        .foregroundColor(.white.opacity(0.75))
+                        .multilineTextAlignment(.center)
+                    Button(action: {
+                        manager.startSession(
+                            api: api,
+                            title: manager.sessionTitle,
+                            history: initialHistory,
+                            memoryContext: NexusMemoryStore.buildMemoryContext(query: manager.sessionTitle, limit: 6)
+                        )
+                    }) {
+                        Text(tr(api.appLanguage, "Reintentar", "Retry", "Erneut", "Réessayer", "Tentar novamente", "Riprova"))
+                            .font(.caption.bold())
+                            .padding(.horizontal, 18)
+                            .padding(.vertical, 8)
+                            .background(Color.white)
+                            .foregroundColor(.black)
+                            .clipShape(Capsule())
+                    }
+                }
+                .padding(.top, 8)
+            }
+        }
+        .padding(.horizontal, 28)
+        .padding(.top, 18)
+        .frame(minHeight: 110)
+    }
+
+    private var controlsBar: some View {
+        HStack(spacing: 28) {
+            Button(action: { manager.toggleMute() }) {
+                VStack(spacing: 8) {
+                    Image(systemName: manager.isMuted ? "mic.slash.fill" : "mic.fill")
+                        .font(.system(size: 21, weight: .semibold))
+                        .foregroundColor(manager.isMuted ? .black : .white)
+                        .frame(width: 62, height: 62)
+                        .background(manager.isMuted ? Color.white : Color(white: 0.14))
+                        .overlay(Circle().stroke(Color.white.opacity(0.22), lineWidth: 1))
+                        .clipShape(Circle())
+                    Text(
+                        manager.isMuted
+                            ? tr(api.appLanguage, "Silenciado", "Muted", "Stumm", "Muet", "Mudo", "Muto")
+                            : tr(api.appLanguage, "Silenciar", "Mute", "Stummschalten", "Couper", "Silenciar", "Silenzia")
+                    )
+                    .font(.caption2)
+                    .foregroundColor(.white.opacity(0.65))
+                }
+            }
+
+            Button(action: { manager.toggleCamera() }) {
+                VStack(spacing: 8) {
+                    Image(systemName: manager.isCameraEnabled ? "video.fill" : "video.slash.fill")
+                        .font(.system(size: 19, weight: .semibold))
+                        .foregroundColor(manager.isCameraEnabled ? .black : .white)
+                        .frame(width: 62, height: 62)
+                        .background(manager.isCameraEnabled ? Color.white : Color(white: 0.14))
+                        .overlay(Circle().stroke(Color.white.opacity(0.22), lineWidth: 1))
+                        .clipShape(Circle())
+                    Text(
+                        manager.isCameraEnabled
+                            ? tr(api.appLanguage, "Cámara ON", "Cam ON", "Kamera AN", "Caméra ON", "Câmera ON", "Cam ON")
+                            : tr(api.appLanguage, "Cámara", "Camera", "Kamera", "Caméra", "Câmera", "Camera")
+                    )
+                    .font(.caption2)
+                    .foregroundColor(.white.opacity(0.65))
+                }
+            }
+
+            if manager.isAiSpeaking {
+                Button(action: { manager.interruptAiNow() }) {
+                    VStack(spacing: 8) {
+                        Image(systemName: "hand.raised.fill")
+                            .font(.system(size: 20, weight: .semibold))
+                            .foregroundColor(.white)
+                            .frame(width: 62, height: 62)
+                            .background(Color(white: 0.22))
+                            .overlay(Circle().stroke(Color.white.opacity(0.42), lineWidth: 1))
+                            .clipShape(Circle())
+                        Text(tr(api.appLanguage, "Interrumpir", "Interrupt", "Stopp", "Interrompre", "Interromper", "Interrompi"))
+                            .font(.caption2)
+                            .foregroundColor(.white.opacity(0.85))
+                    }
+                }
+            }
+
+            Button(action: {
+                NexusHaptics.medium()
+                manager.stopSession()
+                dismiss()
+            }) {
+                VStack(spacing: 8) {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 21, weight: .bold))
+                        .foregroundColor(.black)
+                        .frame(width: 62, height: 62)
+                        .background(Color.white)
+                        .clipShape(Circle())
+                    Text(tr(api.appLanguage, "Finalizar", "End", "Beenden", "Terminer", "Encerrar", "Termina"))
+                        .font(.caption2)
+                        .foregroundColor(.white.opacity(0.65))
+                }
+            }
+        }
+        .padding(.bottom, 42)
+    }
+
+    private var mediationSpeakerBar: some View {
+        let lang = api.appLanguage
+        let youLabel = tr(lang, "Tú", "You", "Du", "Toi", "Você", "Tu")
+        let autoLabel = tr(lang, "Auto", "Auto", "Auto", "Auto", "Auto", "Auto")
+        let options: [(Int, String)] = [(0, autoLabel), (1, youLabel), (2, manager.otherPersonName)]
+        return VStack(spacing: 6) {
+            HStack(spacing: 6) {
+                ForEach(options, id: \.0) { item in
+                    let active = manager.speakerSelectionMode == item.0
+                    Button(action: { manager.setSpeakerSelection(item.0) }) {
+                        Text(item.1)
+                            .font(.caption2.weight(active ? .bold : .medium))
+                            .lineLimit(1)
+                            .foregroundColor(active ? .black : .white.opacity(0.8))
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 6)
+                            .background(active ? Color.white : Color(white: 0.13))
+                            .overlay(Capsule().stroke(Color.white.opacity(active ? 1.0 : 0.18), lineWidth: 1))
+                            .clipShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            if !manager.detectedSpeakerLabel.isEmpty {
+                Text(
+                    tr(lang, "Hablando: \(manager.detectedSpeakerLabel)", "Speaking: \(manager.detectedSpeakerLabel)", "Spricht: \(manager.detectedSpeakerLabel)", "Parle : \(manager.detectedSpeakerLabel)", "Falando: \(manager.detectedSpeakerLabel)", "Parla: \(manager.detectedSpeakerLabel)")
+                )
+                .font(.caption2)
+                .foregroundColor(.white.opacity(0.55))
+            }
+        }
+        .padding(.top, 12)
+        .padding(.horizontal, 20)
+    }
+
+    private var mediationActionRow: some View {
+        let lang = api.appLanguage
+        return HStack(spacing: 8) {
+            Button(action: { manager.requestTherapeuticMediationNow() }) {
+                HStack(spacing: 5) {
+                    Image(systemName: "scale.3d")
+                        .font(.system(size: 11, weight: .bold))
+                    Text(tr(lang, "Mediar ahora", "Mediate now", "Jetzt vermitteln", "Médier", "Mediar agora", "Media ora"))
+                        .font(.caption.weight(.bold))
+                }
+                .foregroundColor(.black)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 9)
+                .background(Color.white)
+                .clipShape(Capsule())
+            }
+            .buttonStyle(.plain)
+
+            Button(action: { manager.requestCaseSummaryAndPlan() }) {
+                HStack(spacing: 5) {
+                    Image(systemName: "checklist")
+                        .font(.system(size: 11, weight: .semibold))
+                    Text(tr(lang, "Plan del caso", "Case plan", "Fallplan", "Plan du cas", "Plano do caso", "Piano del caso"))
+                        .font(.caption.weight(.semibold))
+                }
+                .foregroundColor(.white)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 9)
+                .background(Color(white: 0.14))
+                .overlay(Capsule().stroke(Color.white.opacity(0.28), lineWidth: 1))
+                .clipShape(Capsule())
+            }
+            .buttonStyle(.plain)
+
+            Button(action: { manager.toggleDebateListenMode() }) {
+                Text(tr(lang, "Debate", "Debate", "Debatte", "Débat", "Debate", "Dibattito"))
+                    .font(.caption.weight(.semibold))
+                    .foregroundColor(manager.debateListenMode ? .black : .white.opacity(0.85))
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 9)
+                    .background(manager.debateListenMode ? Color.white : Color(white: 0.14))
+                    .overlay(Capsule().stroke(Color.white.opacity(manager.debateListenMode ? 1.0 : 0.24), lineWidth: 1))
+                    .clipShape(Capsule())
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.bottom, 16)
+    }
+
+    private var mediationSetupSheet: some View {
+        let lang = api.appLanguage
+        let relations = [
+            tr(lang, "Pareja", "Partner", "Partner", "Partenaire", "Parceiro(a)", "Partner"),
+            tr(lang, "Familiar", "Family", "Familie", "Famille", "Família", "Famiglia"),
+            tr(lang, "Amigo/a", "Friend", "Freund/in", "Ami(e)", "Amigo(a)", "Amico/a"),
+            tr(lang, "Socio/a", "Business partner", "Geschäftspartner", "Associé(e)", "Sócio(a)", "Socio/a")
+        ]
+        return NavigationView {
+            ZStack {
+                Color.black.ignoresSafeArea()
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 18) {
+                        Toggle(isOn: $mediationEnabledDraft) {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(tr(lang, "Mediación y terapia a 2 voces", "2-voice mediation & therapy", "2-Stimmen-Mediation", "Médiation à 2 voix", "Mediação a 2 vozes", "Mediazione a 2 voci"))
+                                    .font(.headline)
+                                    .foregroundColor(.white)
+                                Text(tr(lang, "Diferencia tu voz de la otra persona, analiza el debate y guía terapia neutral.", "Distinguishes both voices, analyzes the debate and guides neutral therapy.", "Unterscheidet beide Stimmen und führt neutrale Therapie.", "Distingue les deux voix et guide une thérapie neutre.", "Diferencia ambas as vozes e guia terapia neutra.", "Distingue entrambe le voci e guida terapia neutra."))
+                                    .font(.caption)
+                                    .foregroundColor(.white.opacity(0.6))
+                            }
+                        }
+                        .tint(.white)
+                        .padding(14)
+                        .background(Color(white: 0.1))
+                        .clipShape(RoundedRectangle(cornerRadius: 14))
+
+                        if mediationEnabledDraft {
+                            VStack(alignment: .leading, spacing: 8) {
+                                Text(tr(lang, "Nombre de la otra persona", "Other person's name", "Name der anderen Person", "Nom de l'autre personne", "Nome da outra pessoa", "Nome dell'altra persona"))
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundColor(.white.opacity(0.72))
+                                TextField(tr(lang, "Ej. Camila, Marcos", "E.g. Sarah, Mark", "Z.B. Anna, Max", "Ex. Claire, Marc", "Ex. Ana, Lucas", "Es. Chiara, Marco"), text: $otherNameDraft)
+                                    .foregroundColor(.white)
+                                    .padding(12)
+                                    .background(Color(white: 0.12))
+                                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(Color.white.opacity(0.18), lineWidth: 1))
+                                    .clipShape(RoundedRectangle(cornerRadius: 10))
+                            }
+
+                            VStack(alignment: .leading, spacing: 8) {
+                                Text(tr(lang, "Vínculo / relación", "Relationship", "Beziehung", "Relation", "Vínculo", "Relazione"))
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundColor(.white.opacity(0.72))
+                                ScrollView(.horizontal, showsIndicators: false) {
+                                    HStack(spacing: 8) {
+                                        ForEach(relations, id: \.self) { rel in
+                                            let selected = relationDraft == rel
+                                            Button(action: { relationDraft = rel }) {
+                                                Text(rel)
+                                                    .font(.caption.weight(.semibold))
+                                                    .foregroundColor(selected ? .black : .white)
+                                                    .padding(.horizontal, 12)
+                                                    .padding(.vertical, 8)
+                                                    .background(selected ? Color.white : Color(white: 0.12))
+                                                    .overlay(Capsule().stroke(Color.white.opacity(selected ? 1.0 : 0.2), lineWidth: 1))
+                                                    .clipShape(Capsule())
+                                            }
+                                            .buttonStyle(.plain)
+                                        }
+                                    }
+                                }
+                            }
+
+                            Toggle(isOn: $debateDraft) {
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(tr(lang, "Modo debate (escucha sin interrumpir)", "Debate mode (silent listening)", "Debattenmodus (zuhören)", "Mode débat (écoute active)", "Modo debate (escuta ativa)", "Modalità dibattito (ascolto attivo)"))
+                                        .font(.subheadline.weight(.semibold))
+                                        .foregroundColor(.white)
+                                    Text(tr(lang, "Escucha ambos lados hasta que presiones «Mediar ahora».", "Listens to both sides until you tap “Mediate now”.", "Hört beiden Seiten zu, bis du „Jetzt vermitteln“ tippst.", "Écoute les deux jusqu'à ce que vous appuyiez sur « Médier ».", "Ouve ambos os lados até tocar em «Mediar agora».", "Ascolta entrambi finché non tocchi «Media ora»."))
+                                        .font(.caption2)
+                                        .foregroundColor(.white.opacity(0.6))
+                                }
+                            }
+                            .tint(.white)
+                            .padding(14)
+                            .background(Color(white: 0.1))
+                            .clipShape(RoundedRectangle(cornerRadius: 14))
+
+                            VStack(alignment: .leading, spacing: 10) {
+                                HStack {
+                                    Image(systemName: manager.hasVoiceCalibration ? "checkmark.seal.fill" : "waveform.circle")
+                                        .foregroundColor(.white)
+                                    Text(
+                                        manager.hasVoiceCalibration
+                                            ? tr(lang, "Tu voz está calibrada", "Your voice is calibrated", "Deine Stimme ist kalibriert", "Votre voix est calibrée", "Sua voz está calibrada", "La tua voce è calibrata")
+                                            : tr(lang, "Calibrar tu voz (2s)", "Calibrate your voice (2s)", "Stimme kalibrieren (2s)", "Calibrer votre voix (2s)", "Calibrar sua voz (2s)", "Calibra la tua voce (2s)")
+                                    )
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundColor(.white)
+                                }
+                                Text(tr(lang, "Habla naturalmente durante 2 segundos para mejorar la detección automática en vivo.", "Speak naturally for 2 seconds to improve automatic speaker detection.", "Sprich 2 Sekunden natürlich für bessere Erkennung.", "Parlez naturellement 2 secondes pour affiner la détection.", "Fale naturalmente por 2 segundos para melhorar a detecção.", "Parla naturalmente per 2 secondi per migliorare il rilevamento."))
+                                    .font(.caption2)
+                                    .foregroundColor(.white.opacity(0.6))
+
+                                if manager.isCalibratingVoice {
+                                    ProgressView(value: manager.calibrationProgress)
+                                        .tint(.white)
+                                }
+
+                                Button(action: { manager.startVoiceCalibration() }) {
+                                    Text(
+                                        manager.isCalibratingVoice
+                                            ? tr(lang, "Escuchando tu voz...", "Listening to your voice...", "Höre deine Stimme...", "Écoute de votre voix...", "Ouvindo sua voz...", "Ascolto della tua voce...")
+                                            : tr(lang, "Calibrar mi voz (2s)", "Calibrate my voice (2s)", "Meine Stimme kalibrieren (2s)", "Calibrer ma voix (2s)", "Calibrar minha voz (2s)", "Calibra la mia voce (2s)")
+                                    )
+                                    .font(.caption.bold())
+                                    .foregroundColor(.black)
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 10)
+                                    .background(Color.white)
+                                    .clipShape(Capsule())
+                                }
+                                .disabled(manager.isCalibratingVoice)
+                            }
+                            .padding(14)
+                            .background(Color(white: 0.1))
+                            .clipShape(RoundedRectangle(cornerRadius: 14))
+                        }
+
+                        Button(action: {
+                            manager.configureMediation(
+                                enabled: mediationEnabledDraft,
+                                otherName: otherNameDraft,
+                                relationship: relationDraft,
+                                debateMode: debateDraft
+                            )
+                            showMediationSheet = false
+                        }) {
+                            Text(tr(lang, "Aplicar modo", "Apply mode", "Modus anwenden", "Appliquer", "Aplicar modo", "Applica modalità"))
+                                .font(.subheadline.bold())
+                                .foregroundColor(.black)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 14)
+                                .background(Color.white)
+                                .clipShape(Capsule())
+                        }
+                        .padding(.top, 6)
+                    }
+                    .padding(20)
+                }
+            }
+            .navigationTitle(tr(lang, "Sesión en vivo", "Live session", "Live-Sitzung", "Session en direct", "Sessão ao vivo", "Sessione live"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button(tr(lang, "Cerrar", "Close", "Schließen", "Fermer", "Fechar", "Chiudi")) {
+                        showMediationSheet = false
+                    }
+                    .foregroundColor(.white)
+                }
+            }
+            .preferredColorScheme(.dark)
         }
     }
 }

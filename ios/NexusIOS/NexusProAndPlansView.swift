@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct NexusSubscriptionView: View {
     @EnvironmentObject var api: NexusAPIClient
@@ -10,6 +11,8 @@ struct NexusSubscriptionView: View {
     @State private var promoInput = ""
     @State private var isRedeeming = false
     @State private var syncStatus = ""
+    @State private var generatedReceipts: [String: URL] = [:]
+    @State private var generatingReceiptId: String? = nil
     @State private var isSyncing = false
 
     var body: some View {
@@ -59,7 +62,7 @@ struct NexusSubscriptionView: View {
                         price: tr(api.appLanguage, "$20 / mes", "$20 / month", "20 $ / Monat", "20 $ / mois", "$20 / mês", "20 $ / mese"),
                         isActive: api.isPremium,
                         features: [
-                            tr(api.appLanguage, "Todo el Espacio Profesional (16 módulos: DSM-5-TR / CIE-11, Consentimiento Informado PDF, Tareas Terapéuticas y Protocolo de Crisis)", "Full Professional Space (16 modules: DSM-5-TR / ICD-11, Informed Consent PDF, Therapeutic Homework & Crisis Protocol)", "Voller professioneller Bereich (16 Module: DSM-5-TR / ICD-11, Einwilligungs-PDF, Therapieaufgaben & Krisenprotokoll)", "Tout l'Espace Professionnel (16 modules : DSM-5-TR / CIM-11, Consentement PDF, Tâches thérapeutiques et Protocole de crise)", "Todo o Espaço Profissional (16 módulos: DSM-5-TR / CID-11, Consentimento PDF, Tarefas Terapêuticas e Protocolo de Crise)", "Tutto lo Spazio Professionale (16 moduli: DSM-5-TR / ICD-11, Consenso PDF, Compiti Terapeutici e Protocollo di Crisi)"),
+                            tr(api.appLanguage, "Todo el Espacio Profesional (17 módulos: DSM-5-TR / CIE-11, Consentimiento Informado PDF, Tareas Terapéuticas y Protocolo de Crisis)", "Full Professional Space (17 modules: DSM-5-TR / ICD-11, Informed Consent PDF, Therapeutic Homework & Crisis Protocol)", "Voller professioneller Bereich (17 Module: DSM-5-TR / ICD-11, Einwilligungs-PDF, Therapieaufgaben & Krisenprotokoll)", "Tout l'Espace Professionnel (17 modules : DSM-5-TR / CIM-11, Consentement PDF, Tâches thérapeutiques et Protocole de crise)", "Todo o Espaço Profissional (17 módulos: DSM-5-TR / CID-11, Consentimento PDF, Tarefas Terapêuticas e Protocolo de Crise)", "Tutto lo Spazio Professionale (17 moduli: DSM-5-TR / ICD-11, Consenso PDF, Compiti Terapeutici e Protocollo di Crisi)"),
                             tr(api.appLanguage, "100 consultas cada 24 horas en el chat multimodal y hasta 100 archivos adjuntos al mes (fotos, PDF y audio)", "100 queries every 24 hours in multimodal chat & up to 100 attachments/month (photos, PDF & audio)", "100 Anfragen alle 24 Stunden & bis zu 100 Anhänge/Monat (Fotos, PDF & Audio)", "100 requêtes toutes les 24 heures et jusqu'à 100 pièces jointes/mois (photos, PDF et audio)", "100 consultas a cada 24 horas e até 100 anexos/mês (fotos, PDF e áudio)", "100 richieste ogni 24 ore e fino a 100 allegati/mese (foto, PDF e audio)"),
                             tr(api.appLanguage, "7 escalas psicométricas oficiales (PHQ-9, GAD-7, C-SSRS, PCL-5, ISI, AUDIT, ASRS)", "7 official psychometric scales (PHQ-9, GAD-7, C-SSRS, PCL-5, ISI, AUDIT, ASRS)", "7 offizielle psychometrische Skalen (PHQ-9, GAD-7, C-SSRS, PCL-5, ISI, AUDIT, ASRS)", "7 échelles psychométriques officielles (PHQ-9, GAD-7, C-SSRS, PCL-5, ISI, AUDIT, ASRS)", "7 escalas psicométricas oficiais (PHQ-9, GAD-7, C-SSRS, PCL-5, ISI, AUDIT, ASRS)", "7 scale psicometriche ufficiali (PHQ-9, GAD-7, C-SSRS, PCL-5, ISI, AUDIT, ASRS)"),
                             tr(api.appLanguage, "Expedientes de pacientes, gráfico longitudinal con alerta de recaída, red familiar y asistencia/honorarios", "Patient records, longitudinal chart with relapse alert, family network & attendance/fees tracker", "Patientenakten, Verlaufsdiagramm mit Rückfallwarnung, Familiennetzwerk & Anwesenheit/Honorare", "Dossiers patients, suivi longitudinal, réseau familial, présences et honoraires", "Prontuários, gráfico longitudinal, rede familiar, presença e honorários", "Cartelle pazienti, grafico longitudinale, rete familiare, presenze e onorari"),
@@ -163,6 +166,52 @@ struct NexusSubscriptionView: View {
                                     Text("\(item.amount ?? "0") \(item.currency ?? "") · Ref: \(item.reference_id ?? "-")")
                                         .font(.caption)
                                         .foregroundColor(.gray)
+                                    let normStatus = (item.status ?? "").uppercased()
+                                    if normStatus == "APPROVED" || normStatus == "SUCCESS" {
+                                        if let pdfURL = generatedReceipts[item.id] {
+                                            ShareLink(item: pdfURL) {
+                                                Label(
+                                                    tr(api.appLanguage, "Compartir recibo PDF", "Share PDF receipt", "PDF-Beleg teilen", "Partager reçu PDF", "Compartilhar recibo PDF", "Condividi ricevuta PDF"),
+                                                    systemImage: "square.and.arrow.up"
+                                                )
+                                                .font(.caption2.bold())
+                                                .padding(.horizontal, 10)
+                                                .padding(.vertical, 5)
+                                                .background(Color.white)
+                                                .foregroundColor(.black)
+                                                .cornerRadius(6)
+                                            }
+                                            .padding(.top, 4)
+                                        } else {
+                                            Button(action: {
+                                                guard generatingReceiptId == nil else { return }
+                                                generatingReceiptId = item.id
+                                                let emailCopy = api.currentUserEmail
+                                                Task.detached(priority: .userInitiated) {
+                                                    let url = generateNexusPaymentReceiptPDF(item: item, userEmail: emailCopy)
+                                                    await MainActor.run {
+                                                        if let u = url { generatedReceipts[item.id] = u }
+                                                        generatingReceiptId = nil
+                                                    }
+                                                }
+                                            }) {
+                                                Label(
+                                                    generatingReceiptId == item.id
+                                                        ? tr(api.appLanguage, "Generando...", "Generating...", "Erstelle...", "Génération...", "Gerando...", "Creazione...")
+                                                        : tr(api.appLanguage, "Generar recibo PDF", "Generate PDF receipt", "PDF-Beleg erstellen", "Générer reçu PDF", "Gerar recibo PDF", "Genera ricevuta PDF"),
+                                                    systemImage: "doc.richtext"
+                                                )
+                                                .font(.caption2.bold())
+                                                .padding(.horizontal, 10)
+                                                .padding(.vertical, 5)
+                                                .background(Color(white: 0.2))
+                                                .foregroundColor(.white)
+                                                .cornerRadius(6)
+                                            }
+                                            .buttonStyle(.plain)
+                                            .padding(.top, 4)
+                                        }
+                                    }
                                 }
                                 .listRowBackground(Color(white: 0.08))
                             }
@@ -288,6 +337,8 @@ struct IOSPaymentCheckoutSheet: View {
     @State private var euroRate: Double? = nil
     @State private var statusMsg = ""
     @State private var isSubmitting = false
+    @State private var isPollingApproval = false
+    @State private var pollingTask: Task<Void, Never>? = nil
 
     private var bsAmount: Double {
         let rate = euroRate ?? 0
@@ -396,6 +447,10 @@ struct IOSPaymentCheckoutSheet: View {
             .task {
                 euroRate = await api.fetchEuroRate()
             }
+            .onDisappear {
+                pollingTask?.cancel()
+                pollingTask = nil
+            }
         }
     }
 
@@ -435,9 +490,108 @@ struct IOSPaymentCheckoutSheet: View {
             await MainActor.run {
                 statusMsg = res.1
                 isSubmitting = false
-                if api.isPremium { dismiss() }
+                if api.isPremium {
+                    dismiss()
+                } else if res.0 {
+                    startAutoApprovalPolling()
+                }
             }
         }
+    }
+
+    private func startAutoApprovalPolling() {
+        pollingTask?.cancel()
+        isPollingApproval = true
+        pollingTask = Task {
+            for attempt in 1...12 {
+                if Task.isCancelled { break }
+                try? await Task.sleep(nanoseconds: 10_000_000_000)
+                if Task.isCancelled { break }
+                await MainActor.run {
+                    statusMsg = "Verificando confirmación automática (\(attempt)/12)..."
+                }
+                let ok = await api.syncSubscription()
+                if ok && api.isPremium {
+                    await MainActor.run {
+                        isPollingApproval = false
+                        statusMsg = "¡Pago confirmado! Plan Profesional activado."
+                        NexusHaptics.success()
+                        dismiss()
+                    }
+                    return
+                }
+            }
+            await MainActor.run {
+                isPollingApproval = false
+            }
+        }
+    }
+}
+
+private func generateNexusPaymentReceiptPDF(item: PaymentHistoryItem, userEmail: String) -> URL? {
+    let ref = (item.reference_id ?? item.id).filter { $0.isLetter || $0.isNumber || $0 == "-" || $0 == "_" }
+    let fileURL = FileManager.default.temporaryDirectory.appendingPathComponent("recibo_nexus_\(ref.isEmpty ? "pago" : ref).pdf")
+    let pageRect = CGRect(x: 0, y: 0, width: 595, height: 842)
+    let renderer = UIGraphicsPDFRenderer(bounds: pageRect)
+    do {
+        try renderer.writePDF(to: fileURL) { ctx in
+            ctx.beginPage()
+            let titleAttrs: [NSAttributedString.Key: Any] = [
+                .font: UIFont.systemFont(ofSize: 22, weight: .bold),
+                .foregroundColor: UIColor.black
+            ]
+            let subAttrs: [NSAttributedString.Key: Any] = [
+                .font: UIFont.systemFont(ofSize: 12, weight: .medium),
+                .foregroundColor: UIColor.darkGray
+            ]
+            let bodyAttrs: [NSAttributedString.Key: Any] = [
+                .font: UIFont.systemFont(ofSize: 13, weight: .regular),
+                .foregroundColor: UIColor.black
+            ]
+            let labelAttrs: [NSAttributedString.Key: Any] = [
+                .font: UIFont.systemFont(ofSize: 11, weight: .bold),
+                .foregroundColor: UIColor.gray
+            ]
+
+            "NEXUS STUDIOS".draw(at: CGPoint(x: 48, y: 52), withAttributes: titleAttrs)
+            "Recibo Oficial de Pago · Plan Profesional".draw(at: CGPoint(x: 48, y: 82), withAttributes: subAttrs)
+
+            let cg = ctx.cgContext
+            cg.setStrokeColor(UIColor.black.cgColor)
+            cg.setLineWidth(1.5)
+            cg.move(to: CGPoint(x: 48, y: 112))
+            cg.addLine(to: CGPoint(x: 547, y: 112))
+            cg.strokePath()
+
+            let rows: [(String, String)] = [
+                ("ESTADO", "APROBADO"),
+                ("REFERENCIA", item.reference_id ?? item.id),
+                ("MÉTODO DE PAGO", item.payment_method ?? "N/D"),
+                ("MONTO", "\(item.amount ?? "0") \(item.currency ?? "")"),
+                ("CLIENTE", userEmail.isEmpty ? "Usuario Nexus" : userEmail),
+                ("FECHA DE EMISIÓN", ISO8601DateFormatter().string(from: Date()))
+            ]
+            var y: CGFloat = 148
+            for (k, v) in rows {
+                k.draw(at: CGPoint(x: 48, y: y), withAttributes: labelAttrs)
+                v.draw(at: CGPoint(x: 220, y: y - 2), withAttributes: bodyAttrs)
+                y += 34
+            }
+
+            cg.setStrokeColor(UIColor.lightGray.cgColor)
+            cg.setLineWidth(0.75)
+            cg.move(to: CGPoint(x: 48, y: y + 18))
+            cg.addLine(to: CGPoint(x: 547, y: y + 18))
+            cg.strokePath()
+
+            "Documento digital generado por Nexus Studios · com.nexus.studios".draw(
+                at: CGPoint(x: 48, y: y + 34),
+                withAttributes: subAttrs
+            )
+        }
+        return fileURL
+    } catch {
+        return nil
     }
 }
 

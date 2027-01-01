@@ -1,0 +1,16 @@
+<resources>
+    <string name="app_name">Nexus</string>
+    <string name="support_email">nexuspay@gmail.com</string>
+    <string name="settings_title">Ajustes</string>
+    <string name="language_selection">Idioma</string>
+    <string name="admin_verification">Verificación de Admin</string>
+    <string name="nav_chat">Nexus</string>
+    <string name="nav_historial">Historial</string>
+    <string name="nav_pulse">Pulso</string>
+    <string name="nav_test">Test</string>
+    <string name="nav_zen">Zen</string>
+    <string name="nav_config">Ajustes</string>
+    <string name="settings_profile">Perfil</string>
+    <string name="settings_notifications">Notificaciones</string>
+    <string name="settings_security">Seguridad</string>
+</resources>

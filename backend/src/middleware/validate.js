@@ -85,7 +85,14 @@ function validatePromoRedeem(body) {
   const user_id = sanitizeUserId(body.user_id);
   if (!user_id) return { ok: false, error: 'user_id inválido' };
   if (!isNonEmptyString(body.code, 64)) return { ok: false, error: 'code inválido' };
-  return { ok: true, data: { user_id, code: body.code.trim() } };
+  const data = { user_id, code: body.code.trim() };
+  if (isNonEmptyString(body.device_id, 128)) {
+    const cleanDevice = body.device_id.trim().toLowerCase().replace(/[^a-z0-9\-_:.]/g, '');
+    if (cleanDevice.length >= 4) {
+      data.device_id = cleanDevice;
+    }
+  }
+  return { ok: true, data };
 }
 
 function validationMiddleware(validator) {

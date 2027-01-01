@@ -3,6 +3,7 @@
 const { PrismaClient } = require('@prisma/client');
 const env = require('../config/env');
 const supabaseService = require('./SupabaseService');
+const emailNotificationService = require('./EmailNotificationService');
 
 const prisma = new PrismaClient();
 
@@ -54,14 +55,21 @@ class PaymentService {
     let premiumActivated = false;
 
     if (payment?.user_id) {
-      // Activa Plan Deluxe directamente en PostgreSQL (Neon) por 30 días
+      const normalizedUserId = String(payment.user_id).trim().toLowerCase();
+      // Activa Plan Profesional acumulando días si el usuario ya tiene suscripción vigente
       try {
         const durationDays = env.premiumDurationDays || 30;
-        const expiresAt = new Date(Date.now() + durationDays * 24 * 60 * 60 * 1000);
+        const existingSub = await prisma.userSubscription.findUnique({
+          where: { user_id: normalizedUserId },
+        });
+        const nowMs = Date.now();
+        const existingExpMs = existingSub?.expires_at ? new Date(existingSub.expires_at).getTime() : 0;
+        const baseMs = existingSub?.is_active && existingExpMs > nowMs ? existingExpMs : nowMs;
+        const expiresAt = new Date(baseMs + durationDays * 24 * 60 * 60 * 1000);
         await prisma.userSubscription.upsert({
-          where: { user_id: payment.user_id },
+          where: { user_id: normalizedUserId },
           create: {
-            user_id: payment.user_id,
+            user_id: normalizedUserId,
             plan: 'DELUXE',
             is_active: true,
             expires_at: expiresAt,
@@ -80,9 +88,12 @@ class PaymentService {
       // Sincronización opcional con Supabase si está configurado
       if (env.supabaseUrl && env.supabaseServiceKey) {
         try {
-          await supabaseService.activatePremiumUser(payment.user_id);
+          await supabaseService.activatePremiumUser(normalizedUserId);
         } catch (_) {}
       }
+
+      // Notificación por correo (dueño + cliente si usa correo) sin bloquear la aprobación
+      emailNotificationService.notifyPaymentApproved(payment).catch(() => {});
     }
 
     return { ok: true, code: 'APPROVED', payment, premiumActivated };
@@ -115,8 +126,11 @@ class PaymentService {
   }
 
   async getPaymentHistory(userId) {
+    const raw = String(userId || '').trim();
+    const norm = raw.toLowerCase();
+    const candidates = Array.from(new Set([norm, raw].filter(Boolean)));
     const payments = await prisma.payment.findMany({
-      where: { user_id: userId },
+      where: { user_id: { in: candidates } },
       orderBy: { created_at: 'desc' },
       take: 50,
     });

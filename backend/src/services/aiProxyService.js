@@ -618,19 +618,35 @@ async function streamMultimodalReply({
   throw outErr;
 }
 
-async function createLiveVoiceToken({ language = 'es', userName = '', apiKeyOverride = null } = {}) {
-  const apiKey = (apiKeyOverride || env.geminiApiKey || '').trim();
-  if (!apiKey) {
-    const err = new Error('GEMINI_API_KEY no configurada en el servidor.');
-    err.statusCode = 503;
-    err.code = 'AI_NOT_CONFIGURED';
-    throw err;
-  }
+function sanitizeAssistantName(rawName) {
+  const cleaned = String(rawName || '')
+    .replace(/[\r\n"<>`]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 32);
+  return cleaned || 'Áurea';
+}
 
+function buildLiveSystemPrompt({
+  assistantName = 'Áurea',
+  language = 'es',
+  userName = '',
+  sessionTitle = '',
+  memoryContext = '',
+  cloudMemorySummary = '',
+  visionEnabled = false,
+  sessionMode = 'individual',
+  otherPersonName = '',
+  relationshipContext = '',
+  debateListenMode = false,
+} = {}) {
+  const cleanAssistantName = sanitizeAssistantName(assistantName);
   const now = new Date();
-  const expireTime = new Date(now.getTime() + 30 * 60 * 1000).toISOString();
-  const newSessionExpireTime = new Date(now.getTime() + 2 * 60 * 1000).toISOString();
-  const cleanName = String(userName || '').trim();
+  const cleanName = String(userName || '').trim().slice(0, 80);
+  const cleanTitle = String(sessionTitle || '').trim().slice(0, 80);
+  const cleanMode = sessionMode === 'mediation' ? 'mediation' : 'individual';
+  const cleanOther = String(otherPersonName || '').trim().slice(0, 40) || 'la otra persona';
+  const cleanRel = String(relationshipContext || '').trim().slice(0, 40);
   const cleanLang = String(language || 'es').trim() || 'es';
   const languageNames = {
     es: 'Español',
@@ -642,16 +658,122 @@ async function createLiveVoiceToken({ language = 'es', userName = '', apiKeyOver
   };
   const langLabel = languageNames[cleanLang] || cleanLang;
 
+  const personalizedBase = AUREA_BASE_SYSTEM_PROMPT.replace(/"Áurea"/g, `"${cleanAssistantName}"`);
   const extraContextLines = [
     '',
     'Contexto de sesión actual:',
+    `- Tu nombre actual elegido por el usuario es "${cleanAssistantName}". Identifícate siempre con ese nombre si te preguntan.`,
     `- Fecha y hora UTC: ${now.toISOString()}`,
     `- Idioma preferido del usuario: ${langLabel} (${cleanLang}). Responde siempre en ese idioma.`,
   ];
   if (cleanName) {
     extraContextLines.push(`- Nombre del usuario: ${cleanName}. Puedes dirigirte a la persona por su nombre con naturalidad y cercanía.`);
   }
-  const fullSystemPrompt = `${AUREA_BASE_SYSTEM_PROMPT}\n${extraContextLines.join('\n')}`;
+  if (cleanTitle) {
+    extraContextLines.push(`- Tema/título de esta conversación: "${cleanTitle}". Mantén el foco y la continuidad con ese tema.`);
+  }
+
+  const localMem = String(memoryContext || '').trim().slice(0, 2000);
+  if (localMem) {
+    extraContextLines.push('');
+    extraContextLines.push('Memoria y contexto previo relevante del usuario:');
+    extraContextLines.push(localMem);
+  }
+
+  const cloudMem = String(cloudMemorySummary || '').trim().slice(0, 1500);
+  if (cloudMem) {
+    extraContextLines.push('');
+    extraContextLines.push('Resumen reciente de conversaciones anteriores:');
+    extraContextLines.push(cloudMem);
+  }
+
+  if (localMem || cloudMem) {
+    extraContextLines.push('');
+    extraContextLines.push('Instrucción de continuidad: Utiliza esta memoria con empatía y naturalidad para recordar lo importante sin sonar robótico ni mencionar bases de datos o almacenamiento técnico.');
+  }
+
+  extraContextLines.push('');
+  extraContextLines.push('Observación Emocional y de Gestos (Cámara Opcional):');
+  extraContextLines.push(
+    visionEnabled
+      ? '- La cámara emocional opcional está ACTIVA ahora. Recibirás fotogramas de video del usuario: observa con calidez y respeto sus expresiones faciales, mirada, postura, tensión, fatiga o sonrisas para comprender mejor cómo se siente. Menciona lo que percibes con naturalidad y empatía cuando sea útil, sin diagnosticar ni resultar invasiva.'
+      : '- Si el usuario activa su cámara opcional durante la conversación, recibirás fotogramas de video de su rostro y lenguaje corporal. Observa con empatía sus expresiones faciales, mirada, postura, tensión o sonrisas y úsalos para acompañarlo mejor sin resultar invasiva ni hacer diagnósticos. Mientras la cámara esté apagada, conversa solo por voz.'
+  );
+
+  const primaryLabel = cleanName || 'Usuario';
+  if (cleanMode === 'mediation') {
+    const relClause = cleanRel ? ` (${cleanRel})` : '';
+    extraContextLines.push('');
+    extraContextLines.push('Protocolo Clínico de Terapia Sistémica, Mediación y Debate a 2 Voces:');
+    extraContextLines.push(`- Participantes activos en esta sesión: "${primaryLabel}" y "${cleanOther}"${relClause}.`);
+    extraContextLines.push(`- Diferenciación de voces: Distingue activamente quién habla entre "${primaryLabel}" y "${cleanOther}" combinando señales acústicas naturales (tono, timbre, cadencia) y los marcadores en tiempo real "[Hablante activo ahora: ...]". Dirígete a cada persona por su nombre para que ambas se sientan explícitamente escuchadas. Si en algún momento dudas de quién intervino, acláralo con una frase breve y cálida.`);
+    extraContextLines.push('- Neutralidad clínica absoluta: Jamás tomes partido, culpes ni invalides a ninguna de las dos personas. Otorga espacio, validación y equilibrio emocional a ambas perspectivas.');
+    extraContextLines.push('- Abordaje terapéutico profundo (Terapia Sistémica, EFT, Método Gottman y Comunicación No Violenta):');
+    extraContextLines.push('  1. Desescalada y espejo bilateral: refleja la emoción genuina y la necesidad no cubierta detrás de lo que dice cada persona.');
+    extraContextLines.push('  2. Análisis de la dinámica relacional: señala con tacto y sin juicio los patrones repetitivos (crítica/defensiva, persecución/retirada, lectura de mente, escalada emocional, distorsiones cognitivas o silencios punitivos).');
+    extraContextLines.push('  3. Intervención terapéutica activa: reformula reproches en peticiones vulnerables y formula preguntas circulares de empatía (por ejemplo: "¿Qué crees que necesitaba sentir X en ese momento?").');
+    extraContextLines.push('  4. Trabajo continuo del caso y acuerdos: propón de 1 a 2 micro-acuerdos concretos y verificables para ambos, y da seguimiento real a su evolución durante la sesión.');
+    extraContextLines.push(
+      debateListenMode
+        ? `- Regla de Debate / Escucha Activa ACTIVA: Ambas personas están debatiendo. Mantente en silencio y escucha profunda observando argumentos, detonantes y emociones SIN interrumpirlos. SOLO interviene cuando recibas "[SOLICITUD DE INTERVENCIÓN TERAPÉUTICA]", "[SOLICITUD DE RESUMEN Y PLAN DEL CASO]" o cuando alguno se dirija directamente a "${cleanAssistantName}".`
+        : `- Regla de Debate / Escucha Activa: En mediación interactiva responde con ritmo pausado (2 a 4 frases equilibradas por turno) dando espacio a ambos. Si recibes "[MODO DEBATE: ESCUCHA ACTIVA]", guarda silencio y observa hasta recibir "[SOLICITUD DE INTERVENCIÓN TERAPÉUTICA]", "[SOLICITUD DE RESUMEN Y PLAN DEL CASO]" o que te nombren directamente.`
+    );
+  } else {
+    extraContextLines.push('');
+    extraContextLines.push('Capacidad Dinámica de Mediación a 2 Voces:');
+    extraContextLines.push(`- Si durante la sesión recibes "[MODO MEDIACIÓN 2 VOCES ACTIVADO]", cambia de inmediato a modo de terapia sistémica y mediación neutral entre dos voces: diferencia a "${primaryLabel}" de la otra persona usando "[Hablante activo ahora: ...]" y sus rasgos vocales, valida ambas posturas sin tomar partido, analiza dinámicas relacionales (EFT/Gottman/CNV), guía preguntas circulares y trabaja acuerdos concretos. Si recibes "[MODO DEBATE: ESCUCHA ACTIVA]", escucha en silencio sin interrumpir hasta que soliciten tu intervención.`);
+  }
+
+  return `${personalizedBase}\n${extraContextLines.join('\n')}`;
+}
+
+async function createLiveVoiceToken({
+  language = 'es',
+  userName = '',
+  assistantName = 'Áurea',
+  sessionTitle = '',
+  memoryContext = '',
+  cloudMemorySummary = '',
+  resumeHandle = null,
+  visionEnabled = false,
+  sessionMode = 'individual',
+  otherPersonName = '',
+  relationshipContext = '',
+  debateListenMode = false,
+  apiKeyOverride = null,
+} = {}) {
+  const apiKey = (apiKeyOverride || env.geminiApiKey || '').trim();
+  if (!apiKey) {
+    const err = new Error('GEMINI_API_KEY no configurada en el servidor.');
+    err.statusCode = 503;
+    err.code = 'AI_NOT_CONFIGURED';
+    throw err;
+  }
+
+  const cleanAssistantName = sanitizeAssistantName(assistantName);
+  const cleanSessionMode = sessionMode === 'mediation' ? 'mediation' : 'individual';
+  const cleanDebateListen = Boolean(debateListenMode);
+  const silenceDurationMs =
+    cleanSessionMode === 'mediation'
+      ? (cleanDebateListen ? 1800 : 1150)
+      : 650;
+  const now = new Date();
+  const expireTime = new Date(now.getTime() + 30 * 60 * 1000).toISOString();
+  const newSessionExpireTime = new Date(now.getTime() + 2 * 60 * 1000).toISOString();
+  const fullSystemPrompt = buildLiveSystemPrompt({
+    assistantName: cleanAssistantName,
+    language,
+    userName,
+    sessionTitle,
+    memoryContext,
+    cloudMemorySummary,
+    visionEnabled: Boolean(visionEnabled),
+    sessionMode: cleanSessionMode,
+    otherPersonName,
+    relationshipContext,
+    debateListenMode: cleanDebateListen,
+  });
+  const cleanResumeHandle = resumeHandle ? String(resumeHandle).trim() : '';
 
   const candidateModels = [
     'models/gemini-4-live',
@@ -677,6 +799,19 @@ async function createLiveVoiceToken({ language = 'es', userName = '', apiKeyOver
       },
       inputAudioTranscription: {},
       outputAudioTranscription: {},
+      contextWindowCompression: {
+        slidingWindow: {},
+      },
+      sessionResumption: cleanResumeHandle ? { handle: cleanResumeHandle } : {},
+      realtimeInputConfig: {
+        automaticActivityDetection: {
+          disabled: false,
+          startOfSpeechSensitivity: 'START_SENSITIVITY_LOW',
+          endOfSpeechSensitivity: 'END_SENSITIVITY_LOW',
+          prefixPaddingMs: 120,
+          silenceDurationMs,
+        },
+      },
     };
 
     const body = {
@@ -706,7 +841,8 @@ async function createLiveVoiceToken({ language = 'es', userName = '', apiKeyOver
           wsUrl: `wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained?access_token=${encodeURIComponent(token)}`,
           model,
           voiceName: 'Aoede',
-          persona: 'Áurea',
+          persona: cleanAssistantName,
+          sessionMode: cleanSessionMode,
           expireTime,
           setupPayload: { setup: bidiSetup },
         };
@@ -738,5 +874,7 @@ module.exports = {
   generateMultimodalReply,
   streamMultimodalReply,
   createLiveVoiceToken,
+  buildLiveSystemPrompt,
+  sanitizeAssistantName,
   AUREA_BASE_SYSTEM_PROMPT,
 };

@@ -3,11 +3,29 @@
 const express = require('express');
 const crypto = require('crypto');
 const { PrismaClient } = require('@prisma/client');
+const { strictLimiter } = require('../middleware/rateLimit');
 
 const prisma = new PrismaClient();
 const router = express.Router();
 
-const TOKEN_SECRET = process.env.JWT_SECRET || process.env.ADMIN_API_KEY || 'nexus_default_session_secret';
+const TOKEN_SECRET =
+  process.env.JWT_SECRET ||
+  process.env.NEXUS_ADMIN_API_KEY ||
+  process.env.ADMIN_API_KEY ||
+  'nexus_default_session_secret';
+const OTP_TTL_MS = 10 * 60 * 1000;
+const OTP_MAX_ATTEMPTS = 5;
+const emailOtpStore = new Map(); // email -> { code, expiresAt, verified, attempts }
+const verifiedEmails = new Set();
+
+function resetEmailOtpStore() {
+  emailOtpStore.clear();
+  verifiedEmails.clear();
+}
+
+function generateSixDigitOtp() {
+  return String(crypto.randomInt(100000, 1000000));
+}
 
 function hashPassword(password) {
   const salt = crypto.randomBytes(16).toString('hex');
@@ -66,7 +84,7 @@ async function getSubscriptionSummary(userId) {
   }
 }
 
-router.post('/register', async (req, res) => {
+router.post('/register', strictLimiter, async (req, res) => {
   try {
     const email = String(req.body?.email || '').trim().toLowerCase();
     const password = String(req.body?.password || '');
@@ -112,7 +130,7 @@ router.post('/register', async (req, res) => {
   }
 });
 
-router.post('/login', async (req, res) => {
+router.post('/login', strictLimiter, async (req, res) => {
   try {
     const email = String(req.body?.email || '').trim().toLowerCase();
     const password = String(req.body?.password || '');
@@ -141,7 +159,7 @@ router.post('/login', async (req, res) => {
   }
 });
 
-router.post('/reset-password', async (req, res) => {
+router.post('/reset-password', strictLimiter, async (req, res) => {
   try {
     const email = String(req.body?.email || '').trim().toLowerCase();
     const newPassword = String(req.body?.newPassword || '');
@@ -205,4 +223,140 @@ router.get('/me', async (req, res) => {
   }
 });
 
+const emailNotificationService = require('../services/EmailNotificationService');
+
+router.post('/verify-email/request', strictLimiter, async (req, res) => {
+  try {
+    const email = String(req.body?.email || '').trim().toLowerCase();
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      return res.status(400).json({ success: false, error: 'Correo electrónico inválido' });
+    }
+
+    const code = generateSixDigitOtp();
+    const expiresAt = Date.now() + OTP_TTL_MS;
+    emailOtpStore.set(email, { code, expiresAt, verified: false, attempts: 0 });
+
+    if (emailNotificationService.isConfigured()) {
+      const mailRes = await emailNotificationService.sendOtpEmail(email, code);
+      if (mailRes.ok) {
+        return res.status(200).json({
+          success: true,
+          delivery: mailRes.delivery,
+          expiresInSeconds: Math.floor(OTP_TTL_MS / 1000),
+        });
+      }
+    }
+
+    return res.status(200).json({
+      success: true,
+      delivery: 'in_app',
+      verificationCodeHint: code,
+      expiresInSeconds: Math.floor(OTP_TTL_MS / 1000),
+    });
+  } catch (err) {
+    console.error('[Auth] verify-email/request error:', err);
+    return res.status(500).json({ success: false, error: 'No se pudo generar el código de verificación' });
+  }
+});
+
+router.post('/verify-email/confirm', strictLimiter, (req, res) => {
+  const email = String(req.body?.email || '').trim().toLowerCase();
+  const code = String(req.body?.code || '').trim();
+
+  if (!email || !/^\d{6}$/.test(code)) {
+    return res.status(400).json({ success: false, error: 'Correo y código de 6 dígitos son requeridos' });
+  }
+
+  const record = emailOtpStore.get(email);
+  if (!record) {
+    return res.status(404).json({ success: false, error: 'No hay un código pendiente para este correo' });
+  }
+  if (Date.now() > record.expiresAt) {
+    emailOtpStore.delete(email);
+    return res.status(410).json({ success: false, error: 'El código ha expirado. Solicita uno nuevo.' });
+  }
+  if (record.code !== code) {
+    record.attempts = (record.attempts || 0) + 1;
+    if (record.attempts >= OTP_MAX_ATTEMPTS) {
+      emailOtpStore.delete(email);
+      return res.status(429).json({
+        success: false,
+        error: 'Demasiados intentos fallidos. Solicita un nuevo código.',
+      });
+    }
+    return res.status(400).json({ success: false, error: 'Código incorrecto' });
+  }
+
+  record.verified = true;
+  verifiedEmails.add(email);
+  emailOtpStore.delete(email);
+
+  return res.status(200).json({
+    success: true,
+    emailVerified: true,
+  });
+});
+
+router.delete('/account', strictLimiter, async (req, res) => {
+  try {
+    const authHeader = String(req.headers.authorization || '');
+    const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+    const decoded = token ? verifyToken(token) : null;
+
+    let targetUserId = decoded?.sub ? String(decoded.sub).trim() : '';
+    let targetEmail = decoded?.email ? String(decoded.email).trim().toLowerCase() : '';
+
+    if (!targetUserId && !targetEmail) {
+      const email = String(req.body?.email || '').trim().toLowerCase();
+      const password = String(req.body?.password || '');
+      if (!email || !password) {
+        return res.status(401).json({
+          success: false,
+          error: 'Se requiere sesión válida o correo y contraseña para eliminar la cuenta.',
+        });
+      }
+      try {
+        const user = await prisma.user.findUnique({ where: { email } });
+        if (!user || !verifyPassword(password, user.password_hash)) {
+          return res.status(401).json({ success: false, error: 'Credenciales incorrectas' });
+        }
+        targetUserId = user.id;
+        targetEmail = user.email;
+      } catch (dbErr) {
+        console.warn('[Auth] delete-account DB lookup error:', dbErr.message);
+        return res.status(503).json({ success: false, error: 'Servicio de cuentas temporalmente no disponible' });
+      }
+    }
+
+    const identifiers = Array.from(new Set([targetUserId, targetEmail].filter(Boolean)));
+    for (const key of identifiers) {
+      try { await prisma.chatLog.deleteMany({ where: { user_id: key } }); } catch {}
+      try { await prisma.encryptedBackup.deleteMany({ where: { user_id: key } }); } catch {}
+      try { await prisma.userSubscription.deleteMany({ where: { user_id: key } }); } catch {}
+      try { await prisma.aiUsage.deleteMany({ where: { user_id: key } }); } catch {}
+    }
+
+    if (targetUserId) {
+      try { await prisma.user.deleteMany({ where: { id: targetUserId } }); } catch {}
+    }
+    if (targetEmail) {
+      try { await prisma.user.deleteMany({ where: { email: targetEmail } }); } catch {}
+      emailOtpStore.delete(targetEmail);
+      verifiedEmails.delete(targetEmail);
+    }
+
+    return res.status(200).json({
+      success: true,
+      deleted: true,
+      message: 'Cuenta y datos eliminados permanentemente.',
+    });
+  } catch (err) {
+    console.error('[Auth] delete-account error:', err);
+    return res.status(500).json({ success: false, error: 'Error al eliminar la cuenta' });
+  }
+});
+
+router.resetEmailOtpStore = resetEmailOtpStore;
+router.signToken = signToken;
+router.verifyToken = verifyToken;
 module.exports = router;

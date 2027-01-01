@@ -1,0 +1,38 @@
+steps:
+  - name: gcr.io/cloud-builders/docker
+    args:
+      - build
+      - -t
+      - gcr.io/$PROJECT_ID/nexus-payment-gateway:$COMMIT_SHA
+      - -t
+      - gcr.io/$PROJECT_ID/nexus-payment-gateway:latest
+      - .
+    dir: backend
+
+  - name: gcr.io/cloud-builders/docker
+    args:
+      - push
+      - gcr.io/$PROJECT_ID/nexus-payment-gateway:$COMMIT_SHA
+
+  - name: gcr.io/cloud-builders/docker
+    args:
+      - push
+      - gcr.io/$PROJECT_ID/nexus-payment-gateway:latest
+
+  - name: gcr.io/google.com/cloudsdktool/cloud-sdk
+    entrypoint: gcloud
+    args:
+      - run
+      - deploy
+      - nexus-payment-gateway
+      - --image=gcr.io/$PROJECT_ID/nexus-payment-gateway:$COMMIT_SHA
+      - --region=us-east1
+      - --platform=managed
+      - --allow-unauthenticated
+      - --port=8080
+      - --set-env-vars=NODE_ENV=production
+      - --set-secrets=DATABASE_URL=nexus-database-url:latest,NEXUS_CLIENT_API_KEY=nexus-client-api-key:latest,NEXUS_ADMIN_API_KEY=nexus-admin-api-key:latest
+
+images:
+  - gcr.io/$PROJECT_ID/nexus-payment-gateway:$COMMIT_SHA
+  - gcr.io/$PROJECT_ID/nexus-payment-gateway:latest

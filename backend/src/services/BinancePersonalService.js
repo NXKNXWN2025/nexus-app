@@ -70,13 +70,13 @@ class BinancePersonalService {
           const txId = String(tx.transactionId || '');
           const currency = String(tx.currency || '').toUpperCase();
           const amount = parseFloat(tx.amount || '0');
-          // Solo entradas recibidas (monto positivo en USDT)
+          // Solo entradas recibidas (monto positivo en USDT) >= precio real del plan
           const refMatches =
             orderId.toLowerCase() === ref.toLowerCase() ||
             txId.toLowerCase() === ref.toLowerCase() ||
-            orderId.endsWith(ref) ||
-            txId.endsWith(ref);
-          return refMatches && currency === 'USDT' && amount >= Number(payment.amount) - 0.05;
+            (ref.length >= 6 && (orderId.endsWith(ref) || txId.endsWith(ref)));
+          const requiredUsdt = Math.max(Number(payment.amount) || 0, env.binancePlanAmountUsdt || 20) - 0.05;
+          return refMatches && currency === 'USDT' && amount >= requiredUsdt;
         });
 
         if (match) {

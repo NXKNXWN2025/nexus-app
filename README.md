@@ -1,126 +1,135 @@
-# NEXUS — Plataforma de Bienestar Emocional y Suite Clínica Psicológica (v1.0.1)
+# NEXUS — Nexus Studios
 
-**Nexus** es una aplicación móvil multiplataforma (**Android** e **iOS**) con diseño minimalista monocromático en negro y blanco, pensada para unir dos mundos en una sola experiencia clara, segura y profesional:
+Plataforma multiplataforma de **acompañamiento emocional, terapia sistémica por voz y suite clínica psicológica** (**Android** e **iOS**), diseñada con una interfaz minimalista monocromática de alto contraste en negro y blanco.
 
-1. **Espacio Personal (Plan Gratis):** acompañamiento emocional cotidiano, chat multimodal, herramientas prácticas de calma, diario emocional, resumen semanal y red de apoyo cercana, sin tecnicismos.
-2. **Espacio Profesional y Estudiantes (Plan Profesional):** suite clínica ética y estructurada basada en el **DSM-5-TR (Texto Revisado)** y la **CIE-11**, con escalas psicométricas oficiales, expedientes de pacientes, gráfica longitudinal de evolución, gestión de consulta e informes PDF con firma y registro profesional.
-
----
-
-## Descargas Oficiales (v1.0.1)
-
-| Plataforma | Archivo | Tamaño | Requisitos | Enlace directo |
-| :--- | :--- | :---: | :--- | :--- |
-| **Android** | `nexus.1.0.1.apk` | **30.34 MB** | Android 8.0+ (ARM64 / ARMv7) | [Descargar APK](https://github.com/NXKNXWN2025/nexus-app/releases/download/v1.0.1/nexus.1.0.1.apk) |
-| **Apple / iOS** | `Nexus-iOS.ipa` | **1.21 MB** | iOS 16.0+ (iPhone / iPad) | [Descargar IPA](https://github.com/NXKNXWN2025/nexus-app/releases/download/v1.0.1/Nexus-iOS.ipa) |
-
-Ver página completa del lanzamiento: **[Releases `v1.0.1`](https://github.com/NXKNXWN2025/nexus-app/releases/tag/v1.0.1)**
+- **Android ID:** `com.nexus.studios` (Kotlin · Jetpack Compose · Material 3)
+- **iOS Bundle ID:** `com.nexus.studios.ios` (Swift · SwiftUI nativo)
+- **Backend:** Node.js · Express · Prisma ORM · PostgreSQL serverless (Neon)
+- **Idiomas soportados (6):** Español, English, Deutsch, Français, Português e Italiano
 
 ---
 
-## Métodos de Instalación
+## Descargas Oficiales (v2.0.0)
 
-### Android (`nexus.1.0.1.apk`)
-1. Descarga **[nexus.1.0.1.apk](https://github.com/NXKNXWN2025/nexus-app/releases/download/v1.0.1/nexus.1.0.1.apk)** desde tu teléfono Android.
-2. Toca el archivo descargado para instalarlo. Si Android lo solicita, habilita **"Instalar aplicaciones desconocidas"** para tu navegador o gestor de archivos.
-3. Abre **Nexus**, configura tu **Huella dactilar o PIN** y completa el breve cuestionario inicial para personalizar tu experiencia.
+| Plataforma | Archivo | Requisitos | Enlace directo |
+| :--- | :--- | :--- | :--- |
+| **Android** | `nexus.2.0.0.apk` | Android 8.0+ (ARM64 / ARMv7, firma permanente) | [Descargar APK](https://github.com/NXKNXWN2025/nexus-app/releases/download/v2.0.0/nexus.2.0.0.apk) |
+| **Apple / iOS** | `Nexus-iOS.ipa` | iOS 16.0+ (iPhone) | [Descargar IPA](https://github.com/NXKNXWN2025/nexus-app/releases/download/v2.0.0/Nexus-iOS.ipa) |
 
-### Apple / iPhone — iOS (`Nexus-iOS.ipa`)
-Requiere **iOS 16.0 o superior**. Como el archivo `.ipa` se distribuye fuera de la App Store, puedes instalarlo con cualquiera de los siguientes métodos:
-
-#### Opción 1: Sideloadly (Windows o Mac — gratis, recomendado)
-1. Descarga **[Nexus-iOS.ipa](https://github.com/NXKNXWN2025/nexus-app/releases/download/v1.0.1/Nexus-iOS.ipa)** en tu computadora.
-2. Instala **Sideloadly** desde [sideloadly.io](https://sideloadly.io) y conecta tu iPhone mediante cable USB.
-3. Arrastra `Nexus-iOS.ipa` a Sideloadly, introduce tu **Apple ID** y haz clic en **Start**.
-4. En tu iPhone entra en **Ajustes → General → VPN y gestión de dispositivos** → toca tu Apple ID y selecciona **Confiar**.
-5. Abre **Nexus** desde la pantalla de inicio (incluye desbloqueo nativo con **Face ID**).
-
-#### Opción 2: AltStore / SideStore (directo en iPhone)
-1. Con **AltStore** ([altstore.io](https://altstore.io)) o **SideStore** instalado en tu iPhone, descarga `Nexus-iOS.ipa`.
-2. Abre la app, entra en **My Apps → `+`** y selecciona `Nexus-iOS.ipa` para firmarlo e instalarlo automáticamente.
-
-#### Opción 3: Apple Developer / TestFlight
-- Si cuentas con membresía de **Apple Developer**, puedes firmar `Nexus-iOS.ipa` con tu certificado de distribución para pruebas en **TestFlight** o publicación en la **App Store**.
+Ver lanzamiento completo: **[Releases `v2.0.0`](https://github.com/NXKNXWN2025/nexus-app/releases/tag/v2.0.0)**
 
 ---
 
-## Qué ofrece Nexus (v1.0.1)
+## Novedades principales
 
-### 1. Espacio Personal — Plan Gratis (`$0 / mes`)
-- **Chat multimodal inteligente:** hasta **30 mensajes cada 24 horas** y **30 archivos adjuntos al mes** (imágenes, fotos, documentos PDF y notas de voz grabadas directamente en el chat).
-- **Bienestar emocional práctico:**
-  - **Respiración guiada** con temporizador visual en vivo (4-7-8, 4-4-4-4 y 5-5).
-  - **Anclaje al presente (5-4-3-2-1)** interactivo para episodios de ansiedad o estrés agudo.
-  - **Ordenar un pensamiento:** guía estructurada de reestructuración cognitiva conectada al chat.
-  - **Red de apoyo cercana:** guarda a tus personas de confianza (psicólogo/a, pareja, familia o amigos) con acceso directo de llamada o mensaje en 1 toque.
-- **Progreso y Diario emocional:** registro diario de estado de ánimo, diario cronológico privado, **resumen emocional semanal** y **recordatorios diarios** configurables.
-- **Continuidad y control de datos:** historial persistente de conversaciones, menú contextual para guardar mensajes al diario, respaldo exportable en **JSON** y **6 idiomas completos** en tiempo real.
+### 1. Voz en Vivo Bidireccional y Mediación Terapéutica a 2 Voces (Debate)
+- **Conversación en tiempo real** con voz natural, reanudación automática de sesión, nombre de asistente **100% personalizable** (por defecto *Áurea*), título editable por sesión y **memoria continua en 3 capas** (conversación activa, memoria vectorial/local y nube).
+- **Modo Mediación y Debate a 2 Voces:**
+  - **Diferenciación vocal:** calibración acústica opcional de tu voz en **2 segundos** (centroide espectral FFT en iOS y filtros Goertzel en Android) con histéresis anti-parpadeo, más selector táctil de hablante (`Auto` · `Tú` · `<Otra persona>`) e indicadores silenciosos de turno en vivo.
+  - **Neutralidad clínica y terapia sistémica:** aborda el caso aplicando **Terapia Sistémica, EFT, Método Gottman y Comunicación No Violenta (CNV)** — validación bilateral por nombre, detección de ciclos relacionales, preguntas circulares de empatía y seguimiento continuo.
+  - **Modo Debate (escucha sin interrumpir):** permite que ambas personas debatan libremente mientras la IA observa y absorbe detonantes, emociones y argumentos (`silenceDurationMs: 1800`).
+  - **Acciones en 1 toque:** **Mediar ahora** (intervención terapéutica neutral inmediata) y **Plan del caso** (resumen estructurado y 2 micro-acuerdos concretos guardados en el historial del chat y memoria).
+  - **Historial etiquetado por hablante:** cada intervención queda registrada como `[Nombre]: ...` para dar continuidad entre sesiones.
+- **Cámara Emocional y de Gestos opcional:** apagada por defecto; cuando el usuario la activa, envía fotogramas ligeros (480px JPEG @ 55%, cada 1.5s) para observar expresiones y lenguaje corporal con una vista previa flotante monocromática (`Gestos`) y botón para voltear cámara.
+- **Visualizador reactivo GPU:** orbe fluido en **Metal** (iOS) y **AGSL/Canvas** (Android) a 60–120 fps sincronizado con bandas espectrales en tiempo real.
 
-### 2. Espacio Profesional — Plan Profesional (`$20 / mes`)
-- **Cuota profesional equilibrada:** **100 consultas cada 24 horas** en el chat multimodal, hasta **100 archivos adjuntos al mes** (fotos, PDFs y notas de voz) y hasta **30 informes PDF firmados al mes**.
-- **Suite Clínica DSM-5-TR / CIE-11 (17 módulos en Android · 16 módulos en iOS):**
-  - **Consentimiento Informado PDF:** generación instantánea con datos del paciente, confidencialidad, límites legales y firma del profesional.
-  - **Tareas Terapéuticas entre Sesiones:** biblioteca de plantillas clínicas (registro de pensamientos, exposición gradual, activación conductual, higiene del sueño y más) listas para asignar o copiar.
-  - **Protocolo Rápido de Crisis:** guía paso a paso de evaluación de riesgo, contención verbal y plan de acción inmediato.
-  - **Verificador DSM-5-TR / CIE-11** y **Examen del Estado Mental (EEM)** estructurado.
-  - **Calculadora Psicométrica y Baremos** (percentiles, puntajes T y puntajes Z).
-  - **Diseñador de Notas SOAP** con asistencia de redacción clínica.
-  - **Planificador Terapéutico**, **Plan de Seguridad (Stanley-Brown)**, **Temporizador de Sesión**, **Detector de Distorsiones Cognitivas**, **Glosario de Semiología**, **Maniobras ante Resistencia**, **Simulador de Casos** y **Flashcards de Diagnóstico Diferencial**.
-- **7 Escalas Psicométricas Oficiales:** **PHQ-9** (depresión), **GAD-7** (ansiedad), **C-SSRS** (riesgo suicida), **PCL-5** (estrés postraumático), **ISI** (insomnio), **AUDIT** (consumo de alcohol) y **ASRS** (TDAH), con cálculo automático de severidad y consentimiento informado.
-- **Expedientes de Pacientes y Gestión de Consulta:**
-  - Historias clínicas privadas, **gráfico longitudinal de evolución** con alerta automática de recaída, síntesis clínica ética asistida por IA y exportación de **informes PDF confidenciales** con folio, nombre y cédula/registro profesional.
-  - **Red Familiar y Factores Protectores** por paciente.
-  - **Control de Asistencia y Honorarios** (sesiones asistidas, inasistencias, pagos y saldos pendientes).
+### 2. Chat Multimodal y Productividad
+- **Hasta 15 archivos adjuntos por mensaje** (imágenes, fotos de cámara, PDFs, documentos y notas de voz).
+- **Presentación moderna de fotografías** sin marcos blancos, con visor a pantalla completa en negro puro.
+- **Búsqueda global** en todos los hilos y mensajes.
+- **Estado sin conexión en tiempo real** con banner y botón de **Reintentar** en 1 toque.
+- **Historial persistente** con fijado de conversaciones, renombrado y exportación/respaldo.
 
-### Comparativa de Planes
+### 3. Espacio Personal y Bienestar
+- **Respiración guiada**, **anclaje 5-4-3-2-1** y **ordenar un pensamiento** conectados al chat.
+- **Terapia interpersonal con contactos cercanos:** abre un chat dedicado para trabajar pendientes o vínculos con una persona específica.
+- **Hábitos diarios, sueño y medicación** integrados en el resumen semanal y contexto de acompañamiento.
+- **Integración nativa de salud:** **Apple HealthKit** (iOS) y **Google Health Connect** (Android).
+- **Banner automático de apoyo en crisis** en 6 idiomas con líneas de ayuda para **13 países** y acceso en 1 toque a llamada o mensaje a un contacto de confianza.
+- **Panel de progreso semanal** unificado en iOS y Android (racha de check-ins, gráfica de 7 días y hábitos).
 
-| Característica | Gratis · Personal (`$0 / mes`) | Plan Profesional (`$20 / mes`) |
-| :--- | :---: | :---: |
-| Espacio Personal completo (Bienestar, Diario, Resumen y Red de apoyo) | Incluido | Incluido |
-| Consultas en el chat multimodal cada 24 horas | **30** | **100** |
-| Archivos adjuntos al mes (fotos, PDFs y notas de voz) | **30 / mes** | **100 / mes** |
-| Suite Profesional DSM-5-TR / CIE-11 completa | — | **Incluido** |
-| 7 Escalas Psicométricas Oficiales | — | **Incluido** |
-| Expedientes, evolución longitudinal, red familiar y asistencia/honorarios | — | **Incluido** |
-| Informes PDF confidenciales firmados y Consentimiento Informado PDF | — | **Hasta 30 / mes** |
-| Prueba gratuita de 7 días (cupón `nexus2727`) | — | **Disponible** |
+### 4. Espacio Profesional y Estudiantes (DSM-5-TR / CIE-11)
+- **Suite clínica modular** con **notas SOAP**, verificador DSM-5-TR / CIE-11, Examen del Estado Mental, calculadora psicométrica (percentiles, T y Z), plan de seguridad Stanley-Brown, planificador terapéutico, detector de distorsiones cognitivas, glosario de semiología, maniobras ante resistencia, simulador de casos y flashcards de diagnóstico diferencial.
+- **7 escalas psicométricas oficiales:** `PHQ-9`, `GAD-7`, `C-SSRS`, `PCL-5`, `ISI`, `AUDIT` y `ASRS`.
+- **Expedientes y gestión de consulta:** evolución longitudinal, red familiar, control de asistencia/honorarios y **generación de informes y consentimientos en PDF** firmados.
 
-- **Activación automatizada del Plan Profesional:** verificación en línea mediante **Binance Pay** y **Pago Móvil (Bancaribe)** con cálculo automático en bolívares a tasa euro oficial en vivo.
+### 5. Seguridad, Pagos y Distribución Continua
+- **Cifrado y privacidad:** SQLCipher (AES-256) y `EncryptedSharedPreferences` en Android; Keychain + `LocalAuthentication` (**Face ID / Huella / PIN**) en iOS; **sincronización en la nube cifrada extremo a extremo (AES-256-GCM)**.
+- **Gestión de cuenta:** verificación por correo OTP (con bloqueo tras 5 intentos fallidos) y **eliminación definitiva de cuenta** respetando el registro antifraude de cupones.
+- **Cupones promocionales de uso único:** validación server-side por cuenta normalizada e identificador de hardware (`Keychain` / `ANDROID_ID`) con protección contra condiciones de carrera (`P2002`).
+- **Pagos endurecidos (Binance Pay y Pago Móvil):** validación de monto mínimo en servidor, rechazo de referencias duplicadas (`HTTP 409`), acumulación de días al renovar, auto-sondeo en vivo, **comprobantes PDF monocromáticos bajo demanda** y notificaciones por correo automatizadas.
+- **Telemetría de fallos sin PII:** reporte sanitizado de errores críticos (`POST /api/telemetry/crash`).
+- **Actualización obligatoria y en sitio:** puerta de versión (`GET /api/app/version`) con firma permanente de Android (`nexus-release.jks`) para instalar nuevas versiones encima de la anterior sin perder datos.
 
 ---
 
-## Tecnologías y Arquitectura
+## Arquitectura del repositorio
 
-### Aplicación Android (Nativa)
-- **Lenguaje y UI:** Kotlin, Jetpack Compose, Material 3 (sistema monocromático Obsidian Black & White).
-- **Persistencia y Cifrado:** Room Database + **SQLCipher (AES-256)**, EncryptedSharedPreferences y Android Keystore.
-- **Seguridad Biométrica:** Android `BiometricPrompt` (Huella dactilar + PIN nativo).
-- **Red y Tareas en Segundo Plano:** Retrofit 2, OkHttp (cliente singleton optimizado), Kotlin Coroutines & StateFlow, WorkManager.
-- **Exportación y Multimedia:** Generador nativo de PDFs clínicos, grabación directa de notas de voz y procesamiento multimodal de imágenes y PDFs.
-
-### Aplicación iOS (Nativa)
-- **Lenguaje y UI:** Swift 5.9 y SwiftUI puro (sin frameworks híbridos ni WebViews).
-- **Seguridad Biométrica:** `LocalAuthentication` con **Face ID** nativo.
-- **Multimedia y Documentos:** `AVFoundation` (notas de voz), `PhotosUI` y `UniformTypeIdentifiers` (imágenes y documentos PDF), `UIGraphicsPDFRenderer` (generación nativa de informes y consentimientos en PDF).
-- **Experiencia Apple:** Respuesta háptica nativa (`UIImpactFeedbackGenerator` / `UINotificationFeedbackGenerator`) y notificaciones locales (`UserNotifications`).
-
-### Backend e Infraestructura Cloud (24/7)
-- **Servidor:** Node.js + Express con limitación de peticiones (*rate limiting*) y arquitectura REST segura.
-- **Base de Datos:** PostgreSQL serverless en **Neon** gestionada con **Prisma ORM**.
-- **Despliegue y Automatización:** Hosting continuo 24/7 en la nube, motor de IA multimodal propio vía API REST, sincronización de suscripciones y validación automatizada de pagos.
-- **Internacionalización:** Soporte completo en **6 idiomas** (Español, English, Deutsch, Français, Português e Italiano).
-
----
-
-## Optimización y Rendimiento
-
-- **Reducción del 65.7% en Android:** el paquete de distribución se optimizó de **88.4 MB → 30.34 MB** aplicando **R8 code shrinking**, eliminación de recursos sin uso (*resource shrinking*) y empaquetado limpio orientado a dispositivos reales (`arm64-v8a` y `armeabi-v7a`), manteniendo estabilidad total sin cierres inesperados.
-- **Huella ultraligera en iOS:** al desarrollarse 100% en **SwiftUI nativo**, el instalador `Nexus-iOS.ipa` pesa apenas **1.21 MB**, con arranque instantáneo y consumo mínimo de memoria y batería.
-- **Eficiencia de red:** cliente HTTP centralizado, control de cuotas en servidor, persistencia local instantánea y cero rastreadores publicitarios de terceros.
+```text
+nexus/
+├── app/                         # App Android nativa (Kotlin, Jetpack Compose, Room/SQLCipher)
+│   ├── src/main/java/com/example/
+│   │   ├── ai/                  # LiveAudioEngine, GeminiLiveClient, ChatViewModel, NexusAiRepository
+│   │   ├── billing/             # Suscripción, cupones y pagos
+│   │   ├── clinical/            # Hábitos, Health Connect, crisis, memoria clínica, suite DSM-5-TR
+│   │   ├── ui/                  # Pantallas Compose monocromáticas e i18n (6 idiomas)
+│   │   └── util/                # CloudSync AES-256-GCM, CrashReporter, PDF receipts, notificaciones
+│   └── src/test/                # Pruebas unitarias JUnit
+├── ios/NexusIOS/                # App iOS nativa (SwiftUI, AVFoundation, Accelerate/vDSP, Metal)
+│   ├── NexusLiveVoiceManager.swift  # Audio live bidireccional, FFT, calibración vocal y mediación 2 voces
+│   ├── NexusAPIClient.swift         # Cliente REST y live-token
+│   ├── NexusProAndPlansView.swift   # Planes, pagos con auto-polling y recibos PDF lazy
+│   ├── NexusWellnessView.swift      # Hábitos, HealthKit, progreso semanal y crisis
+│   └── ContentView.swift            # Chat multimodal, búsqueda global y navegación
+├── backend/                     # API Node.js + Express + Prisma (Neon PostgreSQL)
+│   ├── src/routes/              # aiRoutes, paymentRoutes, authRoutes, backupRoutes, telemetryRoutes
+│   ├── src/services/            # aiProxyService, PromoService, EmailNotificationService, ChatHistoryService
+│   └── src/tests/               # Suite Jest (8 suites)
+├── docs/                        # Sitio web y páginas legales (GitHub Pages)
+└── .github/workflows/           # CI/CD: release_apk, build-ios-ipa, deploy-pages, keep-alive-render
+```
 
 ---
 
-## Privacidad y Aviso Ético Clínico
+## Variables de entorno del backend
 
-- Los diarios personales, expedientes de pacientes, notas clínicas y contactos de apoyo se almacenan **cifrados localmente en tu dispositivo** y puedes exportar un respaldo completo en formato JSON cuando lo desees.
-- **Aviso importante:** Nexus es una herramienta de bienestar personal, documentación y apoyo orientativo para profesionales y estudiantes de psicología. **No sustituye** el criterio clínico profesional, el diagnóstico médico, la psicoterapia presencial ni los servicios de emergencia.
+Configura estas variables en tu entorno de servidor (nunca subas valores reales al repositorio):
+
+| Variable | Propósito |
+| :--- | :--- |
+| `DATABASE_URL` | Cadena de conexión PostgreSQL (Neon) |
+| `GEMINI_API_KEY` | Clave para chat multimodal y tokens efímeros de voz en vivo |
+| `OPENROUTER_API_KEY` / `GROQ_API_KEY` | Proveedores de respaldo opcionales |
+| `NEXUS_ADMIN_API_KEY` | Token administrativo para endpoints protegidos |
+| `BINANCE_PLAN_AMOUNT_USDT` / `MIN_PAGOMOVIL_BS_AMOUNT` | Montos mínimos validados en servidor |
+| `RESEND_API_KEY` / `SMTP_USER` / `SMTP_PASSWORD` | Envío de OTP y comprobantes/alertas de pago |
+| `IMAP_USER` / `IMAP_PASSWORD` | Verificación automática de pagos por correo |
+| `APP_MIN_VERSION_CODE` / `APP_LATEST_VERSION` | Control de puerta de actualización obligatoria |
+
+---
+
+## Desarrollo y pruebas locales
+
+### Backend (Jest)
+```bash
+npm --prefix backend test
+```
+
+### Android (Kotlin + JUnit)
+```bash
+gradle compileDebugKotlin testDebugUnitTest --offline --no-daemon --console=plain
+```
+
+### Distribución y páginas web
+- **GitHub Releases:** compilación firmada de APK e IPA mediante `.github/workflows/release_apk.yml` y `.github/workflows/build-ios-ipa.yml`.
+- **Sitio informativo y legal:** `docs/index.html`, `docs/privacy.html` y `docs/terms.html` desplegados automáticamente con GitHub Pages.
+- **Keep-Alive:** ping programado al backend cada 14 minutos (`.github/workflows/keep-alive-render.yml`).
+
+---
+
+## Privacidad y aviso ético
+
+- Los diarios personales, notas clínicas, expedientes y recuerdos se almacenan protegidos en el dispositivo y pueden sincronizarse con cifrado **AES-256-GCM**.
+- **Aviso importante:** Nexus es una herramienta de acompañamiento emocional, mediación orientativa y apoyo documental para profesionales y estudiantes de psicología. **No sustituye** la evaluación clínica presencial, el diagnóstico médico, la psicoterapia formal ni los servicios de emergencia.
+
+© **Nexus Studios**

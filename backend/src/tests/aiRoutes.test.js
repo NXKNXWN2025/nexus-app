@@ -163,5 +163,117 @@ describe('AI Proxy Routes (/api/ai)', () => {
       sentBody.bidiGenerateContentSetup.generationConfig.speechConfig.voiceConfig.prebuiltVoiceConfig.voiceName
     ).toBe('Aoede');
     expect(sentBody.bidiGenerateContentSetup.systemInstruction.parts[0].text).toContain('Áurea');
+    expect(sentBody.bidiGenerateContentSetup.contextWindowCompression).toEqual({ slidingWindow: {} });
+    expect(sentBody.bidiGenerateContentSetup.sessionResumption).toEqual({});
+    expect(sentBody.bidiGenerateContentSetup.realtimeInputConfig.automaticActivityDetection.silenceDurationMs).toBe(650);
+  });
+
+  test('POST /api/ai/live-token soporta nombre de IA personalizado, memoria y resumeHandle sin doble cuota', async () => {
+    axios.post.mockResolvedValue({
+      data: { name: 'authTokens/ephemeral-sofia-456' },
+    });
+
+    const first = await request(app)
+      .post('/api/ai/live-token')
+      .send({
+        userId: 'user-sofia-1',
+        language: 'es',
+        userName: 'Elena',
+        assistantName: 'Sofía',
+        sessionTitle: 'Estrés laboral',
+        memoryContext: '- Le ayuda caminar por las tardes.',
+      });
+
+    expect(first.status).toBe(200);
+    expect(first.body.persona).toBe('Sofía');
+    expect(first.body.quota.used).toBe(1);
+    const firstBody = axios.post.mock.calls[0][1];
+    expect(firstBody.bidiGenerateContentSetup.systemInstruction.parts[0].text).toContain('Sofía');
+    expect(firstBody.bidiGenerateContentSetup.systemInstruction.parts[0].text).toContain('Estrés laboral');
+    expect(firstBody.bidiGenerateContentSetup.systemInstruction.parts[0].text).toContain('caminar por las tardes');
+
+    const resumed = await request(app)
+      .post('/api/ai/live-token')
+      .send({
+        userId: 'user-sofia-1',
+        assistantName: 'Sofía',
+        resumeHandle: 'handle-xyz-999',
+      });
+
+    expect(resumed.status).toBe(200);
+    expect(resumed.body.quota.used).toBe(1);
+    const resumedBody = axios.post.mock.calls[1][1];
+    expect(resumedBody.bidiGenerateContentSetup.sessionResumption).toEqual({ handle: 'handle-xyz-999' });
+  });
+
+  test('POST /api/ai/live-turn guarda el turno de voz y devuelve 200 ok', async () => {
+    const res = await request(app)
+      .post('/api/ai/live-turn')
+      .send({
+        userId: 'user-sofia-1',
+        sessionTitle: 'Estrés laboral',
+        userMessage: 'Hoy dormí mejor.',
+        assistantReply: 'Me alegra mucho escucharlo. ¿Qué crees que te ayudó anoche?',
+      });
+
+    expect(res.status).toBe(200);
+    expect(res.body.ok).toBe(true);
+  });
+
+  test('POST /api/ai/live-token configura mediación clínica a 2 voces con silenceDurationMs 1150', async () => {
+    axios.post.mockResolvedValueOnce({
+      data: { name: 'authTokens/ephemeral-mediation-1' },
+    });
+
+    const res = await request(app)
+      .post('/api/ai/live-token')
+      .send({
+        userId: 'user-mediation-1',
+        userName: 'Jhon',
+        assistantName: 'Áurea',
+        sessionMode: 'mediation',
+        otherPersonName: 'Camila',
+        relationshipContext: 'Pareja',
+        debateListenMode: false,
+      });
+
+    expect(res.status).toBe(200);
+    expect(res.body.sessionMode).toBe('mediation');
+    const sentBody = axios.post.mock.calls[0][1];
+    expect(sentBody.bidiGenerateContentSetup.realtimeInputConfig.automaticActivityDetection.silenceDurationMs).toBe(1150);
+    const prompt = sentBody.bidiGenerateContentSetup.systemInstruction.parts[0].text;
+    expect(prompt).toContain('Jhon');
+    expect(prompt).toContain('Camila');
+    expect(prompt).toContain('Pareja');
+    expect(prompt).toContain('Neutralidad clínica absoluta');
+    expect(prompt).toContain('Terapia Sistémica');
+  });
+
+  test('POST /api/ai/live-token en modo debate silencioso usa silenceDurationMs 1800 y regla de escucha activa', async () => {
+    axios.post.mockResolvedValueOnce({
+      data: { name: 'authTokens/ephemeral-debate-1' },
+    });
+
+    const res = await request(app)
+      .post('/api/ai/live-token')
+      .send({
+        userId: 'user-debate-1',
+        userName: 'Ana',
+        assistantName: 'Sofía',
+        sessionMode: 'mediation',
+        otherPersonName: 'Luis',
+        relationshipContext: 'Socio/a',
+        debateListenMode: true,
+      });
+
+    expect(res.status).toBe(200);
+    expect(res.body.sessionMode).toBe('mediation');
+    const sentBody = axios.post.mock.calls[0][1];
+    expect(sentBody.bidiGenerateContentSetup.realtimeInputConfig.automaticActivityDetection.silenceDurationMs).toBe(1800);
+    const prompt = sentBody.bidiGenerateContentSetup.systemInstruction.parts[0].text;
+    expect(prompt).toContain('Regla de Debate / Escucha Activa ACTIVA');
+    expect(prompt).toContain('SIN interrumpirlos');
+    expect(prompt).toContain('Ana');
+    expect(prompt).toContain('Luis');
   });
 });

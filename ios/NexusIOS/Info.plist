@@ -17,9 +17,9 @@
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
-    <string>1.0.1</string>
+    <string>2.0.0</string>
     <key>CFBundleVersion</key>
-    <string>12</string>
+    <string>13</string>
     <key>LSRequiresIPhoneOS</key>
     <true/>
     <key>NSFaceIDUsageDescription</key>
@@ -32,11 +32,10 @@
     <string>Nexus utiliza el micrófono solo cuando grabas una nota de voz en el chat.</string>
     <key>NSContactsUsageDescription</key>
     <string>Nexus accede al contacto que selecciones para añadirlo a tu red de apoyo cercana.</string>
-    <key>NSAppTransportSecurity</key>
-    <dict>
-        <key>NSAllowsArbitraryLoads</key>
-        <true/>
-    </dict>
+    <key>NSCameraUsageDescription</key>
+    <string>Nexus usa tu cámara solo si activas la visión emocional opcional en el chat en vivo para observar expresiones y gestos.</string>
+    <key>NSHealthShareUsageDescription</key>
+    <string>Nexus lee opcionalmente datos de sueño, frecuencia cardíaca y actividad para adaptar tus recomendaciones de bienestar.</string>
     <key>UIApplicationSceneManifest</key>
     <dict>
         <key>UIApplicationSupportsMultipleScenes</key>

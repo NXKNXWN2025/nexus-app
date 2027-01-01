@@ -32,4 +32,14 @@ describe('EmailParserService (Bancaribe Pago Móvil)', () => {
     const replayMatch = emailParser.consumeMatchingRecentEmail('74393870', 4800);
     expect(replayMatch).toBeNull();
   });
+
+  test('rechaza montos faltantes (null) y sufijos cortos menores a 6 dígitos', () => {
+    expect(emailParser.amountsMatch(4800, null)).toBe(false);
+    expect(emailParser.amountsMatch(null, 4800)).toBe(false);
+    expect(emailParser.amountsMatch(4800, 0)).toBe(false);
+
+    expect(emailParser.referencesMatch('74393870', '3870')).toBe(false);
+    expect(emailParser.referencesMatch('74393870', '393870')).toBe(true);
+    expect(emailParser.referencesMatch('1234', '1234')).toBe(true);
+  });
 });

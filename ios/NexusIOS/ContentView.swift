@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import PhotosUI
 import UniformTypeIdentifiers
 import LocalAuthentication
@@ -121,6 +122,7 @@ struct ContentView: View {
     @State private var showAuthSheet = false
     @State private var showDeluxePaywall = false
     @State private var pendingChatPrompt: String? = nil
+    @State private var updateBannerDismissed = false
 
     var body: some View {
         ZStack {
@@ -142,7 +144,46 @@ struct ContentView: View {
                     }
                 }
             } else {
-                TabView(selection: $selectedTab) {
+                ZStack {
+                VStack(spacing: 0) {
+                    if let newVer = api.availableUpdateVersion, !updateBannerDismissed {
+                        HStack(spacing: 10) {
+                            Image(systemName: "arrow.down.circle.fill")
+                                .foregroundColor(.black)
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(tr(api.appLanguage, "Nueva versión \(newVer) disponible", "Version \(newVer) available", "Version \(newVer) verfügbar", "Version \(newVer) disponible", "Versão \(newVer) disponível", "Versione \(newVer) disponibile"))
+                                    .font(.caption.bold())
+                                    .foregroundColor(.black)
+                                if let notes = api.availableUpdateNotes, !notes.isEmpty {
+                                    Text(notes)
+                                        .font(.caption2)
+                                        .foregroundColor(Color(white: 0.25))
+                                        .lineLimit(1)
+                                }
+                            }
+                            Spacer()
+                            if let urlStr = api.availableUpdateUrl, let url = URL(string: urlStr) {
+                                Button(tr(api.appLanguage, "Actualizar", "Update", "Aktualisieren", "Mettre à jour", "Atualizar", "Aggiorna")) {
+                                    UIApplication.shared.open(url)
+                                }
+                                .font(.caption.bold())
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 5)
+                                .background(Color.black)
+                                .foregroundColor(.white)
+                                .cornerRadius(8)
+                            }
+                            Button(action: { updateBannerDismissed = true }) {
+                                Image(systemName: "xmark")
+                                    .font(.caption2.bold())
+                                    .foregroundColor(.black)
+                            }
+                        }
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 9)
+                        .background(Color.white)
+                    }
+                    TabView(selection: $selectedTab) {
                     NexusChatView(
                         isProfessional: $isProfessionalMode,
                         pendingPrompt: $pendingChatPrompt,
@@ -190,6 +231,7 @@ struct ContentView: View {
                     .tag(3)
                 }
                 .tint(.white)
+                }
                 .simultaneousGesture(
                     DragGesture(minimumDistance: 28, coordinateSpace: .local)
                         .onEnded { value in
@@ -232,8 +274,122 @@ struct ContentView: View {
                     // Auto-sincronización silenciosa con Neon al abrir la app
                     _ = await api.syncSubscription()
                 }
+                if api.forceUpdateRequired, let latest = api.availableUpdateVersion {
+                    NexusForceUpdateView(latestVersion: latest)
+                }
+                }
             }
         }
+    }
+}
+
+struct NexusForceUpdateView: View {
+    @EnvironmentObject var api: NexusAPIClient
+    let latestVersion: String
+
+    private var currentVersion: String {
+        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "1.0.1"
+    }
+
+    var body: some View {
+        ZStack {
+            Color.black.ignoresSafeArea()
+            VStack(spacing: 22) {
+                Spacer()
+                Image(systemName: "arrow.down.app.fill")
+                    .font(.system(size: 56))
+                    .foregroundColor(.white)
+
+                VStack(spacing: 8) {
+                    Text(tr(
+                        api.appLanguage,
+                        "Actualización obligatoria",
+                        "Update required",
+                        "Update erforderlich",
+                        "Mise à jour obligatoire",
+                        "Atualização obrigatória",
+                        "Aggiornamento obbligatorio"
+                    ))
+                    .font(.title2.bold())
+                    .foregroundColor(.white)
+
+                    Text("v\(currentVersion)  →  v\(latestVersion)")
+                        .font(.caption.bold())
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 5)
+                        .background(Color.white.opacity(0.14))
+                        .foregroundColor(.white)
+                        .clipShape(Capsule())
+                }
+
+                if let notes = api.availableUpdateNotes, !notes.isEmpty {
+                    Text(notes)
+                        .font(.subheadline)
+                        .foregroundColor(Color(white: 0.78))
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal, 28)
+                } else {
+                    Text(tr(
+                        api.appLanguage,
+                        "Para seguir usando Nexus con seguridad y tus datos al día, instala la versión más reciente desde el repositorio oficial.",
+                        "To keep using Nexus safely, please install the latest version from the official repository.",
+                        "Bitte installiere die neueste Version aus dem offiziellen Repository.",
+                        "Installez la dernière version depuis le dépôt officiel pour continuer.",
+                        "Instale a versão mais recente no repositório oficial para continuar.",
+                        "Installa l'ultima versione dal repository ufficiale per continuare."
+                    ))
+                    .font(.subheadline)
+                    .foregroundColor(Color(white: 0.78))
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 28)
+                }
+
+                Spacer()
+
+                VStack(spacing: 12) {
+                    Button(action: {
+                        let rawUrl = api.availableUpdateUrl ?? "https://github.com/NXKNXWN2025/nexus-app/releases/latest"
+                        if let url = URL(string: rawUrl) {
+                            UIApplication.shared.open(url)
+                        }
+                    }) {
+                        Text(tr(
+                            api.appLanguage,
+                            "Actualizar ahora",
+                            "Update now",
+                            "Jetzt aktualisieren",
+                            "Mettre à jour",
+                            "Atualizar agora",
+                            "Aggiorna ora"
+                        ))
+                        .font(.headline)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 15)
+                        .background(Color.white)
+                        .foregroundColor(.black)
+                        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    }
+
+                    Button(action: { api.checkForAppUpdate() }) {
+                        Text(tr(
+                            api.appLanguage,
+                            "Comprobar de nuevo",
+                            "Check again",
+                            "Erneut prüfen",
+                            "Vérifier à nouveau",
+                            "Verificar novamente",
+                            "Controlla di nuovo"
+                        ))
+                        .font(.subheadline)
+                        .foregroundColor(Color(white: 0.7))
+                        .padding(.vertical, 8)
+                    }
+                }
+                .padding(.horizontal, 24)
+                .padding(.bottom, 32)
+            }
+        }
+        .interactiveDismissDisabled(true)
     }
 }
 
@@ -399,7 +555,10 @@ struct NexusChatView: View {
     @Binding var pendingPrompt: String?
     var onRequestProfessionalUpgrade: () -> Void
 
-    @State private var messages: [ChatBubbleItem] = ChatHistoryStore.load()
+    @State private var threads: [ChatThreadItem] = []
+    @State private var activeThreadId: UUID = UUID()
+    @State private var messages: [ChatBubbleItem] = []
+    @State private var showThreadsSheet = false
     @State private var inputText: String = ""
     @State private var isSending: Bool = false
     @State private var streamingMessageId: UUID? = nil
@@ -409,8 +568,14 @@ struct NexusChatView: View {
     @State private var showClearConfirm = false
     @State private var showAttachmentLimitAlert = false
     @State private var showAureaVoice = false
+    @State private var liveSessionThreadId: UUID? = nil
+    @State private var liveInitialTitle: String = "Sesión de voz"
+    @State private var liveInitialHistory: [(role: String, text: String)] = []
     @State private var mediaErrorMessage: String? = nil
     @State private var pendingAttachments: [PendingAttachment] = []
+    @State private var showCrisisBanner = false
+    @State private var fullscreenPreviewImage: UIImage? = nil
+    @ObservedObject private var networkMonitor = NexusNetworkMonitor.shared
     @FocusState private var isInputFocused: Bool
     @StateObject private var voiceRecorder = VoiceNoteRecorder()
 
@@ -433,6 +598,28 @@ struct NexusChatView: View {
             VStack(spacing: 0) {
                 chatHeaderBar
                 Divider().background(Color(white: 0.16))
+                if !networkMonitor.isOnline {
+                    HStack(spacing: 8) {
+                        Image(systemName: "wifi.slash")
+                            .font(.caption.bold())
+                            .foregroundColor(.black)
+                        Text(tr(api.appLanguage, "Sin conexión a internet. Los mensajes se enviarán al reconectar.", "No internet connection. Reconnect to send messages.", "Keine Internetverbindung.", "Hors ligne.", "Sem conexão com a internet.", "Nessuna connessione."))
+                            .font(.caption2.bold())
+                            .foregroundColor(.black)
+                            .lineLimit(1)
+                        Spacer()
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 7)
+                    .background(Color.white)
+                }
+                if showCrisisBanner {
+                    NexusCrisisBannerView {
+                        showCrisisBanner = false
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.top, 8)
+                }
                 chatScrollArea
                 if !pendingAttachments.isEmpty && !voiceRecorder.isRecording {
                     pendingAttachmentsBar
@@ -460,27 +647,43 @@ struct NexusChatView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
+                    HStack(spacing: 10) {
+                        Button(action: {
+                            isInputFocused = false
+                            showThreadsSheet = true
+                        }) {
+                            Image(systemName: "line.3.horizontal")
+                                .font(.system(size: 16, weight: .medium))
+                                .foregroundColor(.white)
+                        }
+                        .accessibilityLabel(tr(api.appLanguage, "Historial de chats", "Chat history", "Chatverlauf", "Historique", "Histórico", "Cronologia"))
+
+                        Button(action: {
+                            isInputFocused = false
+                            NexusHaptics.light()
+                            prepareAndOpenLiveVoice()
+                        }) {
+                            HStack(spacing: 4) {
+                                Image(systemName: "waveform.circle")
+                                    .font(.system(size: 15, weight: .medium))
+                                Text(api.aiAssistantName)
+                                    .font(.caption.weight(.semibold))
+                                    .lineLimit(1)
+                            }
+                            .foregroundColor(.white)
+                        }
+                        .accessibilityLabel(api.aiAssistantName)
+                    }
+                }
+                ToolbarItem(placement: .topBarTrailing) {
                     Button(action: {
                         isInputFocused = false
-                        NexusHaptics.light()
-                        showAureaVoice = true
+                        startNewThread(isLive: false)
                     }) {
-                        HStack(spacing: 4) {
-                            Image(systemName: "waveform.circle")
-                                .font(.system(size: 16, weight: .medium))
-                            Text("Áurea")
-                                .font(.caption.weight(.semibold))
-                        }
-                        .foregroundColor(.white)
+                        Image(systemName: "square.and.pencil")
+                            .foregroundColor(.white)
                     }
-                    .accessibilityLabel("Hablar con Áurea")
-                }
-                if !messages.isEmpty {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Button(action: { showClearConfirm = true }) {
-                            Image(systemName: "square.and.pencil").foregroundColor(.white)
-                        }
-                    }
+                    .accessibilityLabel(tr(api.appLanguage, "Nueva conversación", "New chat", "Neuer Chat", "Nouvelle discussion", "Nova conversa", "Nuova chat"))
                 }
                 ToolbarItemGroup(placement: .keyboard) {
                     Spacer()
@@ -490,13 +693,56 @@ struct NexusChatView: View {
                     }
                 }
             }
+            .sheet(isPresented: $showThreadsSheet) {
+                ChatThreadsSheetView(
+                    threads: $threads,
+                    activeThreadId: activeThreadId,
+                    onSelect: { selected in
+                        selectThread(selected.id)
+                        showThreadsSheet = false
+                    },
+                    onNewChat: {
+                        startNewThread(isLive: false)
+                        showThreadsSheet = false
+                    },
+                    onNewLiveChat: { customTitle in
+                        let newLive = startNewThread(isLive: true, customTitle: customTitle)
+                        showThreadsSheet = false
+                        liveSessionThreadId = newLive.id
+                        liveInitialTitle = newLive.title
+                        liveInitialHistory = []
+                        showAureaVoice = true
+                    },
+                    onRename: { id, newTitle in
+                        renameThread(id: id, to: newTitle)
+                    },
+                    onTogglePin: { id in
+                        togglePinThread(id: id)
+                    },
+                    onDelete: { id in
+                        deleteThread(id: id)
+                    }
+                )
+            }
             .fullScreenCover(isPresented: $showAureaVoice) {
-                AureaLiveVoiceView()
+                AureaLiveVoiceView(
+                    initialTitle: liveInitialTitle,
+                    initialHistory: liveInitialHistory,
+                    onTitleChanged: { newTitle in
+                        if let tid = liveSessionThreadId {
+                            renameThread(id: tid, to: newTitle)
+                        }
+                    },
+                    onTurnCommitted: { userText, aiText in
+                        if let tid = liveSessionThreadId {
+                            appendLiveTurn(threadId: tid, userText: userText, aiText: aiText)
+                        }
+                    }
+                )
             }
             .alert(tr(api.appLanguage, "¿Nueva conversación?", "Start new chat?", "Neuer Chat?", "Nouvelle discussion ?", "Nova conversa?", "Nuova chat?"), isPresented: $showClearConfirm) {
-                Button(tr(api.appLanguage, "Borrar chat actual", "Clear current chat", "Chat löschen", "Effacer le chat", "Limpar chat", "Cancella chat"), role: .destructive) {
-                    messages.removeAll()
-                    ChatHistoryStore.clear()
+                Button(tr(api.appLanguage, "Crear nuevo chat", "New chat", "Neuer Chat", "Nouveau chat", "Novo chat", "Nuova chat")) {
+                    startNewThread(isLive: false)
                 }
                 Button(tr(api.appLanguage, "Cancelar", "Cancel", "Abbrechen", "Annuler", "Cancelar", "Annulla"), role: .cancel) {}
             }
@@ -525,21 +771,54 @@ struct NexusChatView: View {
                 Text(mediaErrorMessage ?? "")
             }
             .onAppear {
-                if messages.isEmpty {
-                    messages = ChatHistoryStore.load()
-                }
+                bootstrapThreadsIfNeeded()
             }
             .onReceive(NotificationCenter.default.publisher(for: .nexusClearChatHistory)) { _ in
-                messages.removeAll()
+                let fresh = ChatThreadStore.clearAll()
+                threads = [fresh]
+                activeThreadId = fresh.id
+                messages = []
                 streamingMessageId = nil
+            }
+            .onReceive(NotificationCenter.default.publisher(for: Notification.Name("NexusCloudSyncRestored"))) { _ in
+                let loaded = ChatThreadStore.loadThreads()
+                threads = loaded
+                let restoredId = ChatThreadStore.loadActiveThreadId(from: loaded)
+                activeThreadId = restoredId
+                messages = loaded.first(where: { $0.id == restoredId })?.messages ?? []
+                streamingMessageId = nil
+            }
+            .fullScreenCover(isPresented: Binding(
+                get: { fullscreenPreviewImage != nil },
+                set: { if !$0 { fullscreenPreviewImage = nil } }
+            )) {
+                ZStack(alignment: .topTrailing) {
+                    Color.black.ignoresSafeArea()
+                    if let img = fullscreenPreviewImage {
+                        Image(uiImage: img)
+                            .resizable()
+                            .scaledToFit()
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    }
+                    Button(action: { fullscreenPreviewImage = nil }) {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 15, weight: .bold))
+                            .foregroundColor(.white)
+                            .frame(width: 38, height: 38)
+                            .background(Color.white.opacity(0.16))
+                            .clipShape(Circle())
+                    }
+                    .padding(20)
+                }
             }
             .onChange(of: pendingPrompt) { prompt in
                 if let p = prompt, !p.isEmpty {
                     pendingPrompt = nil
                     if p.hasPrefix("__THERAPY_OPEN__:") {
                         let opening = String(p.dropFirst("__THERAPY_OPEN__:".count))
+                        let therapyThread = startNewThread(isLive: false, customTitle: tr(api.appLanguage, "Espacio terapéutico", "Therapy space", "Therapieraum", "Espace thérapie", "Espaço terapêutico", "Spazio terapia"))
                         messages = [ChatBubbleItem(isUser: false, text: opening, hasImage: false)]
-                        ChatHistoryStore.save(messages)
+                        syncCurrentMessagesToActiveThread(threadIdOverride: therapyThread.id)
                     } else {
                         inputText = p
                         send()
@@ -676,45 +955,67 @@ struct NexusChatView: View {
 
     @ViewBuilder
     private func chatMessageThumbnails(_ thumbs: [Data]) -> some View {
-        if thumbs.count == 1, let uiImg = UIImage(data: thumbs[0]) {
+        if thumbs.count == 1, let uiImg = NexusImageCache.image(for: thumbs[0]) {
             Image(uiImage: uiImg)
                 .resizable()
-                .scaledToFit()
-                .frame(maxWidth: 240, maxHeight: 240)
-                .cornerRadius(12)
+                .scaledToFill()
+                .frame(minWidth: 160, maxWidth: 250, maxHeight: 280)
+                .clipped()
+                .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 18, style: .continuous)
+                        .stroke(Color.white.opacity(0.14), lineWidth: 1)
+                )
+                .onTapGesture {
+                    fullscreenPreviewImage = uiImg
+                }
         } else if thumbs.count >= 5 {
             LazyVGrid(
                 columns: [
-                    GridItem(.fixed(76), spacing: 5),
-                    GridItem(.fixed(76), spacing: 5),
-                    GridItem(.fixed(76), spacing: 5)
+                    GridItem(.fixed(78), spacing: 4),
+                    GridItem(.fixed(78), spacing: 4),
+                    GridItem(.fixed(78), spacing: 4)
                 ],
-                spacing: 5
+                spacing: 4
             ) {
                 ForEach(Array(thumbs.enumerated()), id: \.offset) { _, data in
-                    if let uiImg = UIImage(data: data) {
+                    if let uiImg = NexusImageCache.image(for: data) {
                         Image(uiImage: uiImg)
                             .resizable()
                             .scaledToFill()
-                            .frame(width: 76, height: 76)
+                            .frame(width: 78, height: 78)
                             .clipped()
-                            .cornerRadius(8)
+                            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                    .stroke(Color.white.opacity(0.12), lineWidth: 0.8)
+                            )
+                            .onTapGesture {
+                                fullscreenPreviewImage = uiImg
+                            }
                     }
                 }
             }
         } else {
             LazyVGrid(
-                columns: [GridItem(.fixed(110), spacing: 6), GridItem(.fixed(110), spacing: 6)],
-                spacing: 6
+                columns: [GridItem(.fixed(116), spacing: 4), GridItem(.fixed(116), spacing: 4)],
+                spacing: 4
             ) {
                 ForEach(Array(thumbs.enumerated()), id: \.offset) { _, data in
-                    if let uiImg = UIImage(data: data) {
+                    if let uiImg = NexusImageCache.image(for: data) {
                         Image(uiImage: uiImg)
                             .resizable()
                             .scaledToFill()
-                            .frame(width: 110, height: 110)
+                            .frame(width: 116, height: 116)
                             .clipped()
-                            .cornerRadius(10)
+                            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                    .stroke(Color.white.opacity(0.12), lineWidth: 0.8)
+                            )
+                            .onTapGesture {
+                                fullscreenPreviewImage = uiImg
+                            }
                     }
                 }
             }
@@ -726,7 +1027,9 @@ struct NexusChatView: View {
         let lowerMime = (msg.attachmentMimeType ?? "").lowercased()
         let isVoice = lowerTag.contains("voz") || lowerMime.hasPrefix("audio/")
         let isDoc = lowerMime == "application/pdf" || lowerTag.hasSuffix(".pdf") || lowerTag.hasSuffix(".txt")
+        let hasPhotos = !(msg.attachmentThumbnails ?? []).isEmpty
         let isRedundantCaption = msg.isUser && msg.hasImage && (
+            msg.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
             msg.text == "Analiza esta imagen." ||
             msg.text == "Analiza estas imágenes." ||
             msg.text == "Nota de voz" ||
@@ -734,56 +1037,90 @@ struct NexusChatView: View {
         )
 
         return HStack {
-            if msg.isUser { Spacer(minLength: 40) }
-            VStack(alignment: .leading, spacing: 6) {
+            if msg.isUser { Spacer(minLength: 44) }
+            VStack(alignment: msg.isUser ? .trailing : .leading, spacing: 6) {
                 if let thumbs = msg.attachmentThumbnails, !thumbs.isEmpty {
                     chatMessageThumbnails(thumbs)
-                } else if msg.hasImage {
-                    Label(
-                        msg.attachmentTag ?? tr(api.appLanguage, "Archivo adjunto", "Attachment", "Anhang", "Pièce jointe", "Anexo", "Allegato"),
-                        systemImage: isVoice ? "waveform" : (isDoc ? "doc.fill" : "paperclip")
+                }
+
+                if (!hasPhotos && msg.hasImage) || !isRedundantCaption {
+                    VStack(alignment: .leading, spacing: 6) {
+                        if !hasPhotos && msg.hasImage {
+                            Label(
+                                msg.attachmentTag ?? tr(api.appLanguage, "Archivo adjunto", "Attachment", "Anhang", "Pièce jointe", "Anexo", "Allegato"),
+                                systemImage: isVoice ? "waveform" : (isDoc ? "doc.fill" : "paperclip")
+                            )
+                            .font(.caption.bold())
+                            .foregroundColor(msg.isUser ? .white.opacity(0.85) : .gray)
+                        }
+                        if !isRedundantCaption {
+                            if streamingMessageId == msg.id {
+                                ChatGptFadeInStreamTextIOS(text: msg.text)
+                            } else {
+                                Text(msg.text)
+                                    .font(.body)
+                                    .foregroundColor(.white)
+                                    .textSelection(.enabled)
+                            }
+                        }
+                    }
+                    .padding(.horizontal, msg.isUser ? 15 : 4)
+                    .padding(.vertical, msg.isUser ? 10 : 4)
+                    .background(msg.isUser ? Color(white: 0.16) : Color.clear)
+                    .overlay(
+                        msg.isUser
+                            ? RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(Color.white.opacity(0.08), lineWidth: 1)
+                            : nil
                     )
-                    .font(.caption.bold())
-                    .foregroundColor(msg.isUser ? .black.opacity(0.8) : .gray)
+                    .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
                 }
-                if !isRedundantCaption {
-                    if streamingMessageId == msg.id {
-                        ChatGptFadeInStreamTextIOS(text: msg.text)
-                    } else {
-                        Text(msg.text)
-                            .font(.body)
-                            .foregroundColor(msg.isUser ? .black : .white)
-                            .textSelection(.enabled)
+                if !msg.isUser && msg.text.contains("No se pudo conectar con el servidor") {
+                    Button(action: {
+                        if let idx = messages.firstIndex(where: { $0.id == msg.id }),
+                           let prevUser = messages.prefix(idx).last(where: { $0.isUser }) {
+                            inputText = prevUser.text
+                            send()
+                        }
+                    }) {
+                        Label(
+                            tr(api.appLanguage, "Reintentar", "Retry", "Erneut", "Réessayer", "Tentar novamente", "Riprova"),
+                            systemImage: "arrow.clockwise"
+                        )
+                        .font(.caption.bold())
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .background(Color.white)
+                        .foregroundColor(.black)
+                        .clipShape(Capsule())
                     }
+                    .buttonStyle(.plain)
                 }
             }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 10)
-            .background(msg.isUser ? Color.white : Color(white: 0.12))
-            .cornerRadius(16)
             .contextMenu {
-                Button(action: {
-                    UIPasteboard.general.string = msg.text
-                    NexusHaptics.light()
-                }) {
-                    Label(tr(api.appLanguage, "Copiar mensaje", "Copy message", "Kopieren", "Copier", "Copiar", "Copia"), systemImage: "doc.on.doc")
-                }
-                Button(action: {
-                    var saved: [JournalEntryItem] = []
-                    if let data = UserDefaults.standard.data(forKey: "nexus_journal_entries"),
-                       let decoded = try? JSONDecoder().decode([JournalEntryItem].self, from: data) {
-                        saved = decoded
+                if !msg.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    Button(action: {
+                        UIPasteboard.general.string = msg.text
+                        NexusHaptics.light()
+                    }) {
+                        Label(tr(api.appLanguage, "Copiar mensaje", "Copy message", "Kopieren", "Copier", "Copiar", "Copia"), systemImage: "doc.on.doc")
                     }
-                    saved.insert(JournalEntryItem(mood: "Pensativo", text: msg.text), at: 0)
-                    if let encoded = try? JSONEncoder().encode(saved) {
-                        UserDefaults.standard.set(encoded, forKey: "nexus_journal_entries")
+                    Button(action: {
+                        var saved: [JournalEntryItem] = []
+                        if let data = UserDefaults.standard.data(forKey: "nexus_journal_entries"),
+                           let decoded = try? JSONDecoder().decode([JournalEntryItem].self, from: data) {
+                            saved = decoded
+                        }
+                        saved.insert(JournalEntryItem(mood: "Pensativo", text: msg.text), at: 0)
+                        if let encoded = try? JSONEncoder().encode(saved) {
+                            UserDefaults.standard.set(encoded, forKey: "nexus_journal_entries")
+                        }
+                        NexusHaptics.success()
+                    }) {
+                        Label(tr(api.appLanguage, "Guardar en mi diario", "Save to journal", "Im Tagebuch speichern", "Enregistrer dans le journal", "Salvar no diário", "Salva nel diario"), systemImage: "bookmark")
                     }
-                    NexusHaptics.success()
-                }) {
-                    Label(tr(api.appLanguage, "Guardar en mi diario", "Save to journal", "Im Tagebuch speichern", "Enregistrer dans le journal", "Salvar no diário", "Salva nel diario"), systemImage: "bookmark")
                 }
             }
-            if !msg.isUser { Spacer(minLength: 30) }
+            if !msg.isUser { Spacer(minLength: 24) }
         }
     }
 
@@ -802,7 +1139,7 @@ struct NexusChatView: View {
 
     private func pendingAttachmentChip(_ item: PendingAttachment) -> some View {
         ZStack(alignment: .topTrailing) {
-            if let thumbData = item.thumbnailData, let uiImg = UIImage(data: thumbData) {
+            if let thumbData = item.thumbnailData, let uiImg = NexusImageCache.image(for: thumbData) {
                 Image(uiImage: uiImg)
                     .resizable()
                     .scaledToFill()
@@ -1132,6 +1469,9 @@ struct NexusChatView: View {
             return "Analiza este archivo: \(first.label)"
         }()
         let userText = trimmed.isEmpty ? fallbackText : trimmed
+        if NexusCrisisDetector.containsCrisisSignal(userText) {
+            showCrisisBanner = true
+        }
         let priorHistory: [[String: String]] = messages
             .filter { !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
             .suffix(12)
@@ -1154,7 +1494,7 @@ struct NexusChatView: View {
                 attachmentMimeType: primary?.mimeType
             )
         )
-        ChatHistoryStore.save(messages)
+        syncCurrentMessagesToActiveThread(autoTitleCandidate: userText)
         inputText = ""
         pendingAttachments = []
         selectedPhotoItems = []
@@ -1198,7 +1538,315 @@ struct NexusChatView: View {
                     messages[pos] = ChatBubbleItem(id: newItem.id, isUser: false, text: reply, hasImage: false)
                 }
                 streamingMessageId = nil
-                ChatHistoryStore.save(messages)
+                syncCurrentMessagesToActiveThread()
+            }
+        }
+    }
+
+    // MARK: - Multi-Chat Helpers
+
+    private func bootstrapThreadsIfNeeded() {
+        guard threads.isEmpty else { return }
+        let loaded = ChatThreadStore.loadThreads()
+        let activeId = ChatThreadStore.loadActiveThreadId(from: loaded)
+        threads = loaded
+        activeThreadId = activeId
+        messages = loaded.first(where: { $0.id == activeId })?.messages ?? []
+    }
+
+    @discardableResult
+    private func startNewThread(isLive: Bool, customTitle: String? = nil) -> ChatThreadItem {
+        let defaultName = isLive
+            ? tr(api.appLanguage, "Sesión de voz", "Voice session", "Sprachsitzung", "Session vocale", "Sessão de voz", "Sessione vocale")
+            : tr(api.appLanguage, "Nueva conversación", "New conversation", "Neues Gespräch", "Nouvelle conversation", "Nova conversa", "Nuova conversazione")
+        let fresh = ChatThreadStore.createThread(title: customTitle ?? defaultName, isLive: isLive)
+        threads.insert(fresh, at: 0)
+        threads = ChatThreadStore.sorted(threads)
+        activeThreadId = fresh.id
+        messages = []
+        streamingMessageId = nil
+        ChatThreadStore.setActiveThreadId(fresh.id)
+        ChatThreadStore.saveThreads(threads)
+        return fresh
+    }
+
+    private func selectThread(_ id: UUID) {
+        guard let target = threads.first(where: { $0.id == id }) else { return }
+        activeThreadId = target.id
+        messages = target.messages
+        streamingMessageId = nil
+        ChatThreadStore.setActiveThreadId(target.id)
+    }
+
+    private func renameThread(id: UUID, to newTitle: String) {
+        let clean = newTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !clean.isEmpty, let idx = threads.firstIndex(where: { $0.id == id }) else { return }
+        threads[idx].title = String(clean.prefix(60))
+        threads[idx].updatedAt = Date()
+        threads = ChatThreadStore.sorted(threads)
+        ChatThreadStore.saveThreads(threads)
+    }
+
+    private func togglePinThread(id: UUID) {
+        guard let idx = threads.firstIndex(where: { $0.id == id }) else { return }
+        threads[idx].isPinned.toggle()
+        threads = ChatThreadStore.sorted(threads)
+        ChatThreadStore.saveThreads(threads)
+    }
+
+    private func deleteThread(id: UUID) {
+        threads.removeAll { $0.id == id }
+        if threads.isEmpty {
+            _ = startNewThread(isLive: false)
+            return
+        }
+        if activeThreadId == id {
+            let next = threads[0]
+            activeThreadId = next.id
+            messages = next.messages
+            ChatThreadStore.setActiveThreadId(next.id)
+        }
+        ChatThreadStore.saveThreads(threads)
+    }
+
+    private func syncCurrentMessagesToActiveThread(threadIdOverride: UUID? = nil, autoTitleCandidate: String? = nil) {
+        let targetId = threadIdOverride ?? activeThreadId
+        if let idx = threads.firstIndex(where: { $0.id == targetId }) {
+            threads[idx].messages = messages
+            threads[idx].updatedAt = Date()
+            if let cand = autoTitleCandidate?.trimmingCharacters(in: .whitespacesAndNewlines),
+               !cand.isEmpty,
+               ChatThreadStore.isDefaultTitle(threads[idx].title) {
+                threads[idx].title = String(cand.prefix(38))
+            }
+            threads = ChatThreadStore.sorted(threads)
+            ChatThreadStore.saveThreads(threads)
+        } else {
+            let fallback = startNewThread(isLive: false)
+            if let idx = threads.firstIndex(where: { $0.id == fallback.id }) {
+                threads[idx].messages = messages
+                threads[idx].updatedAt = Date()
+                ChatThreadStore.saveThreads(threads)
+            }
+        }
+    }
+
+    private func prepareAndOpenLiveVoice() {
+        bootstrapThreadsIfNeeded()
+        if let current = threads.first(where: { $0.id == activeThreadId }) {
+            liveSessionThreadId = current.id
+            liveInitialTitle = ChatThreadStore.isDefaultTitle(current.title)
+                ? tr(api.appLanguage, "Sesión de voz", "Voice session", "Sprachsitzung", "Session vocale", "Sessão de voz", "Sessione vocale")
+                : current.title
+            liveInitialHistory = current.messages
+                .filter { !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+                .suffix(10)
+                .map { (role: $0.isUser ? "user" : "model", text: $0.text) }
+        } else {
+            let fresh = startNewThread(isLive: true)
+            liveSessionThreadId = fresh.id
+            liveInitialTitle = fresh.title
+            liveInitialHistory = []
+        }
+        showAureaVoice = true
+    }
+
+    private func appendLiveTurn(threadId: UUID, userText: String, aiText: String) {
+        guard let idx = threads.firstIndex(where: { $0.id == threadId }) else { return }
+        let cleanUser = userText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let cleanAi = aiText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleanUser.isEmpty || !cleanAi.isEmpty else { return }
+
+        threads[idx].isLiveSession = true
+        if !cleanUser.isEmpty {
+            threads[idx].messages.append(
+                ChatBubbleItem(isUser: true, text: cleanUser, hasImage: false, attachmentTag: api.aiAssistantName, attachmentMimeType: "audio/live")
+            )
+            if ChatThreadStore.isDefaultTitle(threads[idx].title) {
+                threads[idx].title = String(cleanUser.prefix(38))
+            }
+        }
+        if !cleanAi.isEmpty {
+            threads[idx].messages.append(
+                ChatBubbleItem(isUser: false, text: cleanAi, hasImage: false, attachmentTag: api.aiAssistantName, attachmentMimeType: "audio/live")
+            )
+        }
+        threads[idx].updatedAt = Date()
+        if threadId == activeThreadId {
+            messages = threads[idx].messages
+        }
+        threads = ChatThreadStore.sorted(threads)
+        ChatThreadStore.saveThreads(threads)
+    }
+}
+
+struct ChatThreadsSheetView: View {
+    @EnvironmentObject var api: NexusAPIClient
+    @Environment(\.dismiss) private var dismiss
+
+    @Binding var threads: [ChatThreadItem]
+    let activeThreadId: UUID
+    let onSelect: (ChatThreadItem) -> Void
+    let onNewChat: () -> Void
+    let onNewLiveChat: (String) -> Void
+    let onRename: (UUID, String) -> Void
+    let onTogglePin: (UUID) -> Void
+    let onDelete: (UUID) -> Void
+
+    @State private var searchText = ""
+    @State private var renameTarget: ChatThreadItem? = nil
+    @State private var renameDraft = ""
+    @State private var showNewLiveAlert = false
+    @State private var newLiveTitleDraft = ""
+
+    private var filteredThreads: [ChatThreadItem] {
+        let q = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !q.isEmpty else { return threads }
+        return threads.filter { thread in
+            thread.title.localizedCaseInsensitiveContains(q) ||
+                thread.messages.contains { $0.text.localizedCaseInsensitiveContains(q) }
+        }
+    }
+
+    private func matchedSnippet(for thread: ChatThreadItem) -> String? {
+        let q = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !q.isEmpty else { return nil }
+        guard let msg = thread.messages.first(where: { $0.text.localizedCaseInsensitiveContains(q) }) else {
+            return nil
+        }
+        let clean = msg.text.replacingOccurrences(of: "\n", with: " ").trimmingCharacters(in: .whitespacesAndNewlines)
+        return String(clean.prefix(80))
+    }
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 10) {
+                HStack(spacing: 8) {
+                    Button(action: onNewChat) {
+                        Label(tr(api.appLanguage, "Nuevo chat", "New chat", "Neuer Chat", "Nouveau chat", "Novo chat", "Nuova chat"), systemImage: "plus")
+                            .font(.subheadline.bold())
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 11)
+                            .background(Color.white)
+                            .foregroundColor(.black)
+                            .cornerRadius(12)
+                    }
+
+                    Button(action: {
+                        newLiveTitleDraft = ""
+                        showNewLiveAlert = true
+                    }) {
+                        Label(api.aiAssistantName, systemImage: "waveform")
+                            .font(.subheadline.bold())
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 11)
+                            .background(Color(white: 0.14))
+                            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.white.opacity(0.22), lineWidth: 1))
+                            .foregroundColor(.white)
+                            .cornerRadius(12)
+                    }
+                }
+                .padding(.horizontal)
+                .padding(.top, 8)
+
+                List {
+                    ForEach(filteredThreads) { item in
+                        HStack(spacing: 12) {
+                            Image(systemName: item.isLiveSession ? "waveform" : "bubble.left")
+                                .font(.system(size: 14))
+                                .foregroundColor(item.id == activeThreadId ? .white : .gray)
+                                .frame(width: 24)
+
+                            VStack(alignment: .leading, spacing: 3) {
+                                HStack(spacing: 6) {
+                                    Text(item.title)
+                                        .font(.subheadline.weight(item.id == activeThreadId ? .bold : .regular))
+                                        .foregroundColor(.white)
+                                        .lineLimit(1)
+                                    if item.isPinned {
+                                        Image(systemName: "pin.fill")
+                                            .font(.system(size: 10))
+                                            .foregroundColor(.white.opacity(0.7))
+                                    }
+                                    if item.isLiveSession {
+                                        Text(tr(api.appLanguage, "VOZ", "LIVE", "LIVE", "VOIX", "VOZ", "VOCE"))
+                                            .font(.system(size: 9, weight: .bold))
+                                            .padding(.horizontal, 5)
+                                            .padding(.vertical, 2)
+                                            .background(Color.white.opacity(0.14))
+                                            .foregroundColor(.white)
+                                            .cornerRadius(4)
+                                    }
+                                }
+                                Text(item.updatedAt.formatted(date: .abbreviated, time: .shortened))
+                                    .font(.caption2)
+                                    .foregroundColor(.gray)
+                                if let snippet = matchedSnippet(for: item) {
+                                    Text("“\(snippet)”")
+                                        .font(.caption2)
+                                        .foregroundColor(.white.opacity(0.72))
+                                        .lineLimit(1)
+                                }
+                            }
+                            Spacer()
+                            Button(action: {
+                                renameTarget = item
+                                renameDraft = item.title
+                            }) {
+                                Image(systemName: "pencil")
+                                    .font(.caption)
+                                    .foregroundColor(.gray)
+                                    .padding(6)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                        .contentShape(Rectangle())
+                        .onTapGesture { onSelect(item) }
+                        .listRowBackground(item.id == activeThreadId ? Color(white: 0.14) : Color.black)
+                        .swipeActions(edge: .leading, allowsFullSwipe: false) {
+                            Button(action: { onTogglePin(item.id) }) {
+                                Label(item.isPinned ? tr(api.appLanguage, "Desfijar", "Unpin") : tr(api.appLanguage, "Fijar", "Pin"), systemImage: item.isPinned ? "pin.slash" : "pin")
+                            }
+                            .tint(Color(white: 0.28))
+                        }
+                        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                            Button(role: .destructive, action: { onDelete(item.id) }) {
+                                Label(tr(api.appLanguage, "Borrar", "Delete"), systemImage: "trash")
+                            }
+                        }
+                    }
+                }
+                .listStyle(.plain)
+                .scrollContentBackground(.hidden)
+                .searchable(text: $searchText, prompt: tr(api.appLanguage, "Buscar conversaciones...", "Search conversations...", "Chats suchen...", "Rechercher...", "Buscar conversas...", "Cerca conversazioni..."))
+            }
+            .background(Color.black)
+            .navigationTitle(tr(api.appLanguage, "Conversaciones", "Conversations", "Gespräche", "Conversations", "Conversas", "Conversazioni"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(tr(api.appLanguage, "Cerrar", "Close", "Schließen", "Fermer", "Fechar", "Chiudi")) { dismiss() }
+                }
+            }
+            .alert(tr(api.appLanguage, "Renombrar conversación", "Rename conversation", "Chat umbenennen", "Renommer", "Renomear conversa", "Rinomina"), isPresented: Binding(
+                get: { renameTarget != nil },
+                set: { if !$0 { renameTarget = nil } }
+            )) {
+                TextField(tr(api.appLanguage, "Nuevo nombre", "New name", "Neuer Name", "Nouveau nom", "Novo nome", "Nuovo nome"), text: $renameDraft)
+                Button(tr(api.appLanguage, "Guardar", "Save", "Speichern", "Enregistrer", "Salvar", "Salva")) {
+                    if let t = renameTarget {
+                        onRename(t.id, renameDraft)
+                    }
+                    renameTarget = nil
+                }
+                Button(tr(api.appLanguage, "Cancelar", "Cancel", "Abbrechen", "Annuler", "Cancelar", "Annulla"), role: .cancel) { renameTarget = nil }
+            }
+            .alert(tr(api.appLanguage, "Nuevo chat de voz con \(api.aiAssistantName)", "New voice chat with \(api.aiAssistantName)", "Neuer Sprachchat mit \(api.aiAssistantName)", "Nouveau chat vocal", "Novo chat de voz", "Nuova chat vocale"), isPresented: $showNewLiveAlert) {
+                TextField(tr(api.appLanguage, "Nombre de la sesión (opcional)", "Session name (optional)", "Name (optional)", "Nom (facultatif)", "Nome (opcional)", "Nome (opzionale)"), text: $newLiveTitleDraft)
+                Button(tr(api.appLanguage, "Iniciar", "Start", "Starten", "Démarrer", "Iniciar", "Avvia")) {
+                    onNewLiveChat(newLiveTitleDraft)
+                }
+                Button(tr(api.appLanguage, "Cancelar", "Cancel", "Abbrechen", "Annuler", "Cancelar", "Annulla"), role: .cancel) {}
             }
         }
     }
@@ -1257,10 +1905,21 @@ struct NexusSettingsView: View {
     @State private var backupFileURL: URL? = nil
     @State private var dailyReminderEnabled = UserDefaults.standard.bool(forKey: "nexus_daily_reminder")
     @State private var showClearAllChatsAlert = false
+    @State private var showAiNameSheet = false
+    @State private var editAiName = ""
+    @State private var showClearMemoryAlert = false
     @State private var adminTapCount = 0
     @State private var showAdminPrompt = false
     @State private var adminKeyInput = ""
     @State private var showAdminPanel = false
+    @ObservedObject private var cloudSync = NexusCloudSyncManager.shared
+    @ObservedObject private var healthKit = NexusHealthKitManager.shared
+    @State private var syncStatusAlert: String? = nil
+    @State private var showVerifyEmailSheet = false
+    @State private var otpCodeInput = ""
+    @State private var otpMessage = ""
+    @State private var showDeleteAccountAlert = false
+    @State private var deleteAccountPassword = ""
 
     var body: some View {
         NavigationStack {
@@ -1331,6 +1990,19 @@ struct NexusSettingsView: View {
                 }
 
                 Section(tr(api.appLanguage, "Preferencias", "Preferences")) {
+                    Button(action: {
+                        editAiName = api.aiAssistantName
+                        showAiNameSheet = true
+                    }) {
+                        HStack {
+                            Label(tr(api.appLanguage, "Nombre de tu IA de voz", "Voice AI name", "Name deiner Sprach-KI", "Nom de votre IA vocale", "Nome da sua IA de voz", "Nome della tua IA vocale"), systemImage: "waveform.circle")
+                            Spacer()
+                            Text(api.aiAssistantName)
+                                .font(.caption)
+                                .foregroundColor(.gray)
+                            Image(systemName: "chevron.right").foregroundColor(.gray)
+                        }
+                    }
                     Picker(tr(api.appLanguage, "Idioma", "Language"), selection: $api.appLanguage) {
                         Text("Español").tag("es")
                         Text("English").tag("en")
@@ -1353,7 +2025,61 @@ struct NexusSettingsView: View {
                     .tint(.white)
                 }
 
+                Section(tr(api.appLanguage, "Sincronización y Salud", "Cloud Sync & Health", "Cloud-Sync & Gesundheit", "Sync & Santé", "Sincronização e Saúde", "Sync e Salute")) {
+                    Button(action: {
+                        cloudSync.syncNow(api: api) { _, msg in
+                            syncStatusAlert = msg
+                        }
+                    }) {
+                        HStack {
+                            Label(tr(api.appLanguage, "Sincronizar respaldo cifrado", "Sync encrypted backup", "Verschlüsseltes Backup sichern", "Synchroniser sauvegarde chiffrée", "Sincronizar backup criptografado", "Sincronizza backup cifrato"), systemImage: "icloud.and.arrow.up")
+                            Spacer()
+                            if cloudSync.isSyncing {
+                                ProgressView().tint(.white).scaleEffect(0.75)
+                            }
+                        }
+                    }
+                    Button(action: {
+                        cloudSync.restoreNow(api: api) { _, msg in
+                            syncStatusAlert = msg
+                        }
+                    }) {
+                        Label(tr(api.appLanguage, "Restaurar desde la nube", "Restore from cloud", "Aus der Cloud wiederherstellen", "Restaurer depuis le cloud", "Restaurar da nuvem", "Ripristina dal cloud"), systemImage: "icloud.and.arrow.down")
+                    }
+                    if healthKit.isAvailable {
+                        Button(action: {
+                            healthKit.requestAuthorizationAndRefresh()
+                        }) {
+                            HStack {
+                                Label(tr(api.appLanguage, "Apple Salud (sueño, pulso, pasos)", "Apple Health (sleep, HR, steps)", "Apple Health (Schlaf, Puls, Schritte)", "Apple Santé (sommeil, FC, pas)", "Apple Saúde (sono, pulso, passos)", "Apple Salute (sonno, FC, passi)"), systemImage: "heart.fill")
+                                Spacer()
+                                Text(healthKit.isConnected ? tr(api.appLanguage, "Conectado", "Connected", "Verbunden", "Connecté", "Conectado", "Connesso") : tr(api.appLanguage, "Conectar", "Connect", "Verbinden", "Connecter", "Conectar", "Connetti"))
+                                    .font(.caption)
+                                    .foregroundColor(.gray)
+                            }
+                        }
+                    }
+                }
+
                 Section(tr(api.appLanguage, "Privacidad y Legal", "Privacy & Legal", "Datenschutz & Rechtliches", "Confidentialité & Légal", "Privacidade e Legal", "Privacy e Legale")) {
+                    if !api.currentUserEmail.isEmpty {
+                        Button(action: {
+                            otpCodeInput = ""
+                            otpMessage = ""
+                            showVerifyEmailSheet = true
+                        }) {
+                            HStack {
+                                Label(
+                                    api.emailVerified
+                                        ? tr(api.appLanguage, "Correo verificado", "Email verified", "E-Mail bestätigt", "E-mail vérifié", "E-mail verificado", "Email verificata")
+                                        : tr(api.appLanguage, "Verificar correo (código OTP)", "Verify email (OTP code)", "E-Mail bestätigen (OTP)", "Vérifier l'e-mail (OTP)", "Verificar e-mail (OTP)", "Verifica email (OTP)"),
+                                    systemImage: api.emailVerified ? "checkmark.seal.fill" : "envelope.badge"
+                                )
+                                Spacer()
+                                Image(systemName: "chevron.right").foregroundColor(.gray)
+                            }
+                        }
+                    }
                     if let url = backupFileURL {
                         ShareLink(item: url) {
                             Label(tr(api.appLanguage, "Compartir respaldo JSON generado", "Share generated JSON backup", "JSON-Backup teilen", "Partager la sauvegarde JSON", "Compartilhar backup JSON", "Condividi backup JSON"), systemImage: "square.and.arrow.up")
@@ -1369,6 +2095,10 @@ struct NexusSettingsView: View {
                         Label(tr(api.appLanguage, "Borrar historial de chats", "Clear chat history", "Chatverlauf löschen", "Effacer l'historique", "Limpar histórico de chats", "Cancella cronologia chat"), systemImage: "trash")
                             .foregroundColor(.white)
                     }
+                    Button(action: { showClearMemoryAlert = true }) {
+                        Label(tr(api.appLanguage, "Borrar memoria de la IA", "Clear AI memory", "KI-Speicher löschen", "Effacer la mémoire IA", "Limpar memória da IA", "Cancella memoria IA"), systemImage: "brain.head.profile")
+                            .foregroundColor(.white)
+                    }
                     Button(action: { showLegalSheet = true }) {
                         HStack {
                             Label(tr(api.appLanguage, "Términos, privacidad y aviso clínico", "Terms, privacy & clinical notice", "Bedingungen, Datenschutz & Hinweis", "Conditions, confidentialité et avis", "Termos, privacidade e aviso clínico", "Termini, privacy e avviso clinico"), systemImage: "doc.text.magnifyingglass")
@@ -1376,10 +2106,19 @@ struct NexusSettingsView: View {
                             Image(systemName: "chevron.right").foregroundColor(.gray)
                         }
                     }
+                    if !api.currentUserEmail.isEmpty {
+                        Button(role: .destructive, action: {
+                            deleteAccountPassword = ""
+                            showDeleteAccountAlert = true
+                        }) {
+                            Label(tr(api.appLanguage, "Eliminar mi cuenta y datos", "Delete my account & data", "Konto & Daten löschen", "Supprimer mon compte", "Excluir minha conta e dados", "Elimina account e dati"), systemImage: "person.crop.circle.badge.xmark")
+                                .foregroundColor(.white)
+                        }
+                    }
                 }
 
                 Section {
-                    Text("Nexus · \(tr(api.appLanguage, "Versión", "Version", "Version", "Version", "Versão", "Versione")) 1.0.1")
+                    Text("Nexus · \(tr(api.appLanguage, "Versión", "Version", "Version", "Version", "Versão", "Versione")) \((Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "1.0.1")")
                         .font(.caption)
                         .foregroundColor(.gray)
                         .onTapGesture {
@@ -1435,12 +2174,95 @@ struct NexusSettingsView: View {
                     }
                 }
             }
+            .alert(tr(api.appLanguage, "Nombre de tu IA de voz", "Voice AI name", "Name deiner Sprach-KI", "Nom de votre IA vocale", "Nome da sua IA de voz", "Nome della tua IA vocale"), isPresented: $showAiNameSheet) {
+                TextField(tr(api.appLanguage, "Ej. Sofía, Elena, Áurea", "E.g. Sofia, Elena, Áurea", "Z.B. Sofia, Elena", "Ex. Sofia, Elena", "Ex. Sofia, Elena", "Es. Sofia, Elena"), text: $editAiName)
+                Button(tr(api.appLanguage, "Guardar", "Save", "Speichern", "Enregistrer", "Salvar", "Salva")) {
+                    let clean = editAiName.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !clean.isEmpty {
+                        api.aiAssistantName = String(clean.prefix(32))
+                    }
+                }
+                Button(tr(api.appLanguage, "Cancelar", "Cancel", "Abbrechen", "Annuler", "Cancelar", "Annulla"), role: .cancel) {}
+            }
+            .alert(tr(api.appLanguage, "¿Borrar memoria de la IA?", "Clear AI memory?", "KI-Speicher löschen?", "Effacer la mémoire IA ?", "Limpar memória da IA?", "Cancellare la memoria IA?"), isPresented: $showClearMemoryAlert) {
+                Button(tr(api.appLanguage, "Borrar", "Delete", "Löschen", "Supprimer", "Excluir", "Elimina"), role: .destructive) {
+                    NexusMemoryStore.clearAll()
+                    NexusHaptics.success()
+                }
+                Button(tr(api.appLanguage, "Cancelar", "Cancel", "Abbrechen", "Annuler", "Cancelar", "Annulla"), role: .cancel) {}
+            }
             .alert(tr(api.appLanguage, "¿Borrar historial de chats?", "Clear chat history?", "Chatverlauf löschen?", "Effacer l'historique ?", "Limpar histórico?", "Cancellare la cronologia?"), isPresented: $showClearAllChatsAlert) {
                 Button(tr(api.appLanguage, "Borrar", "Delete", "Löschen", "Supprimer", "Excluir", "Elimina"), role: .destructive) {
-                    ChatHistoryStore.clear()
+                    _ = ChatThreadStore.clearAll()
                     NotificationCenter.default.post(name: .nexusClearChatHistory, object: nil)
                 }
                 Button(tr(api.appLanguage, "Cancelar", "Cancel", "Abbrechen", "Annuler", "Cancelar", "Annulla"), role: .cancel) {}
+            }
+            .alert(tr(api.appLanguage, "Sincronización en la nube", "Cloud Sync", "Cloud-Sync", "Sync cloud", "Sincronização", "Sync cloud"), isPresented: Binding(
+                get: { syncStatusAlert != nil },
+                set: { if !$0 { syncStatusAlert = nil } }
+            )) {
+                Button("OK", role: .cancel) { syncStatusAlert = nil }
+            } message: {
+                Text(syncStatusAlert ?? "")
+            }
+            .alert(tr(api.appLanguage, "Eliminar cuenta permanentemente", "Delete account permanently", "Konto dauerhaft löschen", "Supprimer définitivement", "Excluir conta permanentemente", "Elimina account definitivamente"), isPresented: $showDeleteAccountAlert) {
+                SecureField(tr(api.appLanguage, "Contraseña actual", "Current password", "Aktuelles Passwort", "Mot de passe actuel", "Senha atual", "Password attuale"), text: $deleteAccountPassword)
+                Button(tr(api.appLanguage, "Eliminar", "Delete", "Löschen", "Supprimer", "Excluir", "Elimina"), role: .destructive) {
+                    let pwd = deleteAccountPassword
+                    Task {
+                        let res = await api.deleteAccount(password: pwd)
+                        await MainActor.run {
+                            syncStatusAlert = res.message
+                            if res.ok {
+                                isProfessional = false
+                                NotificationCenter.default.post(name: .nexusClearChatHistory, object: nil)
+                            }
+                        }
+                    }
+                }
+                Button(tr(api.appLanguage, "Cancelar", "Cancel", "Abbrechen", "Annuler", "Cancelar", "Annulla"), role: .cancel) {}
+            } message: {
+                Text(tr(api.appLanguage, "Esta acción elimina tu cuenta, chats, respaldos y datos locales sin posibilidad de recuperación.", "This permanently deletes your account, chats, backups and local data.", "Dies löscht Ihr Konto, Chats und Backups dauerhaft.", "Cela supprime définitivement votre compte, vos chats et sauvegardes.", "Isto exclui permanentemente sua conta, chats e backups.", "Questo elimina definitivamente account, chat e backup."))
+            }
+            .sheet(isPresented: $showVerifyEmailSheet) {
+                NavigationStack {
+                    Form {
+                        Section(tr(api.appLanguage, "Verificar correo", "Verify email", "E-Mail bestätigen", "Vérifier l'e-mail", "Verificar e-mail", "Verifica email")) {
+                            Text(api.currentUserEmail).font(.footnote).foregroundColor(.gray)
+                            Button(tr(api.appLanguage, "Solicitar código de 6 dígitos", "Request 6-digit code", "6-stelligen Code anfordern", "Demander le code", "Solicitar código", "Richiedi codice")) {
+                                Task {
+                                    let res = await api.requestEmailVerification(email: api.currentUserEmail)
+                                    await MainActor.run {
+                                        otpMessage = res.message
+                                        if let hint = res.hint { otpCodeInput = hint }
+                                    }
+                                }
+                            }
+                            TextField(tr(api.appLanguage, "Código de 6 dígitos", "6-digit code", "6-stelliger Code", "Code à 6 chiffres", "Código de 6 dígitos", "Codice a 6 cifre"), text: $otpCodeInput)
+                                .keyboardType(.numberPad)
+                            Button(tr(api.appLanguage, "Confirmar código", "Confirm code", "Code bestätigen", "Confirmer le code", "Confirmar código", "Conferma codice")) {
+                                Task {
+                                    let res = await api.confirmEmailVerification(email: api.currentUserEmail, code: otpCodeInput)
+                                    await MainActor.run {
+                                        otpMessage = res.message
+                                        if res.ok { showVerifyEmailSheet = false }
+                                    }
+                                }
+                            }
+                            .fontWeight(.bold)
+                            if !otpMessage.isEmpty {
+                                Text(otpMessage).font(.caption).foregroundColor(.white)
+                            }
+                        }
+                    }
+                    .navigationTitle(tr(api.appLanguage, "Verificación", "Verification", "Bestätigung", "Vérification", "Verificação", "Verifica"))
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button(tr(api.appLanguage, "Cerrar", "Close", "Schließen", "Fermer", "Fechar", "Chiudi")) { showVerifyEmailSheet = false }
+                        }
+                    }
+                }
             }
             .sheet(isPresented: $showLegalSheet) {
                 NavigationStack {
@@ -1473,14 +2295,15 @@ struct NexusSettingsView: View {
     private func exportLocalBackup() {
         let payload: [String: Any] = [
             "app": "Nexus iOS",
-            "version": "1.0.1",
+            "version": (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "1.0.1",
             "exportedAt": ISO8601DateFormatter().string(from: Date()),
             "profile": [
                 "name": api.currentUserName,
                 "email": api.currentUserEmail,
                 "license": api.currentUserLicense
             ],
-            "chatMessagesCount": ChatHistoryStore.load().count,
+            "chatThreadsCount": ChatThreadStore.loadThreads().count,
+            "memoryInsightsCount": NexusMemoryStore.load().count,
             "patientsCount": NexusClinicalStore.loadPatients().count,
             "scaleResultsCount": NexusClinicalStore.loadScaleResults().count
         ]

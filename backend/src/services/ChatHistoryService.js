@@ -101,10 +101,48 @@ async function getUserHistory(userId) {
   });
 }
 
+async function getRecentMemorySummary(userId, maxTurns = 10) {
+  const cleanUser = String(userId || '').trim();
+  if (!cleanUser) return '';
+  try {
+    const rows = await prisma.chatLog.findMany({
+      where: {
+        user_id: cleanUser,
+        expires_at: { gte: new Date() },
+      },
+      orderBy: { created_at: 'desc' },
+      take: Math.max(2, Math.min(20, maxTurns * 2)),
+      select: {
+        role: true,
+        content: true,
+        attachment_name: true,
+      },
+    });
+    if (!Array.isArray(rows) || rows.length === 0) return '';
+    const ordered = [...rows].reverse();
+    const lines = [];
+    let totalLen = 0;
+    for (const r of ordered) {
+      const label = r.role === 'assistant' ? 'IA' : 'Usuario';
+      const topic = r.attachment_name ? ` [${r.attachment_name}]` : '';
+      const snippet = String(r.content || '').replace(/\s+/g, ' ').trim().slice(0, 220);
+      if (!snippet) continue;
+      const line = `- ${label}${topic}: ${snippet}`;
+      if (totalLen + line.length > 1500) break;
+      lines.push(line);
+      totalLen += line.length + 1;
+    }
+    return lines.join('\n');
+  } catch (_) {
+    return '';
+  }
+}
+
 module.exports = {
   RETENTION_DAYS,
   recordTurn,
   listUsersWithHistory,
   getUserHistory,
+  getRecentMemorySummary,
   purgeExpiredIfDue,
 };

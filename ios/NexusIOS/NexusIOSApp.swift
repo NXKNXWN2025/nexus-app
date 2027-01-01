@@ -12,6 +12,11 @@ struct NexusIOSApp: App {
                 .environmentObject(faceID)
                 .environmentObject(api)
                 .preferredColorScheme(.dark)
+                .onAppear {
+                    NexusCrashReporter.shared.install()
+                    api.checkForAppUpdate()
+                    NexusSmartAlertManager.shared.pollAccountAlerts(api: api)
+                }
         }
     }
 }

@@ -41,6 +41,16 @@ module.exports = {
 
   premiumDurationDays: parseInt(optional('PREMIUM_DURATION_DAYS', '30'), 10),
   minManualPaymentAmount: parseFloat(optional('MIN_MANUAL_PAYMENT_AMOUNT', '1')),
+  binancePlanAmountUsdt: parseFloat(optional('BINANCE_PLAN_AMOUNT_USDT', '20')),
+  minPagoMovilBsAmount: parseFloat(optional('MIN_PAGOMOVIL_BS_AMOUNT', '100')),
+
+  ownerNotifyEmail: optional('OWNER_NOTIFY_EMAIL'),
+  resendApiKey: optional('RESEND_API_KEY'),
+  resendFromEmail: optional('RESEND_FROM_EMAIL', 'Nexus Studios <no-reply@nexus-app.local>'),
+  smtpHost: optional('SMTP_HOST', 'smtp.gmail.com'),
+  smtpPort: parseInt(optional('SMTP_PORT', '465'), 10),
+  smtpUser: optional('SMTP_USER'),
+  smtpPassword: optional('SMTP_PASSWORD'),
 
   promoNexus2042Enabled: optional('PROMO_NEXUS2042_ENABLED', 'true') !== 'false',
 
