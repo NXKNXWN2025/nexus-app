@@ -31,6 +31,10 @@ const state = {
   importedAgenda: JSON.parse(localStorage.getItem('nexus_imported_agenda') || '[]'),
   capsules: JSON.parse(localStorage.getItem('nexus_capsules') || '[]'),
   patients: JSON.parse(localStorage.getItem('nexus_patients') || '[]'),
+  memories: JSON.parse(localStorage.getItem('nexus_memories') || '[]'),
+  activeFolder: 'all',
+  autoLockMinutes: Number(localStorage.getItem('nexus_auto_lock_min') || '0'),
+  discreetMode: localStorage.getItem('nexus_discreet_mode') === 'true',
   selectedMood: 3,
   activeSessionId: null,
   attachments: [],
@@ -68,6 +72,9 @@ function persistState() {
   localStorage.setItem('nexus_imported_agenda', JSON.stringify(state.importedAgenda.slice(0, 300)));
   localStorage.setItem('nexus_capsules', JSON.stringify(state.capsules));
   localStorage.setItem('nexus_patients', JSON.stringify(state.patients));
+  localStorage.setItem('nexus_memories', JSON.stringify(state.memories.slice(0, 60)));
+  localStorage.setItem('nexus_auto_lock_min', String(state.autoLockMinutes || 0));
+  localStorage.setItem('nexus_discreet_mode', state.discreetMode ? 'true' : 'false');
   localStorage.setItem('nexus_assistant_name', state.assistantName);
   localStorage.setItem('nexus_user_name', state.userName);
   localStorage.setItem('nexus_voice', state.voiceName);
@@ -77,6 +84,54 @@ function persistState() {
   else localStorage.removeItem('nexus_token');
   if (state.email) localStorage.setItem('nexus_email', state.email);
   else localStorage.removeItem('nexus_email');
+  scheduleAutoCloudSync();
+}
+
+let autoCloudSyncTimer = null;
+function scheduleAutoCloudSync() {
+  if (!state.email) return;
+  clearTimeout(autoCloudSyncTimer);
+  autoCloudSyncTimer = setTimeout(async () => {
+    try {
+      const bundle = {
+        sessions: state.sessions.slice(0, 40),
+        journal: state.journal.slice(0, 60),
+        habits: state.habits,
+        contacts: state.contacts,
+        patients: state.patients,
+        memories: state.memories.slice(0, 60),
+        updatedAt: Date.now(),
+      };
+      const payload = btoa(unescape(encodeURIComponent(JSON.stringify(bundle))));
+      await fetch(`${API_BASE}/api/backup/${encodeURIComponent(state.email)}`, {
+        method: 'PUT',
+        headers: authHeaders(),
+        body: JSON.stringify({ encryptedBlob: payload, iv: 'desktop_autosync_v1', version: APP_VERSION }),
+      });
+    } catch {}
+  }, 4500);
+}
+
+async function autoCloudRestoreIfSignedIn() {
+  if (!state.email) return;
+  try {
+    const res = await fetch(`${API_BASE}/api/backup/${encodeURIComponent(state.email)}`, { headers: authHeaders() });
+    if (!res.ok) return;
+    const data = await res.json();
+    if (!data.encryptedBlob) return;
+    const parsed = JSON.parse(decodeURIComponent(escape(atob(data.encryptedBlob))));
+    if (Array.isArray(parsed.sessions) && state.sessions.length === 0) state.sessions = parsed.sessions;
+    if (Array.isArray(parsed.journal) && state.journal.length === 0) state.journal = parsed.journal;
+    if (Array.isArray(parsed.memories) && state.memories.length === 0) state.memories = parsed.memories;
+    if (Array.isArray(parsed.contacts) && state.contacts.length === 0) state.contacts = parsed.contacts;
+    if (Array.isArray(parsed.patients) && state.patients.length === 0) state.patients = parsed.patients;
+    if (state.sessions.length > 0 && !state.activeSessionId) state.activeSessionId = state.sessions[0].id;
+    renderChatList();
+    renderMessages();
+    renderWellness();
+    renderPatients();
+    renderMemories();
+  } catch {}
 }
 
 function authHeaders() {
@@ -294,14 +349,20 @@ function renderChatList(filter = '') {
   const q = filter.trim().toLowerCase();
   list.innerHTML = '';
   const sorted = [...state.sessions].sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || b.updatedAt - a.updatedAt);
-  const items = sorted.filter((s) => !q || s.title.toLowerCase().includes(q));
+  const items = sorted.filter((s) => {
+    const folderOk = state.activeFolder === 'all' || (s.folder || 'General') === state.activeFolder;
+    const textOk = !q || s.title.toLowerCase().includes(q);
+    return folderOk && textOk;
+  });
 
   for (const s of items) {
     const div = document.createElement('div');
     div.className = `chat-item ${s.id === state.activeSessionId ? 'active' : ''}`;
+    const folderTag = s.folder && s.folder !== 'General' ? `<span style="font-size:9.5px;color:var(--text-3);margin-left:5px;">· ${escapeHtml(s.folder)}</span>` : '';
     div.innerHTML = `
-      <span class="chat-item-title">${s.pinned ? '· ' : ''}${escapeHtml(s.title)}</span>
+      <span class="chat-item-title">${s.pinned ? '· ' : ''}${escapeHtml(s.title)}${folderTag}</span>
       <div class="chat-item-actions">
+        <button class="chat-mini-btn btn-folder" title="Cambiar carpeta"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg></button>
         <button class="chat-mini-btn btn-pin" title="Fijar"><svg width="12" height="12" viewBox="0 0 24 24" fill="${s.pinned ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="1.8"><polygon points="12 2 15 9 22 9 16.5 14 18.5 21 12 17 5.5 21 7.5 14 2 9 9 9 12 2"/></svg></button>
         <button class="chat-mini-btn btn-ren" title="Renombrar"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button>
         <button class="chat-mini-btn btn-del" title="Eliminar"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
@@ -314,6 +375,15 @@ function renderChatList(filter = '') {
       renderMessages();
       switchView('chat');
     });
+    div.querySelector('.btn-folder').onclick = (e) => {
+      e.stopPropagation();
+      const order = ['General', 'Trabajo', 'Relaciones', 'Clínica'];
+      const idx = order.indexOf(s.folder || 'General');
+      s.folder = order[(idx + 1) % order.length];
+      persistState();
+      renderChatList($('chatSearchInput').value);
+      showToast(`Carpeta: ${s.folder}`);
+    };
     div.querySelector('.btn-pin').onclick = (e) => {
       e.stopPropagation();
       s.pinned = !s.pinned;
@@ -528,10 +598,13 @@ async function executeAiCompletion(session, aiMsg, attachments) {
   const relGraph = state.contacts.map((c) => `${c.name} (${c.rel})`).join(', ');
   const sysPrompt = `Eres ${state.assistantName || 'NEXUS'}, asistente clínico y de acompañamiento emocional de Nexus Studios.${state.userName ? ` El usuario se llama ${state.userName}.` : ''} Responde con calidez, claridad y rigor basado en evidencia en idioma ${state.language || 'es'}.`;
 
+  const memSummary = state.memories.length > 0
+    ? `\n\n[MEMORIA GUARDADA DEL USUARIO]\n${state.memories.slice(0, 12).map((m) => `- ${m.text}`).join('\n')}`
+    : '';
   const reqPayload = {
     userId: userIdKey(),
     isPremium: state.isPremium,
-    systemPrompt: sysPrompt,
+    systemPrompt: sysPrompt + memSummary,
     messages: history,
     language: state.language || 'es',
     reasoningMode: state.reasoningMode || 'auto',
@@ -1201,6 +1274,7 @@ const AI_TOOLS = {
   roleplay: { title: 'Roleplay Terapéutico', desc: 'Describe la conversación difícil y escribe tu mensaje para recibir feedback táctico.', endpoint: '/api/ai/roleplay-feedback' },
   cbt: { title: 'Entrenamiento Cognitivo TCC (4 Pasos)', desc: 'Escribe el pensamiento automático que te preocupa para reestructurarlo paso a paso.', endpoint: '/api/ai/chat' },
   semantic: { title: 'Búsqueda Semántica Longitudinal', desc: 'Escribe una pregunta sobre tus patrones (ej. "¿Cuándo me siento más ansioso?") para cruzar tu historial.', endpoint: '/api/ai/semantic-search' },
+  prep: { title: 'Preparar Conversación Difícil (Tarjeta de Bolsillo)', desc: 'Describe con quién vas a hablar y el tema delicado; Nexus te entrega 3 frases claras, tus límites y qué evitar decir.', endpoint: '/api/ai/chat' },
 };
 
 // ============================================================
@@ -1435,6 +1509,14 @@ async function flushLiveVoiceTurn(force = false) {
     const data = await res.json();
     const reply = data.reply || 'Te escucho con atención, cuéntame un poco más.';
     liveHistory.push({ role: 'user', content: '[Audio del usuario]' }, { role: 'assistant', content: reply });
+    const activeSess = getActiveSession();
+    if (activeSess) {
+      activeSess.messages.push({ id: `m_${Date.now()}_u`, role: 'user', text: '[Nota de voz en vivo]' });
+      activeSess.messages.push({ id: `m_${Date.now()}_a`, role: 'assistant', text: reply });
+      activeSess.updatedAt = Date.now();
+      persistState();
+      renderMessages();
+    }
     $('liveTranscriptPreview').textContent = reply;
     await playStudioVoice(reply, null);
   } catch (err) {
@@ -1546,7 +1628,11 @@ async function openLiveVoice() {
   livePcmChunks = [];
   liveVoiceDetected = false;
   liveSilenceStart = 0;
-  liveHistory = [];
+  // Continuidad real: carga los últimos 8 turnos del chat de texto activo para retomar donde quedaron
+  const activeSess = getActiveSession();
+  liveHistory = activeSess
+    ? activeSess.messages.slice(-8).map((m) => ({ role: m.role === 'user' ? 'user' : 'assistant', content: String(m.text || '').slice(0, 600) }))
+    : [];
   $('liveOverlay').classList.remove('hidden');
   $('liveAssistantLabel').textContent = state.assistantName.toUpperCase();
   $('liveVoiceQuick').value = state.voiceName;
@@ -2656,3 +2742,238 @@ renderChatList();
 renderMessages();
 syncSubscriptionAndQuota();
 detectUserLocation();
+initFlagshipFeatures();
+
+// ============================================================
+// FLAGSHIP SUITE: FOLDERS, MEMORY MANAGER, CHAT PDF, WEEKLY REPORT,
+// AUDIO DIARY, GUIDED SESSIONS, AUTO-UPDATE, AUTO-LOCK & DISCREET
+// ============================================================
+function renderMemories() {
+  const box = $('memoryList');
+  if (!box) return;
+  box.innerHTML = '';
+  if (state.memories.length === 0) {
+    box.innerHTML = '<div style="font-size:12px;color:var(--text-3);padding:6px 0;">Aún no hay recuerdos guardados. Añade datos importantes para que Nexus siempre los tenga presentes.</div>';
+    return;
+  }
+  state.memories.forEach((m, idx) => {
+    const row = document.createElement('div');
+    row.className = 'timeline-row';
+    row.innerHTML = `<span style="font-size:12.5px;color:var(--text-2);">${escapeHtml(m.text)}</span><button class="chat-mini-btn" title="Borrar">✕</button>`;
+    row.querySelector('button').onclick = () => {
+      state.memories.splice(idx, 1);
+      persistState();
+      renderMemories();
+    };
+    box.appendChild(row);
+  });
+}
+
+function initFlagshipFeatures() {
+  renderMemories();
+
+  // 1. Folder / Project Pills
+  document.querySelectorAll('#chatFolderPills .mode-pill').forEach((btn) => {
+    btn.onclick = () => {
+      document.querySelectorAll('#chatFolderPills .mode-pill').forEach((b) => b.classList.remove('active'));
+      btn.classList.add('active');
+      state.activeFolder = btn.dataset.folder || 'all';
+      renderChatList($('chatSearchInput').value);
+    };
+  });
+
+  // 2. Visible Memory Manager
+  if ($('btnAddMemory')) {
+    $('btnAddMemory').onclick = () => {
+      const val = ($('newMemoryInput')?.value || '').trim();
+      if (!val) return;
+      state.memories.unshift({ text: val.slice(0, 260), createdAt: Date.now() });
+      $('newMemoryInput').value = '';
+      persistState();
+      renderMemories();
+      showToast('Recuerdo guardado en Nexus');
+    };
+  }
+
+  // 3. Export Current Chat to Clean PDF
+  if ($('btnExportChatPdf')) {
+    $('btnExportChatPdf').onclick = () => {
+      const s = getActiveSession();
+      if (!s || s.messages.length === 0) { showToast('Abre una conversación con mensajes para exportar'); return; }
+      const body = s.messages.map((m) => `### ${m.role === 'user' ? (state.userName || 'Usuario') : (state.assistantName || 'Nexus')}\n${m.text}`).join('\n\n');
+      exportClinicalPdf(s.title || 'Conversación Nexus', body, 'Nexus-Conversacion.pdf');
+    };
+  }
+
+  // 4. Weekly Smart Report PDF
+  if ($('btnWeeklyReportPdf')) {
+    $('btnWeeklyReportPdf').onclick = async () => {
+      const recent = state.journal.slice(0, 7);
+      const doneHabits = state.habits.filter((h) => h.done).map((h) => h.name).join(', ') || 'Ninguno hoy';
+      const summaryInput = recent.length > 0
+        ? recent.map((j) => `- ${j.date}: ánimo ${j.mood}/5 · ${j.note || 'Sin nota'}`).join('\n')
+        : 'Sin registros diarios esta semana.';
+      showToast('Generando Resumen Semanal…');
+      try {
+        const res = await fetch(`${API_BASE}/api/ai/chat`, {
+          method: 'POST',
+          headers: authHeaders(),
+          body: JSON.stringify({
+            userId: userIdKey(),
+            isPremium: state.isPremium,
+            language: state.language || 'es',
+            clientContext: buildClientContext(),
+            systemPrompt: 'Eres Nexus Studios. Redacta un Resumen Semanal de Bienestar claro y estructurado (Tendencia emocional, Factores positivos, Factores de estrés y 3 objetivos concretos para la próxima semana).',
+            messages: [{ role: 'user', content: `Registros últimos 7 días:\n${summaryInput}\nHábitos completados: ${doneHabits}` }],
+          }),
+        });
+        const data = await res.json();
+        await exportClinicalPdf('Resumen Semanal de Bienestar', data.reply || summaryInput, 'Nexus-Resumen-Semanal.pdf');
+      } catch {
+        await exportClinicalPdf('Resumen Semanal de Bienestar', summaryInput, 'Nexus-Resumen-Semanal.pdf');
+      }
+    };
+  }
+
+  // 5. Audio Diary (1-Tap Voice Journal)
+  let journalRec = null;
+  let journalStream = null;
+  let journalChunks = [];
+  if ($('btnVoiceJournal')) {
+    $('btnVoiceJournal').onclick = async () => {
+      if (journalRec && journalRec.state === 'recording') {
+        journalRec.stop();
+        return;
+      }
+      try {
+        journalStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        journalChunks = [];
+        const mime = MediaRecorder.isTypeSupported('audio/webm;codecs=opus') ? 'audio/webm;codecs=opus' : 'audio/webm';
+        journalRec = new MediaRecorder(journalStream, { mimeType: mime });
+        journalRec.ondataavailable = (ev) => { if (ev.data?.size > 0) journalChunks.push(ev.data); };
+        journalRec.onstop = async () => {
+          $('btnVoiceJournal').textContent = 'Procesando…';
+          if (journalStream) { journalStream.getTracks().forEach((t) => t.stop()); journalStream = null; }
+          try {
+            const b64 = await blobToBase64(new Blob(journalChunks, { type: mime }));
+            const res = await fetch(`${API_BASE}/api/ai/chat`, {
+              method: 'POST',
+              headers: authHeaders(),
+              body: JSON.stringify({
+                userId: userIdKey(),
+                isPremium: state.isPremium,
+                language: state.language || 'es',
+                systemPrompt: 'Transcribe este diario hablado breve y devuelve SOLO una línea en formato: MOOD(1-5)|Resumen breve de cómo se siente la persona.',
+                messages: [{ role: 'user', content: 'Analiza este diario de voz.' }],
+                attachments: [{ name: 'diario.webm', mimeType: mime.split(';')[0] || 'audio/webm', data: b64 }],
+              }),
+            });
+            const data = await res.json();
+            const raw = String(data.reply || '').trim();
+            const mMatch = raw.match(/^([1-5])\|(.+)$/);
+            const mood = mMatch ? Number(mMatch[1]) : state.selectedMood;
+            const note = mMatch ? mMatch[2].trim() : raw;
+            if (note) {
+              state.journal.unshift({ mood, note, date: new Date().toLocaleDateString() });
+              persistState();
+              renderWellness();
+              showToast(`Diario guardado (Ánimo ${mood}/5)`);
+            }
+          } catch { showToast('No se pudo transcribir el audio'); }
+          $('btnVoiceJournal').textContent = 'Diario por voz';
+          journalRec = null;
+        };
+        journalRec.start(250);
+        $('btnVoiceJournal').textContent = 'Detener y guardar';
+        showToast('Habla ahora… pulsa de nuevo para guardar');
+      } catch { showToast('Permite el micrófono para usar el Diario por voz'); }
+    };
+  }
+
+  // 6. Guided Audio Sessions Library
+  const GUIDED_SCRIPTS = {
+    sleep: 'Ponte cómodo y cierra los ojos suavemente. Inhala profundo por la nariz durante cuatro segundos, sostén dos, y exhala despacio en seis. Suelta la tensión de tu frente, tu mandíbula y tus hombros. Cada respiración te lleva hacia un descanso tranquilo y reparador.',
+    calm: 'Estás a salvo en este momento. Lleva tu atención a tu respiración: inhala en cuatro, sostén dos, exhala lento en seis. Observa cinco cosas que puedes ver, cuatro que puedes tocar y tres sonidos suaves a tu alrededor. Tu cuerpo sabe volver a la calma.',
+    focus: 'Haz una pausa breve y despeja tu mente. Inhala profundo y al exhalar suelta las pendientes que no dependen de esta hora. Elige una sola tarea prioritaria y dedica los próximos veinte minutos con claridad y serenidad.',
+    grief: 'Permítete sentir exactamente lo que está presente hoy, sin prisa y sin exigencia. Respira despacio. Acompañar una pérdida o un momento difícil toma tiempo, y está bien ir paso a paso, con compasión hacia ti mismo.',
+  };
+  document.querySelectorAll('.guided-session-btn').forEach((btn) => {
+    btn.onclick = () => {
+      const script = GUIDED_SCRIPTS[btn.dataset.session];
+      if (!script) return;
+      $('btnStopGuidedAudio')?.classList.remove('hidden');
+      playStudioVoice(script, null).finally(() => $('btnStopGuidedAudio')?.classList.add('hidden'));
+    };
+  });
+  if ($('btnStopGuidedAudio')) {
+    $('btnStopGuidedAudio').onclick = () => {
+      stopAudioPlayback();
+      $('btnStopGuidedAudio').classList.add('hidden');
+    };
+  }
+
+  // 7. Auto-Lock Inactivity & Discreet Window Mode
+  if ($('settingAutoLock')) {
+    $('settingAutoLock').value = String(state.autoLockMinutes || 0);
+    $('settingAutoLock').onchange = (e) => {
+      state.autoLockMinutes = Number(e.target.value) || 0;
+      persistState();
+      resetInactivityLockTimer();
+    };
+  }
+  if ($('settingDiscreet')) {
+    $('settingDiscreet').checked = Boolean(state.discreetMode);
+    if (state.discreetMode) {
+      document.title = 'Notas';
+      window.nexusDesktop?.setDiscreetMode?.(true);
+    }
+    $('settingDiscreet').onchange = (e) => {
+      state.discreetMode = Boolean(e.target.checked);
+      document.title = state.discreetMode ? 'Notas' : 'NEXUS — Asistente Clínico';
+      window.nexusDesktop?.setDiscreetMode?.(state.discreetMode);
+      persistState();
+    };
+  }
+  let lockTimer = null;
+  function resetInactivityLockTimer() {
+    clearTimeout(lockTimer);
+    if (state.autoLockMinutes > 0) {
+      lockTimer = setTimeout(() => {
+        $('privacyCurtain')?.classList.remove('hidden');
+      }, state.autoLockMinutes * 60 * 1000);
+    }
+  }
+  ['mousemove', 'keydown', 'click'].forEach((ev) => window.addEventListener(ev, resetInactivityLockTimer, { passive: true }));
+  resetInactivityLockTimer();
+
+  // 8. System Tray Quick Actions from Electron main process
+  if (window.nexusDesktop?.onAction) {
+    window.nexusDesktop.onAction((action) => {
+      if (action === 'new-chat') createNewSession();
+      if (action === 'toggle-privacy') $('privacyCurtain')?.classList.toggle('hidden');
+    });
+  }
+
+  // 9. Silent Auto-Update Check against /api/app/version
+  fetch(`${API_BASE}/api/app/version`)
+    .then((r) => r.json())
+    .then((v) => {
+      const latest = v?.latestVersion || v?.version;
+      if (latest && latest !== APP_VERSION && $('updateBanner')) {
+        $('updateBannerText').textContent = `Nueva versión Nexus v${latest} disponible.`;
+        $('updateBanner').classList.remove('hidden');
+        if ($('btnDownloadUpdate')) {
+          $('btnDownloadUpdate').onclick = () => {
+            const url = v.downloadUrl || PORTAL_URL;
+            if (window.nexusDesktop?.openExternal) window.nexusDesktop.openExternal(url);
+            else window.open(url, '_blank');
+          };
+        }
+        if ($('btnDismissUpdate')) $('btnDismissUpdate').onclick = () => $('updateBanner').classList.add('hidden');
+      }
+    })
+    .catch(() => {});
+
+  // 10. Auto Cloud Sync on Startup
+  autoCloudRestoreIfSignedIn();
+}

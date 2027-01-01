@@ -10,5 +10,7 @@ contextBridge.exposeInMainWorld('nexusDesktop', {
   getVersion: () => ipcRenderer.invoke('app:getVersion'),
   loadSystemContacts: () => ipcRenderer.invoke('contacts:loadSystem'),
   exportPdf: (html, defaultFileName) => ipcRenderer.invoke('pdf:export', { html, defaultFileName }),
+  setDiscreetMode: (enabled) => ipcRenderer.invoke('window:setDiscreet', enabled),
+  onAction: (cb) => ipcRenderer.on('nexus:action', (_e, action) => cb(action)),
   platform: process.platform,
 });

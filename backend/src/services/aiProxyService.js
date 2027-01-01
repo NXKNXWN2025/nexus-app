@@ -166,7 +166,93 @@ function buildGeminiContentsAndSystem({ systemPrompt = '', messages = [], attach
   };
 }
 
-function buildOpenAiCompatibleMessages({ systemPrompt = '', messages = [], attachment = null, attachments = [] }) {
+function extractTextFromAttachmentItem(item) {
+  if (!item || !item.data) return '';
+  const mime = String(item.mimeType || '').toLowerCase();
+  const isPlainText =
+    mime.startsWith('text/') ||
+    mime === 'application/json' ||
+    mime === 'application/xml' ||
+    mime === 'application/javascript' ||
+    mime === 'application/csv';
+  if (isPlainText) {
+    try {
+      return Buffer.from(item.data, 'base64').toString('utf8').trim().slice(0, 18000);
+    } catch {
+      return '';
+    }
+  }
+  if (mime === 'application/pdf') {
+    try {
+      // Extracción ligera de texto legible en PDFs no comprimidos como respaldo para OpenRouter/Groq
+      const raw = Buffer.from(item.data, 'base64').toString('latin1');
+      const chunks = [];
+      const matches = raw.match(/\(([^()\\]{3,200})\)/g) || [];
+      for (const m of matches.slice(0, 250)) {
+        const clean = m.slice(1, -1).replace(/[^\x20-\x7E\xA0-\xFF]/g, ' ').replace(/\s+/g, ' ').trim();
+        if (clean.length >= 3) chunks.push(clean);
+      }
+      return chunks.join(' ').slice(0, 12000);
+    } catch {
+      return '';
+    }
+  }
+  return '';
+}
+
+async function transcribeAudioViaFallback(audioItem) {
+  if (!audioItem || !audioItem.data) return '';
+  const groqKey = (process.env.GROQ_API_KEY || env.groqApiKey || '').trim();
+  const openAiKey = (process.env.OPENAI_API_KEY || env.openAiApiKey || '').trim();
+  const targets = [];
+  if (groqKey) {
+    targets.push({
+      url: 'https://api.groq.com/openai/v1/audio/transcriptions',
+      key: groqKey,
+      model: 'whisper-large-v3-turbo',
+    });
+  }
+  if (openAiKey && !openAiKey.startsWith('key_')) {
+    targets.push({
+      url: 'https://api.openai.com/v1/audio/transcriptions',
+      key: openAiKey,
+      model: 'whisper-1',
+    });
+  }
+  if (targets.length === 0 || typeof FormData === 'undefined' || typeof Blob === 'undefined') return '';
+
+  const mime = String(audioItem.mimeType || 'audio/wav').split(';')[0];
+  const extMap = { 'audio/wav': 'wav', 'audio/mp4': 'm4a', 'audio/mpeg': 'mp3', 'audio/webm': 'webm', 'audio/ogg': 'ogg' };
+  const ext = extMap[mime] || 'wav';
+  const buf = Buffer.from(audioItem.data, 'base64');
+
+  for (const t of targets) {
+    try {
+      const form = new FormData();
+      form.append('file', new Blob([buf], { type: mime }), `voice.${ext}`);
+      form.append('model', t.model);
+      const res = await fetch(t.url, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${t.key}` },
+        body: form,
+      });
+      if (!res.ok) continue;
+      const json = await res.json();
+      const text = String(json?.text || '').trim();
+      if (text) return text;
+    } catch {}
+  }
+  return '';
+}
+
+function buildOpenAiCompatibleMessages({
+  systemPrompt = '',
+  messages = [],
+  attachment = null,
+  attachments = [],
+  providerUrl = '',
+  audioTranscripts = [],
+}) {
   const out = [];
   const sysParts = [];
   if (systemPrompt && String(systemPrompt).trim().length > 0) {
@@ -193,46 +279,89 @@ function buildOpenAiCompatibleMessages({ systemPrompt = '', messages = [], attac
   // Attach images (up to 15) as OpenAI vision content array on the last user message if applicable
   const normalizedAttachments = normalizeAttachmentList(attachment, attachments);
   const imageItems = normalizedAttachments.filter((item) => item.mimeType.startsWith('image/'));
-  const nonImageItems = normalizedAttachments.filter((item) => !item.mimeType.startsWith('image/'));
+  const pdfItems = normalizedAttachments.filter((item) => item.mimeType === 'application/pdf');
+  const audioItems = normalizedAttachments.filter((item) => item.mimeType.startsWith('audio/'));
+  const otherItems = normalizedAttachments.filter(
+    (item) => !item.mimeType.startsWith('image/') && item.mimeType !== 'application/pdf' && !item.mimeType.startsWith('audio/')
+  );
 
-  if (imageItems.length > 0) {
-    const imageParts = imageItems.map((item) => ({
+  const isOfficialOpenAi = String(providerUrl || '').includes('api.openai.com');
+  const multimodalParts = [];
+
+  for (const item of imageItems) {
+    multimodalParts.push({
       type: 'image_url',
       image_url: { url: `data:${item.mimeType};base64,${item.data}` },
-    }));
+    });
+  }
+
+  // OpenAI soporta PDFs nativos vía { type: 'file' }
+  if (isOfficialOpenAi && pdfItems.length > 0) {
+    pdfItems.forEach((item, idx) => {
+      multimodalParts.push({
+        type: 'file',
+        file: {
+          filename: `documento_${idx + 1}.pdf`,
+          file_data: `data:application/pdf;base64,${item.data}`,
+        },
+      });
+    });
+  }
+
+  // Inyectar texto extraído de archivos de texto/CSV/JSON, PDFs (en OpenRouter/Groq) y transcripciones de notas de voz
+  const extractedTextNotes = [];
+  for (const item of otherItems) {
+    const txt = extractTextFromAttachmentItem(item);
+    if (txt) {
+      extractedTextNotes.push(`[Contenido del archivo adjunto (${item.mimeType})]:\n${txt}`);
+    }
+  }
+  if (!isOfficialOpenAi) {
+    for (const item of pdfItems) {
+      const txt = extractTextFromAttachmentItem(item);
+      if (txt) {
+        extractedTextNotes.push(`[Texto extraído del PDF adjunto]:\n${txt}`);
+      } else {
+        extractedTextNotes.push('[Nota del sistema: el usuario adjuntó un PDF escaneado/comprimido. Pídele que reintente en unos segundos o pegue el texto clave si necesita análisis inmediato.]');
+      }
+    }
+  }
+  if (audioItems.length > 0) {
+    const validTx = (audioTranscripts || []).filter(Boolean);
+    if (validTx.length > 0) {
+      extractedTextNotes.push(`[Transcripción de la nota de voz del usuario]:\n${validTx.join('\n')}`);
+    } else {
+      extractedTextNotes.push('[Nota del sistema: el usuario envió una nota de voz que no pudo transcribirse en este instante. Pídele amablemente que la repita o la escriba.]');
+    }
+  }
+
+  const combinedTextAddendum = extractedTextNotes.length > 0 ? `\n\n${extractedTextNotes.join('\n\n')}` : '';
+
+  if (multimodalParts.length > 0) {
     const lastUserIdx = [...out].map((m) => m.role).lastIndexOf('user');
     if (lastUserIdx >= 0) {
-      const prevText = typeof out[lastUserIdx].content === 'string'
+      const prevText = (typeof out[lastUserIdx].content === 'string'
         ? out[lastUserIdx].content
-        : (imageItems.length > 1 ? 'Analiza estas imágenes.' : 'Analiza esta imagen.');
+        : (imageItems.length > 1 ? 'Analiza estos archivos.' : 'Analiza este archivo.')) + combinedTextAddendum;
       out[lastUserIdx] = {
         role: 'user',
-        content: [{ type: 'text', text: prevText }, ...imageParts],
+        content: [{ type: 'text', text: prevText }, ...multimodalParts],
       };
     } else {
       out.push({
         role: 'user',
         content: [
-          { type: 'text', text: imageItems.length > 1 ? 'Analiza estas imágenes.' : 'Analiza esta imagen.' },
-          ...imageParts,
+          { type: 'text', text: (imageItems.length > 1 ? 'Analiza estos archivos.' : 'Analiza este archivo.') + combinedTextAddendum },
+          ...multimodalParts,
         ],
       });
     }
-  }
-
-  // Archivos no compatibles con los respaldos (audio, PDF): se informa al modelo para que responda con honestidad
-  if (nonImageItems.length > 0) {
-    const types = [...new Set(nonImageItems.map((i) => i.mimeType))].join(', ');
-    const note = `\n\n[Nota del sistema: el usuario adjuntó un archivo (${types}) que no puede procesarse en este momento. Indícale con amabilidad que lo vuelva a enviar en unos minutos o que describa su contenido por escrito.]`;
+  } else if (combinedTextAddendum) {
     const lastUserIdx = [...out].map((m) => m.role).lastIndexOf('user');
-    if (lastUserIdx >= 0) {
-      if (typeof out[lastUserIdx].content === 'string') {
-        out[lastUserIdx] = { role: 'user', content: out[lastUserIdx].content + note };
-      } else if (Array.isArray(out[lastUserIdx].content)) {
-        out[lastUserIdx] = { role: 'user', content: [...out[lastUserIdx].content, { type: 'text', text: note.trim() }] };
-      }
+    if (lastUserIdx >= 0 && typeof out[lastUserIdx].content === 'string') {
+      out[lastUserIdx] = { role: 'user', content: out[lastUserIdx].content + combinedTextAddendum };
     } else {
-      out.push({ role: 'user', content: note.trim() });
+      out.push({ role: 'user', content: combinedTextAddendum.trim() });
     }
   }
 
@@ -248,10 +377,18 @@ async function callOpenAiCompatibleProvider({
   messages = [],
   attachment = null,
   attachments = [],
+  audioTranscripts = [],
   stream = false,
   onChunk = null,
 }) {
-  const formattedMessages = buildOpenAiCompatibleMessages({ systemPrompt, messages, attachment, attachments });
+  const formattedMessages = buildOpenAiCompatibleMessages({
+    systemPrompt,
+    messages,
+    attachment,
+    attachments,
+    providerUrl: url,
+    audioTranscripts,
+  });
   if (formattedMessages.length === 0) return null;
 
   let lastError = null;
@@ -329,7 +466,18 @@ async function callOpenAiCompatibleProvider({
 }
 
 async function tryFallbackProviders({ systemPrompt, messages, attachment, attachments = [], stream = false, onChunk = null }) {
-  // 1. OpenAI oficial (respaldo de alta calidad cuando OPENAI_API_KEY es una clave secreta sk-...)
+  const normalized = normalizeAttachmentList(attachment, attachments);
+  const hasImages = normalized.some((item) => item.mimeType.startsWith('image/'));
+  const audioItems = normalized.filter((item) => item.mimeType.startsWith('audio/'));
+
+  // Si Gemini falló y hay notas de voz adjuntas, transcribirlas automáticamente vía Groq/OpenAI Whisper
+  const audioTranscripts = [];
+  for (const a of audioItems.slice(0, 3)) {
+    const tx = await transcribeAudioViaFallback(a);
+    if (tx) audioTranscripts.push(tx);
+  }
+
+  // 1. OpenAI oficial (respaldo de alta calidad: soporta texto, imágenes y PDFs nativos)
   const openAiKey = (process.env.OPENAI_API_KEY || env.openAiApiKey || '').trim();
   if (openAiKey) {
     if (openAiKey.startsWith('key_')) {
@@ -345,6 +493,7 @@ async function tryFallbackProviders({ systemPrompt, messages, attachment, attach
         messages,
         attachment,
         attachments,
+        audioTranscripts,
         stream,
         onChunk,
       });
@@ -369,24 +518,29 @@ async function tryFallbackProviders({ systemPrompt, messages, attachment, attach
       messages,
       attachment,
       attachments,
+      audioTranscripts,
       stream,
       onChunk,
     });
     if (orResult) return orResult;
   }
 
-  // 3. Groq (respaldo gratuito ultrarrápido opcional)
+  // 3. Groq (ultrarrápido: usa Llama 4 Scout Vision si hay imágenes, o Llama 3.3 70B para texto/audio/docs)
   const groqKey = (process.env.GROQ_API_KEY || env.groqApiKey || '').trim();
   if (groqKey) {
     const groqModel = (process.env.GROQ_MODEL || env.groqModel || 'llama-3.3-70b-versatile').trim();
+    const groqModels = hasImages
+      ? ['meta-llama/llama-4-scout-17b-16e-instruct', groqModel]
+      : [groqModel, 'llama-3.1-8b-instant'];
     const groqResult = await callOpenAiCompatibleProvider({
       url: 'https://api.groq.com/openai/v1/chat/completions',
       apiKey: groqKey,
-      models: [groqModel, 'llama-3.1-8b-instant'],
+      models: groqModels,
       systemPrompt,
       messages,
       attachment,
       attachments,
+      audioTranscripts,
       stream,
       onChunk,
     });

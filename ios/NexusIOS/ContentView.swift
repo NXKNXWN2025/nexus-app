@@ -287,6 +287,13 @@ struct ContentView: View {
                 .task {
                     // Auto-sincronización silenciosa con Neon al abrir la app
                     _ = await api.syncSubscription()
+                    if !api.currentUserEmail.isEmpty {
+                        let existing = ChatThreadStore.loadThreads()
+                        let hasMessages = existing.contains { !$0.messages.isEmpty }
+                        if !hasMessages {
+                            NexusCloudSyncManager.shared.restoreNow(api: api) { _, _ in }
+                        }
+                    }
                 }
                 if api.forceUpdateRequired, let latest = api.availableUpdateVersion {
                     NexusForceUpdateView(latestVersion: latest)
@@ -1246,6 +1253,11 @@ struct NexusChatView: View {
                     if isProfessional || messages.count >= 2 {
                         Button(action: { generateRealSoapFromChat() }) {
                             Label(tr(lang, "Nota clínica SOAP", "Clinical SOAP note", "SOAP-Notiz", "Note SOAP", "Nota SOAP", "Nota SOAP"), systemImage: "doc.text")
+                        }
+                    }
+                    if !messages.isEmpty {
+                        Button(action: { exportCurrentChatToPdf() }) {
+                            Label(tr(lang, "Exportar chat en PDF", "Export chat as PDF", "Chat als PDF", "Exporter en PDF", "Exportar chat PDF", "Esporta chat PDF"), systemImage: "arrow.down.doc")
                         }
                     }
                     Divider()
@@ -2368,6 +2380,49 @@ struct NexusChatView: View {
                 threads[idx].updatedAt = Date()
                 ChatThreadStore.saveThreads(threads)
             }
+        }
+    }
+
+    private func exportCurrentChatToPdf() {
+        guard !messages.isEmpty else { return }
+        let title = threads.first(where: { $0.id == activeThreadId })?.title ?? "Conversación Nexus"
+        let pageRect = CGRect(x: 0, y: 0, width: 595, height: 842)
+        let renderer = UIGraphicsPDFRenderer(bounds: pageRect)
+        let data = renderer.pdfData { ctx in
+            ctx.beginPage()
+            var y: CGFloat = 44
+            let headerAttrs: [NSAttributedString.Key: Any] = [.font: UIFont.boldSystemFont(ofSize: 16), .foregroundColor: UIColor.black]
+            let subAttrs: [NSAttributedString.Key: Any] = [.font: UIFont.systemFont(ofSize: 10), .foregroundColor: UIColor.darkGray]
+            let roleAttrs: [NSAttributedString.Key: Any] = [.font: UIFont.boldSystemFont(ofSize: 11), .foregroundColor: UIColor.black]
+            let bodyAttrs: [NSAttributedString.Key: Any] = [.font: UIFont.systemFont(ofSize: 11), .foregroundColor: UIColor(white: 0.15, alpha: 1)]
+
+            ("Ψ NEXUS STUDIOS · " + title).draw(in: CGRect(x: 40, y: y, width: 515, height: 24), withAttributes: headerAttrs)
+            y += 22
+            Date().formatted(date: .abbreviated, time: .shortened).draw(in: CGRect(x: 40, y: y, width: 515, height: 16), withAttributes: subAttrs)
+            y += 26
+
+            for m in messages {
+                let speaker = m.isUser ? (api.currentUserName.isEmpty ? "Usuario" : api.currentUserName) : api.aiAssistantName
+                let cleanBody = m.text.trimmingCharacters(in: .whitespacesAndNewlines)
+                if cleanBody.isEmpty { continue }
+                let rect = (cleanBody as NSString).boundingRect(with: CGSize(width: 515, height: 10000), options: [.usesLineFragmentOrigin, .usesFontLeading], attributes: bodyAttrs, context: nil)
+                if y + rect.height + 28 > pageRect.height - 44 {
+                    ctx.beginPage()
+                    y = 44
+                }
+                speaker.draw(in: CGRect(x: 40, y: y, width: 515, height: 16), withAttributes: roleAttrs)
+                y += 16
+                cleanBody.draw(in: CGRect(x: 40, y: y, width: 515, height: rect.height + 4), withAttributes: bodyAttrs)
+                y += rect.height + 16
+            }
+        }
+        let fileURL = FileManager.default.temporaryDirectory.appendingPathComponent("Nexus-Chat.pdf")
+        try? data.write(to: fileURL)
+        DispatchQueue.main.async {
+            guard let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene,
+                  let root = scene.windows.first(where: { $0.isKeyWindow })?.rootViewController else { return }
+            let vc = UIActivityViewController(activityItems: [fileURL], applicationActivities: nil)
+            root.present(vc, animated: true)
         }
     }
 

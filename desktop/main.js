@@ -1,10 +1,13 @@
 'use strict';
 
-const { app, BrowserWindow, ipcMain, shell, session, dialog } = require('electron');
+const { app, BrowserWindow, ipcMain, shell, session, dialog, Tray, Menu, globalShortcut, nativeImage } = require('electron');
 const fs = require('fs');
 const path = require('path');
 
 let mainWindow = null;
+let appTray = null;
+let isQuitting = false;
+let discreetMode = false;
 
 function createWindow() {
   mainWindow = new BrowserWindow({
@@ -37,15 +40,70 @@ function createWindow() {
   mainWindow.loadFile(path.join(__dirname, 'renderer', 'index.html'));
 
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+    if (url.includes('/api/auth/google') || url.includes('accounts.google.com')) {
+      return {
+        action: 'allow',
+        overrideBrowserWindowOptions: {
+          width: 480,
+          height: 640,
+          autoHideMenuBar: true,
+          backgroundColor: '#000000',
+          webPreferences: { nodeIntegration: false, contextIsolation: true },
+        },
+      };
+    }
     if (url.startsWith('https://') || url.startsWith('http://')) {
       shell.openExternal(url);
     }
     return { action: 'deny' };
   });
 
+  mainWindow.on('close', (e) => {
+    if (!isQuitting && appTray) {
+      e.preventDefault();
+      mainWindow.hide();
+    }
+  });
+
   mainWindow.on('closed', () => {
     mainWindow = null;
   });
+}
+
+function toggleMainWindowFocus() {
+  if (!mainWindow) {
+    createWindow();
+    return;
+  }
+  if (mainWindow.isVisible() && mainWindow.isFocused()) {
+    mainWindow.hide();
+  } else {
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    mainWindow.show();
+    mainWindow.focus();
+  }
+}
+
+function setupTrayAndShortcuts() {
+  try {
+    const iconPath = path.join(__dirname, 'assets', 'icon.png');
+    const trayIcon = nativeImage.createFromPath(iconPath).resize({ width: 16, height: 16 });
+    appTray = new Tray(trayIcon);
+    appTray.setToolTip('Nexus Studios (Alt+Space)');
+    const ctxMenu = Menu.buildFromTemplate([
+      { label: 'Abrir Nexus (Alt+Space)', click: () => toggleMainWindowFocus() },
+      { label: 'Nuevo chat', click: () => { if (mainWindow) { mainWindow.show(); mainWindow.focus(); mainWindow.webContents.send('nexus:action', 'new-chat'); } } },
+      { label: 'Modo discreto (Ctrl+Shift+H)', click: () => { if (mainWindow) { mainWindow.show(); mainWindow.webContents.send('nexus:action', 'toggle-privacy'); } } },
+      { type: 'separator' },
+      { label: 'Salir de Nexus', click: () => { isQuitting = true; app.quit(); } },
+    ]);
+    appTray.setContextMenu(ctxMenu);
+    appTray.on('click', () => toggleMainWindowFocus());
+  } catch {}
+
+  try {
+    globalShortcut.register('Alt+Space', () => toggleMainWindowFocus());
+  } catch {}
 }
 
 ipcMain.handle('window:minimize', () => {
@@ -63,7 +121,21 @@ ipcMain.handle('window:maximize', () => {
 });
 
 ipcMain.handle('window:close', () => {
-  if (mainWindow) mainWindow.close();
+  if (mainWindow) {
+    isQuitting = true;
+    mainWindow.close();
+  }
+});
+
+ipcMain.handle('window:setDiscreet', (_event, enabled) => {
+  discreetMode = Boolean(enabled);
+  if (mainWindow) {
+    mainWindow.setTitle(discreetMode ? 'Notas' : 'Nexus Studios');
+  }
+  if (appTray) {
+    appTray.setToolTip(discreetMode ? 'Notas' : 'Nexus Studios (Alt+Space)');
+  }
+  return discreetMode;
 });
 
 ipcMain.handle('window:openExternal', (_event, url) => {
@@ -149,9 +221,18 @@ ipcMain.handle('pdf:export', async (_event, { html, defaultFileName }) => {
 
 app.whenReady().then(() => {
   createWindow();
+  setupTrayAndShortcuts();
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
   });
+});
+
+app.on('will-quit', () => {
+  globalShortcut.unregisterAll();
+});
+
+app.on('before-quit', () => {
+  isQuitting = true;
 });
 
 app.on('window-all-closed', () => {
