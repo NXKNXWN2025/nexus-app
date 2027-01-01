@@ -19,12 +19,32 @@ function createApp() {
   app.disable('x-powered-by');
   app.set('trust proxy', 1);
   app.use((req, res, next) => {
+    const origin = req.headers.origin;
+    const isAllowedOrigin =
+      !origin ||
+      origin === 'null' ||
+      origin === 'https://nxknxwn2025.github.io' ||
+      /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin) ||
+      origin.startsWith('file://');
+
+    if (isAllowedOrigin) {
+      res.setHeader('Access-Control-Allow-Origin', origin && origin !== 'null' ? origin : '*');
+      res.setHeader('Vary', 'Origin');
+      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
+      res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Requested-With');
+      res.setHeader('Access-Control-Max-Age', '86400');
+    }
+
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('X-Frame-Options', 'DENY');
     res.setHeader('Referrer-Policy', 'no-referrer');
     res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
     res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
-    next();
+
+    if (req.method === 'OPTIONS') {
+      return res.status(204).end();
+    }
+    return next();
   });
   app.use(defaultLimiter);
   app.use(express.static(path.join(__dirname, '../public')));

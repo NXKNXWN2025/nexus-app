@@ -318,17 +318,20 @@ async function executeAiCompletion(session, aiMsg, attachments) {
       .filter((m) => !m.pending)
       .slice(-16)
       .map((m) => ({
-        role: m.role === 'user' ? 'user' : 'model',
-        parts: [{ text: m.text }],
+        role: m.role === 'user' ? 'user' : 'assistant',
+        content: m.text,
       }));
 
+    const sysPrompt = `Eres ${state.assistantName || 'NEXUS'}, asistente clínico y de acompañamiento emocional de Nexus Studios.${state.userName ? ` El usuario se llama ${state.userName}.` : ''} Responde con calidez, claridad y rigor basado en evidencia en idioma ${state.language || 'es'}.`;
+
     const payload = {
-      contents: history,
-      assistantName: state.assistantName,
-      userName: state.userName,
-      language: state.language,
+      userId: state.email || 'desktop_guest',
+      isPremium: false,
+      systemPrompt: sysPrompt,
+      messages: history,
+      language: state.language || 'es',
       socraticMirror: state.socraticMirror,
-      attachments: attachments.map((a) => ({ name: a.name, mimeType: a.mimeType, data: a.base64 })),
+      attachments: attachments.map((a) => ({ name: a.name, mimeType: a.mimeType, base64: a.base64 })),
     };
 
     const res = await fetch(`${API_BASE}/api/ai/chat`, {
@@ -338,6 +341,9 @@ async function executeAiCompletion(session, aiMsg, attachments) {
       signal: state.abortController.signal,
     });
     const data = await res.json();
+    if (!res.ok) {
+      throw new Error(data.error || data.message || `HTTP ${res.status}`);
+    }
     const reply =
       data.reply ||
       data.text ||
@@ -351,7 +357,9 @@ async function executeAiCompletion(session, aiMsg, attachments) {
     if (err.name === 'AbortError') {
       aiMsg.text = aiMsg.text || 'Generación detenida.';
     } else {
-      aiMsg.text = 'No se pudo conectar con el servidor de Nexus Studios. Verifica tu conexión a internet e intenta de nuevo.';
+      aiMsg.text = err.message && !err.message.includes('Failed to fetch')
+        ? err.message
+        : 'No se pudo conectar con el servidor de Nexus Studios. Verifica tu conexión a internet e intenta de nuevo.';
     }
     aiMsg.pending = false;
   } finally {
@@ -558,10 +566,10 @@ async function handleLiveTurn(userSpeech) {
       method: 'POST',
       headers: authHeaders(),
       body: JSON.stringify({
-        contents: [{ role: 'user', parts: [{ text: `${userSpeech}\n(Responde de forma breve, cálida y conversacional en 1 a 3 frases para voz en vivo.)` }] }],
-        assistantName: state.assistantName,
-        userName: state.userName,
-        language: state.language,
+        userId: state.email || 'desktop_guest',
+        systemPrompt: `Eres ${state.assistantName || 'NEXUS'}, asistente de voz en tiempo real de Nexus Studios.${state.userName ? ` El usuario se llama ${state.userName}.` : ''} Responde de forma cálida, natural y breve en 1 a 3 frases.`,
+        messages: [{ role: 'user', content: userSpeech }],
+        language: state.language || 'es',
       }),
     });
     const data = await res.json();
