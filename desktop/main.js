@@ -1,6 +1,7 @@
 'use strict';
 
-const { app, BrowserWindow, ipcMain, shell, session } = require('electron');
+const { app, BrowserWindow, ipcMain, shell, session, dialog } = require('electron');
+const fs = require('fs');
 const path = require('path');
 
 let mainWindow = null;
@@ -68,6 +69,35 @@ ipcMain.handle('window:openExternal', (_event, url) => {
 });
 
 ipcMain.handle('app:getVersion', () => app.getVersion());
+
+ipcMain.handle('pdf:export', async (_event, { html, defaultFileName }) => {
+  const win = new BrowserWindow({
+    show: false,
+    width: 820,
+    height: 1100,
+    webPreferences: { offscreen: true },
+  });
+  try {
+    await win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`);
+    const pdfBuffer = await win.webContents.printToPDF({
+      pageSize: 'A4',
+      printBackground: true,
+      margins: { top: 0.5, bottom: 0.5, left: 0.5, right: 0.5 },
+    });
+    const downloadsDir = app.getPath('downloads');
+    const { canceled, filePath } = await dialog.showSaveDialog(mainWindow, {
+      title: 'Guardar informe PDF — Nexus Studios',
+      defaultPath: path.join(downloadsDir, defaultFileName || 'Nexus-Informe.pdf'),
+      filters: [{ name: 'Documento PDF', extensions: ['pdf'] }],
+    });
+    if (canceled || !filePath) return { saved: false };
+    fs.writeFileSync(filePath, pdfBuffer);
+    shell.showItemInFolder(filePath);
+    return { saved: true, filePath };
+  } finally {
+    win.destroy();
+  }
+});
 
 app.whenReady().then(() => {
   createWindow();
