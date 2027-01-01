@@ -645,34 +645,35 @@ fun NexusBottomHorizonGlow(
         val h = size.height
 
         val speed = when (stateMode) {
-            3 -> 1.85f
-            2 -> 2.40f
-            1 -> 1.15f
-            else -> 0.80f
+            3 -> 1.15f
+            2 -> 1.50f
+            1 -> 0.72f
+            else -> 0.52f
         }
         val boost = when (stateMode) {
-            3 -> 1.35f
-            2 -> 0.95f
-            1 -> 1.05f
-            else -> 0.78f
+            3 -> 1.25f
+            2 -> 0.90f
+            1 -> 1.00f
+            else -> 0.70f
         }
+        val mistSilver = Color(0xFFD2D6DF)
 
-        // 3 lóbulos de neblina blanca deslizándose suavemente por el borde inferior (efecto Gemini Live)
+        // 3 lóbulos de neblina oscuro-plateada minimalista estilo Apple deslizándose suavemente
         val lobes = listOf(
-            Triple(0.28f + 0.14f * sin(timeSec * speed * 0.75f), 0.44f, 0.20f + low * 0.22f + energy * 0.14f),
-            Triple(0.50f + 0.16f * sin(timeSec * speed * 0.95f + 2.1f), 0.56f, 0.26f + mid * 0.24f + energy * 0.16f),
-            Triple(0.72f + 0.14f * sin(timeSec * speed * 0.68f + 4.2f), 0.46f, 0.18f + high * 0.22f + energy * 0.12f)
+            Triple(0.26f + 0.14f * sin(timeSec * speed * 0.65f), 0.44f, 0.08f + low * 0.10f + energy * 0.06f),
+            Triple(0.50f + 0.16f * sin(timeSec * speed * 0.80f + 2.1f), 0.56f, 0.11f + mid * 0.12f + energy * 0.08f),
+            Triple(0.74f + 0.14f * sin(timeSec * speed * 0.58f + 4.2f), 0.46f, 0.07f + high * 0.10f + energy * 0.06f)
         )
         for ((xFrac, radFrac, rawAlpha) in lobes) {
-            val alpha = (rawAlpha * boost * muteScale).coerceIn(0f, 0.58f)
+            val alpha = (rawAlpha * boost * muteScale).coerceIn(0f, 0.24f)
             val cx = w * xFrac
-            val cy = h * 1.04f
-            val r = max(w * radFrac, h * (0.95f + energy * 0.35f))
+            val cy = h * 1.08f
+            val r = max(w * radFrac, h * (0.90f + energy * 0.28f))
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(
-                        Color.White.copy(alpha = alpha),
-                        Color.White.copy(alpha = alpha * 0.42f),
+                        mistSilver.copy(alpha = alpha),
+                        mistSilver.copy(alpha = alpha * 0.36f),
                         Color.Transparent
                     ),
                     center = Offset(cx, cy),
@@ -683,20 +684,20 @@ fun NexusBottomHorizonGlow(
             )
         }
 
-        // Onda luminosa dinámica pegada al borde inferior
+        // Onda fina minimalista en el borde inferior (profundidad OLED oscura)
         val steps = 64
         val twoPi = (2.0 * PI).toFloat()
         val piF = PI.toFloat()
         val edgeWave = Path()
         val edgeFill = Path()
-        val baseLift = (10f + energy * 18f + low * 12f) * d * muteScale
+        val baseLift = (6f + energy * 12f + low * 8f) * d * muteScale
         for (s in 0..steps) {
             val u = s.toFloat() / steps.toFloat()
             val x = u * w
             val env = sin(u * piF).coerceAtLeast(0f)
-            val ripple = (sin(u * 2.4f * twoPi + timeSec * speed * 1.6f) * 0.6f +
-                sin(u * 4.2f * twoPi - timeSec * speed * 1.1f) * 0.4f)
-            val y = h - (baseLift * (0.45f + 0.55f * env) + ripple * (6f + mid * 14f) * d * env * muteScale)
+            val ripple = (sin(u * 2.2f * twoPi + timeSec * speed * 1.3f) * 0.6f +
+                sin(u * 3.8f * twoPi - timeSec * speed * 0.9f) * 0.4f)
+            val y = h - (baseLift * (0.40f + 0.60f * env) + ripple * (4f + mid * 9f) * d * env * muteScale)
             if (s == 0) {
                 edgeWave.moveTo(x, y)
                 edgeFill.moveTo(x, h)
@@ -714,30 +715,30 @@ fun NexusBottomHorizonGlow(
             brush = Brush.verticalGradient(
                 colors = listOf(
                     Color.Transparent,
-                    Color.White.copy(alpha = ((0.16f + energy * 0.18f) * muteScale).coerceIn(0f, 0.42f)),
-                    Color.White.copy(alpha = ((0.38f + energy * 0.24f) * muteScale).coerceIn(0f, 0.72f))
+                    mistSilver.copy(alpha = ((0.06f + energy * 0.08f) * muteScale).coerceIn(0f, 0.16f)),
+                    mistSilver.copy(alpha = ((0.14f + energy * 0.12f) * muteScale).coerceIn(0f, 0.28f))
                 ),
-                startY = h - 46f * d,
+                startY = h - 38f * d,
                 endY = h
             )
         )
         drawPath(
             path = edgeWave,
-            color = Color.White.copy(alpha = ((0.36f + energy * 0.34f) * muteScale).coerceIn(0f, 0.85f)),
-            style = Stroke(width = 2.0f * d, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+            color = mistSilver.copy(alpha = ((0.15f + energy * 0.18f) * muteScale).coerceIn(0f, 0.36f)),
+            style = Stroke(width = 1.15f * d, cap = androidx.compose.ui.graphics.StrokeCap.Round)
         )
 
-        // Micro-partículas brillantes subiendo desde el borde inferior
+        // Micro-partículas sutiles ascendiendo desde el borde inferior
         for (p in bottomSparks) {
-            val life = (p.phase + timeSec * (p.riseSpeed + energy * 0.06f)) % 1f
+            val life = (p.phase + timeSec * (p.riseSpeed * 0.8f + energy * 0.04f)) % 1f
             val px = p.xNorm * w + sin(timeSec * p.driftFreq + p.phase * twoPi) * p.driftAmp * d
-            val py = h - 4f * d - life * (h * (0.68f + energy * 0.20f))
+            val py = h - 4f * d - life * (h * (0.62f + energy * 0.16f))
             val fade = sin(life * piF).coerceAtLeast(0f)
-            val twinkle = 0.50f + 0.50f * sin(timeSec * (2.8f + p.driftFreq) + p.phase * 17f)
-            val alpha = (p.brightness * fade * twinkle * (0.55f + energy * 0.55f) * muteScale).coerceIn(0f, 1f)
-            val r = (p.sizeDp * d * (0.85f + energy * 0.30f)) * 0.5f
+            val twinkle = 0.50f + 0.50f * sin(timeSec * (2.2f + p.driftFreq) + p.phase * 17f)
+            val alpha = (p.brightness * fade * twinkle * (0.28f + energy * 0.32f) * muteScale).coerceIn(0f, 0.45f)
+            val r = (p.sizeDp * d * (0.78f + energy * 0.24f)) * 0.5f
             drawCircle(
-                color = Color.White.copy(alpha = alpha),
+                color = mistSilver.copy(alpha = alpha),
                 radius = r,
                 center = Offset(px, py)
             )
