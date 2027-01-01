@@ -14,18 +14,12 @@
   <header class="titlebar">
     <div class="titlebar-drag">
       <span class="psi-mark">Ψ</span>
-      <span class="titlebar-brand">NEXUS</span>
+      <span class="titlebar-brand">Nexus</span>
       <span class="titlebar-sub" data-i18n="clinicalAssistant">Asistente Clínico</span>
       <span id="versionPill" class="version-pill">v2.1.0</span>
       <span id="topPlanChip" class="plan-chip-top">Personal</span>
     </div>
     <div class="titlebar-controls">
-      <button id="btnCmdOpen" class="win-btn" title="Comandos (Ctrl+Space)">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-      </button>
-      <button id="btnPrivacyLock" class="win-btn" title="Pantalla discreta (Ctrl+Shift+H)">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
-      </button>
       <button id="btnMin" class="win-btn" title="Minimizar">
         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><line x1="5" y1="12" x2="19" y2="12"/></svg>
       </button>
@@ -149,7 +143,6 @@
           <div class="chat-main-col">
             <div id="messagesContainer" class="messages-container">
               <div id="emptyState" class="empty-state">
-                <div class="empty-psi">Ψ</div>
                 <h1 data-i18n="emptyGreeting">¿En qué podemos trabajar hoy?</h1>
                 <p data-i18n="emptySub">Acompañamiento emocional confidencial y razonamiento clínico basado en evidencia.</p>
               </div>
@@ -158,11 +151,11 @@
 
             <div id="attachmentsStrip" class="attachments-strip hidden"></div>
 
-            <!-- Live Chat Read-Aloud Bar -->
+            <!-- Quiet Live Read-Aloud Bar (only shown while audio is actually playing) -->
             <div id="audioReadBar" class="audio-read-bar hidden">
               <div style="display:flex;align-items:center;gap:10px;">
                 <span class="mini-bars"><i></i><i></i><i></i></span>
-                <span id="audioReadLabel">Preparando lectura en voz alta…</span>
+                <span id="audioReadLabel">Leyendo</span>
               </div>
               <button id="btnStopReadAloud" class="btn-outline-sm" style="padding:4px 10px;font-size:11.5px;">Detener</button>
             </div>
@@ -766,7 +759,6 @@ Fecha: ________________   Firma: ________________</textarea>
         <select id="liveMicSelect" class="select-pill" style="max-width:190px;" title="Seleccionar micrófono">
           <option value="">Micrófono predeterminado</option>
         </select>
-        <button id="btnMediationToggle" class="pill-toggle">Mediación 2 voces</button>
         <select id="liveVoiceQuick" class="select-pill">
           <option value="Aoede">Aoede</option>
           <option value="Kore">Kore</option>
@@ -787,18 +779,10 @@ Fecha: ________________   Firma: ________________</textarea>
         <span id="liveStatusText">Escuchando</span>
         <span class="mini-bars"><i></i><i></i><i></i></span>
       </div>
-      <div style="width:180px;height:4px;background:rgba(255,255,255,0.12);border-radius:99px;overflow:hidden;margin-top:10px;">
+      <div id="liveMicMeterWrap" style="width:160px;height:3px;background:rgba(255,255,255,0.12);border-radius:99px;overflow:hidden;margin-top:10px;">
         <div id="liveMicMeterFill" style="height:100%;width:4%;background:#ffffff;transition:width 0.06s linear;"></div>
       </div>
       <p id="liveTranscriptPreview" class="live-transcript"></p>
-
-      <!-- Mediation 2-Voice Controls -->
-      <div id="mediationControls" class="live-mediation-bar hidden">
-        <button class="pill-toggle active speaker-btn" data-speaker="Auto">Auto</button>
-        <button class="pill-toggle speaker-btn" data-speaker="Tú">Tú</button>
-        <button class="pill-toggle speaker-btn" data-speaker="Otra persona">Otra persona</button>
-        <button id="btnMediateNow" class="btn-solid-sm">Mediar ahora</button>
-      </div>
 
       <div id="liveTextFallback" class="live-quick-input hidden">
         <input id="liveManualInput" type="text" placeholder="Escribe para hablar en vivo…" />

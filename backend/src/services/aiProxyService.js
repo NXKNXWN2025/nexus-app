@@ -1184,9 +1184,9 @@ async function synthesizeNeuralSpeech({ text = '', voiceName = 'Aoede', language
 
   if (geminiKey) {
     const ttsModels = [...new Set([
-      env.geminiTtsModel || 'gemini-3.8-flash-lite-tts',
-      'gemini-3.8-flash-tts',
+      env.geminiTtsModel || 'gemini-2.5-flash-preview-tts',
       'gemini-2.5-flash-preview-tts',
+      'gemini-2.5-pro-preview-tts',
     ].filter(Boolean))];
 
     for (const model of ttsModels) {

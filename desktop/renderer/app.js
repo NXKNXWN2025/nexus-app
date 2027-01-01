@@ -628,7 +628,10 @@ async function executeAiCompletion(session, aiMsg, attachments) {
   }
 }
 
+let ttsPlaybackToken = 0;
+
 function stopAudioPlayback() {
+  ttsPlaybackToken += 1;
   if (state.currentAudio) {
     state.currentAudio.pause();
     state.currentAudio = null;
@@ -647,54 +650,93 @@ function cleanTextForSpeech(raw) {
     .slice(0, 2200);
 }
 
+function splitIntoSpeechChunks(cleanText) {
+  const sentences = cleanText.match(/[^.!?]+[.!?]*\s*/g) || [cleanText];
+  const chunks = [];
+  let cur = '';
+  for (const s of sentences) {
+    const limit = chunks.length === 0 ? 170 : 420;
+    if ((cur + s).length > limit && cur.trim()) {
+      chunks.push(cur.trim());
+      cur = s;
+    } else {
+      cur += s;
+    }
+  }
+  if (cur.trim()) chunks.push(cur.trim());
+  return chunks;
+}
+
+async function fetchTtsAudioDataUrl(chunkText) {
+  const res = await fetch(`${API_BASE}/api/ai/tts`, {
+    method: 'POST',
+    headers: authHeaders(),
+    body: JSON.stringify({
+      text: chunkText,
+      voiceName: state.voiceName || 'Aoede',
+      language: state.language || 'es',
+    }),
+  });
+  const data = await res.json();
+  if (!res.ok || !data.audioBase64) throw new Error(data.error || data.message || 'Audio no disponible');
+  return `data:${data.mimeType || 'audio/wav'};base64,${data.audioBase64}`;
+}
+
 async function playStudioVoice(text, msgId = null) {
   if (msgId && state.speakingMsgId === msgId) {
     stopAudioPlayback();
     return;
   }
   stopAudioPlayback();
+  const myToken = ttsPlaybackToken;
   state.speakingMsgId = msgId;
-  if (msgId) {
-    renderMessages();
-    if ($('audioReadBar')) {
-      $('audioReadBar').classList.remove('hidden');
-      $('audioReadLabel').textContent = `Preparando voz (${state.voiceName || 'Aoede'})…`;
-    }
-  }
+  if (msgId) renderMessages();
 
   try {
     const cleanSpeech = cleanTextForSpeech(text);
     if (!cleanSpeech) throw new Error('Sin texto para leer');
-    const res = await fetch(`${API_BASE}/api/ai/tts`, {
-      method: 'POST',
-      headers: authHeaders(),
-      body: JSON.stringify({
-        text: cleanSpeech,
-        voiceName: state.voiceName || 'Aoede',
-        language: state.language || 'es',
-      }),
-    });
-    const data = await res.json();
-    if (!res.ok || !data.audioBase64) throw new Error(data.error || data.message || 'Voz no disponible');
-    const audio = new Audio(`data:${data.mimeType || 'audio/wav'};base64,${data.audioBase64}`);
-    state.currentAudio = audio;
+    const chunks = splitIntoSpeechChunks(cleanSpeech);
 
-    // Hook audio output to live energy so the silk waves react to Nexus's real voice syllables
-    let outPulse = null;
-    if (state.liveOpen) {
-      $('liveStatusText').textContent = 'Hablando';
-      let t = 0;
-      outPulse = setInterval(() => {
-        if (!state.currentAudio || state.currentAudio.paused) return;
-        t += 0.32;
-        state.liveEnergy = 0.42 + Math.abs(Math.sin(t * 1.7) * Math.cos(t * 0.9)) * 0.55;
-      }, 45);
-    } else if ($('audioReadLabel')) {
-      $('audioReadLabel').textContent = `${state.assistantName || 'Nexus'} leyendo en voz alta (${state.voiceName || 'Aoede'})…`;
+    // Pre-fetch chunk 0 immediately, then pipeline chunk i+1 while chunk i plays
+    let nextPromise = fetchTtsAudioDataUrl(chunks[0]);
+
+    for (let i = 0; i < chunks.length; i++) {
+      if (myToken !== ttsPlaybackToken) return;
+      const audioSrc = await nextPromise;
+      if (myToken !== ttsPlaybackToken) return;
+
+      // Start fetching next chunk in background while this one plays
+      nextPromise = i + 1 < chunks.length ? fetchTtsAudioDataUrl(chunks[i + 1]) : null;
+
+      await new Promise((resolve) => {
+        const audio = new Audio(audioSrc);
+        state.currentAudio = audio;
+        let outPulse = null;
+
+        if (state.liveOpen) {
+          $('liveStatusText').textContent = 'Hablando';
+          let t = 0;
+          outPulse = setInterval(() => {
+            if (!state.currentAudio || state.currentAudio.paused) return;
+            t += 0.32;
+            state.liveEnergy = 0.42 + Math.abs(Math.sin(t * 1.7) * Math.cos(t * 0.9)) * 0.55;
+          }, 45);
+        } else if ($('audioReadBar')) {
+          $('audioReadBar').classList.remove('hidden');
+          $('audioReadLabel').textContent = 'Leyendo';
+        }
+
+        const finish = () => {
+          if (outPulse) clearInterval(outPulse);
+          resolve();
+        };
+        audio.onended = finish;
+        audio.onerror = finish;
+        audio.play().catch(finish);
+      });
     }
 
-    audio.onended = () => {
-      if (outPulse) clearInterval(outPulse);
+    if (myToken === ttsPlaybackToken) {
       state.currentAudio = null;
       state.speakingMsgId = null;
       $('audioReadBar')?.classList.add('hidden');
@@ -703,20 +745,14 @@ async function playStudioVoice(text, msgId = null) {
         state.liveEnergy = 0.16;
       }
       renderMessages();
-    };
-    audio.onerror = () => {
-      if (outPulse) clearInterval(outPulse);
-      state.currentAudio = null;
+    }
+  } catch (err) {
+    if (myToken === ttsPlaybackToken) {
       state.speakingMsgId = null;
       $('audioReadBar')?.classList.add('hidden');
+      showToast(err.message || 'No se pudo reproducir el audio');
       renderMessages();
-    };
-    await audio.play();
-  } catch (err) {
-    state.speakingMsgId = null;
-    $('audioReadBar')?.classList.add('hidden');
-    showToast(err.message || 'No se pudo reproducir el audio');
-    renderMessages();
+    }
   }
 }
 
@@ -1438,16 +1474,27 @@ async function startLiveMicStream(deviceId = '') {
   if (state.liveMicStream) { state.liveMicStream.getTracks().forEach((t) => t.stop()); state.liveMicStream = null; }
   if (state.liveAudioCtx) { try { await state.liveAudioCtx.close(); } catch {} state.liveAudioCtx = null; }
 
-  const audioConstraints = deviceId
-    ? { deviceId: { exact: deviceId }, echoCancellation: true, noiseSuppression: true, autoGainControl: true }
-    : { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
+  let stream = null;
+  const attempts = deviceId
+    ? [{ audio: { deviceId: { exact: deviceId } } }, { audio: true }]
+    : [{ audio: true }, { audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } }];
 
-  const stream = await navigator.mediaDevices.getUserMedia({ audio: audioConstraints });
+  let lastErr = null;
+  for (const constraints of attempts) {
+    try {
+      stream = await navigator.mediaDevices.getUserMedia(constraints);
+      if (stream) break;
+    } catch (e) {
+      lastErr = e;
+    }
+  }
+  if (!stream) throw lastErr || new Error('NotFoundError');
+
   state.liveMicStream = stream;
+  $('liveMicMeterWrap')?.classList.remove('hidden');
   await populateMicDevices();
 
-  const trackLabel = stream.getAudioTracks()[0]?.label || 'Micrófono activo';
-  $('liveTranscriptPreview').textContent = `Micrófono activo: ${trackLabel}. Habla con naturalidad (o pulsa el micrófono para enviar).`;
+  $('liveTranscriptPreview').textContent = '';
 
   const ctx = new AudioContext();
   await ctx.resume().catch(() => {});
@@ -1489,8 +1536,11 @@ async function startLiveMicStream(deviceId = '') {
     }
   };
 
+  const silentOut = ctx.createGain();
+  silentOut.gain.value = 0;
   src.connect(proc);
-  proc.connect(ctx.destination);
+  proc.connect(silentOut);
+  silentOut.connect(ctx.destination);
 }
 
 async function openLiveVoice() {
@@ -1509,9 +1559,11 @@ async function openLiveVoice() {
 
   try {
     await startLiveMicStream(selectedMicDeviceId);
-  } catch (err) {
+  } catch {
+    $('liveMicMeterWrap')?.classList.add('hidden');
     $('liveTextFallback').classList.remove('hidden');
-    $('liveTranscriptPreview').textContent = `No se pudo abrir el micrófono (${err?.name || 'Permiso requerido'}). Permite el micrófono o escribe abajo para hablar con voz.`;
+    $('liveStatusText').textContent = 'Listo para conversar';
+    $('liveTranscriptPreview').textContent = '';
   }
 }
 
@@ -1741,10 +1793,8 @@ function bindEvents() {
     };
   }
 
-  // Privacy Curtain + Command Palette controls
-  if ($('btnPrivacyLock')) $('btnPrivacyLock').onclick = () => $('privacyCurtain').classList.remove('hidden');
+  // Privacy Curtain + Command Palette controls (keyboard shortcuts Ctrl+Space & Ctrl+Shift+H)
   if ($('btnUnlockPrivacy')) $('btnUnlockPrivacy').onclick = () => $('privacyCurtain').classList.add('hidden');
-  if ($('btnCmdOpen')) $('btnCmdOpen').onclick = openCommandPalette;
   if ($('cmdModal')) $('cmdModal').onclick = (e) => { if (e.target === $('cmdModal')) $('cmdModal').classList.add('hidden'); };
 
   function buildCommands() {
@@ -2364,35 +2414,24 @@ function bindEvents() {
     $('btnLiveMic').classList.toggle('active', !state.liveMuted);
     $('liveStatusText').textContent = state.liveMuted ? 'Micrófono silenciado' : 'Escuchando';
   };
-  $('btnMediationToggle').onclick = () => {
-    state.liveMediation = !state.liveMediation;
-    $('btnMediationToggle').classList.toggle('active', state.liveMediation);
-    $('mediationControls').classList.toggle('hidden', !state.liveMediation);
-  };
-  document.querySelectorAll('.speaker-btn').forEach((b) => {
-    b.onclick = () => {
-      document.querySelectorAll('.speaker-btn').forEach((x) => x.classList.remove('active'));
-      b.classList.add('active');
-      state.liveSpeaker = b.dataset.speaker;
+  if ($('btnLiveCam')) {
+    $('btnLiveCam').onclick = async () => {
+      if (state.liveCamStream) {
+        state.liveCamStream.getTracks().forEach((t) => t.stop());
+        state.liveCamStream = null;
+        $('liveCamPreview').classList.add('hidden');
+        $('btnLiveCam').classList.remove('active');
+        return;
+      }
+      try {
+        const s = await navigator.mediaDevices.getUserMedia({ video: true });
+        state.liveCamStream = s;
+        $('liveCamPreview').srcObject = s;
+        $('liveCamPreview').classList.remove('hidden');
+        $('btnLiveCam').classList.add('active');
+      } catch {}
     };
-  });
-  $('btnMediateNow').onclick = () => handleLiveTurn('Intervén ahora como mediador neutral: resume ambas posturas sin tomar partido y propón un acuerdo práctico.');
-  $('btnLiveCam').onclick = async () => {
-    if (state.liveCamStream) {
-      state.liveCamStream.getTracks().forEach((t) => t.stop());
-      state.liveCamStream = null;
-      $('liveCamPreview').classList.add('hidden');
-      $('btnLiveCam').classList.remove('active');
-      return;
-    }
-    try {
-      const s = await navigator.mediaDevices.getUserMedia({ video: true });
-      state.liveCamStream = s;
-      $('liveCamPreview').srcObject = s;
-      $('liveCamPreview').classList.remove('hidden');
-      $('btnLiveCam').classList.add('active');
-    } catch {}
-  };
+  }
   $('liveVoiceQuick').onchange = (e) => { state.voiceName = e.target.value; persistState(); updateAccountUI(); };
   $('btnLiveManualSend').onclick = () => {
     const val = $('liveManualInput').value.trim();

@@ -56,7 +56,7 @@ module.exports = {
 
   geminiApiKey: optional('GEMINI_API_KEY'),
   geminiModel: optional('GEMINI_MODEL', 'gemini-3-flash-preview'),
-  geminiTtsModel: optional('GEMINI_TTS_MODEL', 'gemini-3.8-flash-lite-tts'),
+  geminiTtsModel: optional('GEMINI_TTS_MODEL', 'gemini-2.5-flash-preview-tts'),
   openAiApiKey: optional('OPENAI_API_KEY'),
   openAiModel: optional('OPENAI_MODEL', 'gpt-4o-mini'),
   openRouterApiKey: optional('OPENROUTER_API_KEY'),

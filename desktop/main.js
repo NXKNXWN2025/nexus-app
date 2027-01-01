@@ -25,6 +25,10 @@ function createWindow() {
   });
 
   // Allow microphone & camera permissions cleanly for Live Voice & Emotion Vision
+  session.defaultSession.setPermissionCheckHandler((_webContents, permission) => {
+    const allowed = ['media', 'microphone', 'audioCapture', 'camera', 'clipboard-read', 'clipboard-sanitized-write'];
+    return allowed.includes(permission);
+  });
   session.defaultSession.setPermissionRequestHandler((_webContents, permission, callback) => {
     const allowed = ['media', 'microphone', 'audioCapture', 'camera', 'clipboard-read', 'clipboard-sanitized-write'];
     callback(allowed.includes(permission));
