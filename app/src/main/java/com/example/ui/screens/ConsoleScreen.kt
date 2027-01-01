@@ -649,11 +649,11 @@ fun ConsoleScreen(
                                         .background(Color.White.copy(alpha = 0.08f)),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    Icon(
-                                        imageVector = Icons.Default.AutoAwesome,
-                                        contentDescription = null,
-                                        tint = Color.White.copy(alpha = 0.85f),
-                                        modifier = Modifier.size(15.dp)
+                                    Text(
+                                        text = "Ψ",
+                                        color = Color.White.copy(alpha = 0.90f),
+                                        fontSize = 15.sp,
+                                        fontFamily = FontFamily.Serif
                                     )
                                 }
                                 Spacer(Modifier.width(10.dp))
@@ -4491,24 +4491,23 @@ private fun AureaLiveVoiceOverlay(
                 }
             }
 
-            // Dock flotante oscuro estilo Gemini/ChatGPT Live
+            // Dock flotante minimalista de vidrio esmerilado exacto a la referencia
             Row(
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
-                    .padding(bottom = 26.dp)
+                    .padding(bottom = 28.dp)
                     .clip(CircleShape)
-                    .background(Color(0xFF111113))
-                    .border(1.dp, Color.White.copy(alpha = 0.14f), CircleShape)
-                    .padding(horizontal = 14.dp, vertical = 10.dp)
+                    .background(Color(0xFF141417).copy(alpha = 0.92f))
+                    .border(0.85.dp, Color.White.copy(alpha = 0.13f), CircleShape)
+                    .padding(horizontal = 14.dp, vertical = 9.dp)
             ) {
-                // 1. Cámara
+                // 1. Cámara (ícono limpio sin círculo)
                 Box(
                     modifier = Modifier
-                        .size(54.dp)
+                        .size(50.dp)
                         .clip(CircleShape)
-                        .background(if (isCameraEnabled) Color.White else Color.White.copy(alpha = 0.07f))
-                        .border(1.dp, Color.White.copy(alpha = if (isCameraEnabled) 0.95f else 0.12f), CircleShape)
+                        .background(if (isCameraEnabled) Color.White else Color.Transparent)
                         .clickable {
                             if (isCameraEnabled) {
                                 onToggleCamera(false)
@@ -4526,35 +4525,18 @@ private fun AureaLiveVoiceOverlay(
                     Icon(
                         imageVector = if (isCameraEnabled) Icons.Filled.Videocam else Icons.Outlined.Videocam,
                         contentDescription = com.example.ui.i18n.tr(lang, "Cámara", "Camera", "Kamera", "Caméra", "Câmera", "Camera"),
-                        tint = if (isCameraEnabled) Color.Black else Color.White.copy(alpha = 0.92f),
-                        modifier = Modifier.size(22.dp)
+                        tint = if (isCameraEnabled) Color.Black else Color.White.copy(alpha = 0.82f),
+                        modifier = Modifier.size(23.dp)
                     )
                 }
 
-                // 2. Pausa / Interrumpir
+                // 2. Pausa / Interrumpir (ícono limpio sin círculo)
                 val isPausedState = !isAiSpeaking && isMuted
                 Box(
                     modifier = Modifier
-                        .size(54.dp)
+                        .size(50.dp)
                         .clip(CircleShape)
-                        .background(
-                            when {
-                                isPausedState -> Color.White
-                                isAiSpeaking -> Color.White.copy(alpha = 0.16f)
-                                else -> Color.White.copy(alpha = 0.07f)
-                            }
-                        )
-                        .border(
-                            1.dp,
-                            Color.White.copy(
-                                alpha = when {
-                                    isPausedState -> 0.95f
-                                    isAiSpeaking -> 0.34f
-                                    else -> 0.12f
-                                }
-                            ),
-                            CircleShape
-                        )
+                        .background(if (isPausedState) Color.White else Color.Transparent)
                         .clickable {
                             if (isAiSpeaking) onInterruptAi() else onToggleMute()
                         },
@@ -4568,20 +4550,24 @@ private fun AureaLiveVoiceOverlay(
                             com.example.ui.i18n.tr(lang, "Reanudar", "Resume", "Fortsetzen", "Reprendre", "Retomar", "Riprendi")
                         else
                             com.example.ui.i18n.tr(lang, "Pausar", "Pause", "Pausieren", "Pause", "Pausar", "Pausa"),
-                        tint = if (isPausedState) Color.Black else Color.White.copy(alpha = 0.92f),
+                        tint = if (isPausedState) Color.Black else Color.White.copy(alpha = 0.82f),
                         modifier = Modifier.size(23.dp)
                     )
                 }
 
-                // 3. Micrófono con brillo suave cuando está activo escuchando
+                // 3. Micrófono con resplandor luminoso brumoso cuando está activo
                 Box(
                     modifier = Modifier
-                        .size(54.dp)
+                        .size(52.dp)
                         .clip(CircleShape)
                         .background(
-                            brush = if (isMuted) SolidColor(Color.White.copy(alpha = 0.08f))
+                            brush = if (isMuted) SolidColor(Color.Transparent)
                             else Brush.radialGradient(
-                                colors = listOf(Color.White.copy(alpha = 0.24f), Color.Transparent)
+                                colors = listOf(
+                                    Color.White.copy(alpha = 0.30f),
+                                    Color.White.copy(alpha = 0.10f),
+                                    Color.Transparent
+                                )
                             )
                         )
                         .clickable { onToggleMute() },
@@ -4593,18 +4579,17 @@ private fun AureaLiveVoiceOverlay(
                             com.example.ui.i18n.tr(lang, "Activar micrófono", "Unmute microphone", "Mikrofon an", "Activer le micro", "Ativar microfone", "Attiva microfono")
                         else
                             com.example.ui.i18n.tr(lang, "Silenciar micrófono", "Mute microphone", "Mikrofon stumm", "Couper le micro", "Silenciar microfone", "Silenzia microfono"),
-                        tint = if (isMuted) Color.White.copy(alpha = 0.45f) else Color.White,
-                        modifier = Modifier.size(23.dp)
+                        tint = if (isMuted) Color.White.copy(alpha = 0.42f) else Color.White,
+                        modifier = Modifier.size(24.dp)
                     )
                 }
 
-                // 4. Finalizar (botón oscuro translúcido elegante)
+                // 4. Finalizar (único círculo oscuro translúcido como en la referencia)
                 Box(
                     modifier = Modifier
-                        .size(54.dp)
+                        .size(50.dp)
                         .clip(CircleShape)
                         .background(Color.White.copy(alpha = 0.16f))
-                        .border(0.8.dp, Color.White.copy(alpha = 0.14f), CircleShape)
                         .clickable {
                             com.example.util.NexusSoundEngine.playLiveEnd(context)
                             onClose()

@@ -352,29 +352,33 @@ fun NexusSilkWaveVisualizer(
     isMuted: Boolean,
     modifier: Modifier = Modifier
 ) {
+    // 136 micro-partículas de polvo estelar + destellos luminosos sobre las crestas
     val particles = remember {
-        List(28) { i ->
+        List(136) { i ->
             val s = i * 1.618034f + 0.37f
             val f1 = kotlin.math.abs((sin(s * 12.9898f) * 43758.5453f) % 1f)
             val f2 = kotlin.math.abs((sin(s * 78.233f) * 24634.6345f) % 1f)
             val f3 = kotlin.math.abs((sin(s * 39.425f) * 19283.4712f) % 1f)
             SilkWaveParticleSeed(
-                xNorm = 0.14f + f1 * 0.72f,
+                xNorm = 0.02f + f1 * 0.96f,
                 phase = f2,
-                riseSpeed = 0.045f + f3 * 0.075f,
-                driftAmp = 6f + f1 * 14f,
-                driftFreq = 0.7f + f2 * 1.1f,
-                sizeDp = 1.0f + f3 * 1.5f,
-                brightness = 0.28f + f1 * 0.58f
+                riseSpeed = 0.028f + f3 * 0.058f,
+                driftAmp = 6f + f1 * 16f,
+                driftFreq = 0.55f + f2 * 1.15f,
+                sizeDp = if (i < 16) (2.1f + f3 * 1.8f) else (0.7f + f3 * 1.45f),
+                brightness = if (i < 16) (0.75f + f1 * 0.25f) else (0.22f + f1 * 0.68f)
             )
         }
     }
+    // 6 cintas de malla de seda entrelazadas de borde a borde
     val layers = remember {
         listOf(
-            SilkRibbonSpec(2.1f, 3.6f, 0.90f, 0.00f, 17f, 22f, 0.24f, 0.66f),
-            SilkRibbonSpec(2.7f, 4.3f, -1.12f, 1.85f, 22f, 28f, 0.30f, 0.80f),
-            SilkRibbonSpec(3.2f, 5.1f, 1.28f, 3.30f, 26f, 24f, 0.36f, 0.92f),
-            SilkRibbonSpec(3.9f, 6.2f, -0.82f, 4.90f, 15f, 14f, 0.26f, 0.98f)
+            SilkRibbonSpec(1.55f, 2.75f, 0.78f, 0.00f, 24f, 28f, 0.14f, 0.52f),
+            SilkRibbonSpec(2.15f, 3.65f, -0.96f, 1.25f, 34f, 34f, 0.20f, 0.74f),
+            SilkRibbonSpec(2.75f, 4.45f, 1.18f, 2.50f, 40f, 30f, 0.25f, 0.88f),
+            SilkRibbonSpec(3.35f, 5.25f, -0.88f, 3.75f, 32f, 22f, 0.22f, 0.94f),
+            SilkRibbonSpec(4.05f, 6.15f, 1.32f, 4.95f, 22f, 15f, 0.18f, 0.98f),
+            SilkRibbonSpec(1.90f, 3.20f, -0.62f, 5.75f, 46f, 18f, 0.11f, 0.62f)
         )
     }
 
@@ -394,35 +398,35 @@ fun NexusSilkWaveVisualizer(
         val low = spec.low.coerceIn(0f, 1f)
         val mid = spec.mid.coerceIn(0f, 1f)
         val high = spec.high.coerceIn(0f, 1f)
-        val muteScale = if (isMuted) 0.32f else 1f
+        val muteScale = if (isMuted) 0.34f else 1f
         val d = density
 
         val stateSpeed = when (stateMode) {
-            3 -> 1.65f
-            2 -> 2.25f
-            1 -> 1.05f
-            else -> 0.72f
+            3 -> 1.72f
+            2 -> 2.30f
+            1 -> 1.12f
+            else -> 0.75f
         }
         val stateBoost = when (stateMode) {
-            3 -> 1.24f
-            2 -> 0.78f
-            1 -> 1.0f
-            else -> 0.68f
+            3 -> 1.28f
+            2 -> 0.84f
+            1 -> 1.04f
+            else -> 0.72f
         }
 
         val w = size.width
         val h = size.height
-        val baseline = h * 0.66f
-        val glowCenter = Offset(w * 0.5f, h * 0.62f)
-        val glowRadius = max(w * 0.52f, h * (0.98f + energy * 0.24f))
-        val glowAlpha = (0.10f + energy * 0.14f + low * 0.06f) * muteScale
+        val baseline = h * 0.50f
+        val glowCenter = Offset(w * 0.5f, baseline)
+        val glowRadius = max(w * 0.56f, h * (0.64f + energy * 0.24f))
+        val glowAlpha = (0.12f + energy * 0.15f + low * 0.07f) * muteScale
 
-        // Resplandor atmosférico ascendente
+        // Neblina atmosférica suave centrada en la onda
         drawCircle(
             brush = Brush.radialGradient(
                 colors = listOf(
                     Color.White.copy(alpha = glowAlpha),
-                    Color.White.copy(alpha = glowAlpha * 0.42f),
+                    Color.White.copy(alpha = glowAlpha * 0.38f),
                     Color.Transparent
                 ),
                 center = glowCenter,
@@ -432,16 +436,41 @@ fun NexusSilkWaveVisualizer(
             center = glowCenter
         )
 
-        // Micro-partículas luminosas ascendentes
-        for (p in particles) {
+        val steps = 96
+        val twoPi = (2.0 * PI).toFloat()
+        val piF = PI.toFloat()
+
+        // Polvo estelar simétrico flotando arriba y abajo de la onda
+        for (idx in particles.indices) {
+            val p = particles[idx]
             val life = (p.phase + timeSec * (p.riseSpeed + energy * 0.055f)) % 1f
-            val riseRange = h * (0.50f + energy * 0.14f)
-            val px = p.xNorm * w + sin(timeSec * p.driftFreq + p.phase * 6.28318f) * p.driftAmp * d
-            val py = baseline - 6f * d - life * riseRange
-            val fade = sin(life * PI.toFloat())
-            val twinkle = 0.65f + 0.35f * sin(timeSec * (2.4f + p.driftFreq) + p.phase * 15f)
-            val alpha = (p.brightness * fade * twinkle * (0.55f + energy * 0.65f) * (if (isMuted) 0.38f else 1f)).coerceIn(0f, 1f)
-            val r = (p.sizeDp * d * (0.82f + energy * 0.38f)) * 0.5f
+            val dir = if (idx % 2 == 0) -1f else 1f
+            val isGlint = idx < 16
+            val spreadRange = if (isGlint) h * (0.20f + energy * 0.08f) else h * (0.42f + energy * 0.12f)
+            val px = p.xNorm * w + sin(timeSec * p.driftFreq + p.phase * twoPi) * p.driftAmp * d
+            val waveBias = sin(p.xNorm * 2.5f * twoPi + timeSec * stateSpeed * 0.9f) * (24f * d * muteScale)
+            val py = baseline + waveBias * 0.45f + dir * (3f * d + life * spreadRange)
+            val fade = sin(life * piF).coerceAtLeast(0f)
+            val twinkle = 0.52f + 0.48f * sin(timeSec * (2.6f + p.driftFreq) + p.phase * 19f)
+            val alpha = (p.brightness * fade * twinkle * (0.62f + energy * 0.58f) * (if (isMuted) 0.38f else 1f)).coerceIn(0f, 1f)
+            val r = (p.sizeDp * d * (0.85f + energy * 0.38f)) * 0.5f
+
+            if (isGlint && alpha > 0.12f) {
+                // Destello suave con halo brillante sobre las crestas
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            Color.White.copy(alpha = (alpha * 0.85f).coerceIn(0f, 1f)),
+                            Color.White.copy(alpha = (alpha * 0.24f).coerceIn(0f, 1f)),
+                            Color.Transparent
+                        ),
+                        center = Offset(px, py),
+                        radius = r * 4.5f
+                    ),
+                    radius = r * 4.5f,
+                    center = Offset(px, py)
+                )
+            }
             drawCircle(
                 color = Color.White.copy(alpha = alpha),
                 radius = r,
@@ -449,47 +478,56 @@ fun NexusSilkWaveVisualizer(
             )
         }
 
-        val steps = 92
-        val twoPi = (2.0 * PI).toFloat()
-        val piF = PI.toFloat()
-
+        // 6 cintas de seda con filamentos paralelos tejidos (malla luminosa)
+        val strandFactors = floatArrayOf(0.20f, 0.40f, 0.60f, 0.80f)
         for (layer in layers) {
             val ribbonPath = Path()
             val crestPath = Path()
             val lowerPath = Path()
+            val strandPaths = Array(strandFactors.size) { Path() }
+            val topYs = FloatArray(steps + 1)
             val botXs = FloatArray(steps + 1)
             val botYs = FloatArray(steps + 1)
 
             val phase = timeSec * stateSpeed * layer.phaseMul + layer.phaseOff
-            val ampTotal = (layer.ampDp * d * stateBoost + (mid * 24f + low * 16f) * d) * muteScale
-            val bandBase = layer.bandDp * d * (0.72f + low * 0.42f + energy * 0.28f) * (if (isMuted) 0.58f else 1f)
+            val ampTotal = (layer.ampDp * d * stateBoost + (mid * 26f + low * 18f) * d) * muteScale
+            val bandBase = layer.bandDp * d * (0.76f + low * 0.40f + energy * 0.28f) * (if (isMuted) 0.58f else 1f)
 
             for (s in 0..steps) {
                 val u = s.toFloat() / steps.toFloat()
                 val x = u * w
                 val edge = sin(u * piF).coerceAtLeast(0f)
-                val envelope = 0.22f + 0.78f * kotlin.math.sqrt(edge) * (0.7f + 0.3f * edge)
-                val waveMain = sin(u * layer.freq1 * twoPi + phase) * 0.66f +
-                    sin(u * layer.freq2 * twoPi - phase * 0.72f) * 0.34f
-                val ripple = sin(u * (layer.freq2 * 2.1f) * twoPi + timeSec * 2.8f + layer.phaseOff) *
-                    (high * 7.5f * d * muteScale)
-                val breathe = sin(timeSec * 1.35f + layer.phaseOff) * (2.5f + low * 4.5f) * d * muteScale
+                val envelope = 0.26f + 0.74f * kotlin.math.sqrt(edge) * (0.68f + 0.32f * edge)
+                val waveMain = sin(u * layer.freq1 * twoPi + phase) * 0.64f +
+                    sin(u * layer.freq2 * twoPi - phase * 0.74f) * 0.36f
+                val ripple = sin(u * (layer.freq2 * 2.15f) * twoPi + timeSec * 2.7f + layer.phaseOff) *
+                    (high * 8.0f * d * muteScale)
+                val breathe = sin(timeSec * 1.25f + layer.phaseOff) * (3.0f + low * 5.0f) * d * muteScale
 
                 val centerOffset = (waveMain * ampTotal + ripple + breathe) * envelope
-                val halfThick = bandBase * (0.48f + 0.52f * kotlin.math.abs(sin(u * twoPi + phase * 0.48f))) * envelope
-                val yTop = baseline + centerOffset - halfThick * 0.68f
-                val yBot = baseline + centerOffset + halfThick * 0.58f
+                val halfThick = bandBase * (0.42f + 0.58f * kotlin.math.abs(sin(u * twoPi * 1.2f + phase * 0.46f))) * envelope
+                val yTop = baseline + centerOffset - halfThick * 0.66f
+                val yBot = baseline + centerOffset + halfThick * 0.62f
 
+                topYs[s] = yTop
                 botXs[s] = x
                 botYs[s] = yBot
                 if (s == 0) {
                     ribbonPath.moveTo(x, yTop)
                     crestPath.moveTo(x, yTop)
                     lowerPath.moveTo(x, yBot)
+                    for (k in strandFactors.indices) {
+                        val fy = yTop + (yBot - yTop) * strandFactors[k]
+                        strandPaths[k].moveTo(x, fy)
+                    }
                 } else {
                     ribbonPath.lineTo(x, yTop)
                     crestPath.lineTo(x, yTop)
                     lowerPath.lineTo(x, yBot)
+                    for (k in strandFactors.indices) {
+                        val fy = yTop + (yBot - yTop) * strandFactors[k]
+                        strandPaths[k].lineTo(x, fy)
+                    }
                 }
             }
             for (s in steps downTo 0) {
@@ -497,43 +535,57 @@ fun NexusSilkWaveVisualizer(
             }
             ribbonPath.close()
 
+            // Relleno de seda translúcida
             drawPath(
                 path = ribbonPath,
                 brush = Brush.verticalGradient(
                     colors = listOf(
                         Color.White.copy(alpha = ((layer.topAlpha + energy * 0.14f) * muteScale).coerceIn(0f, 1f)),
-                        Color.White.copy(alpha = ((layer.topAlpha * 0.44f + low * 0.06f) * muteScale).coerceIn(0f, 1f)),
-                        Color.White.copy(alpha = (0.02f * muteScale).coerceIn(0f, 1f))
+                        Color.White.copy(alpha = ((layer.topAlpha * 0.36f + low * 0.05f) * muteScale).coerceIn(0f, 1f)),
+                        Color.White.copy(alpha = (0.015f * muteScale).coerceIn(0f, 1f))
                     ),
-                    startY = baseline - 52f * d,
-                    endY = baseline + 56f * d
+                    startY = baseline - 75f * d,
+                    endY = baseline + 75f * d
                 )
             )
 
-            val bloomAlpha = ((0.14f + high * 0.10f + energy * 0.08f) * muteScale).coerceIn(0f, 1f)
+            // Filamentos internos tejidos (efecto malla fina de seda)
+            val meshAlpha = ((0.16f + energy * 0.12f) * (if (isMuted) 0.45f else 1f)).coerceIn(0f, 1f)
+            for (k in strandPaths.indices) {
+                drawPath(
+                    path = strandPaths[k],
+                    color = Color.White.copy(alpha = meshAlpha * (1f - k * 0.12f)),
+                    style = Stroke(width = 0.55f * d)
+                )
+            }
+
+            // Resplandor bloom de la cresta superior
+            val bloomAlpha = ((0.16f + high * 0.12f + energy * 0.08f) * muteScale).coerceIn(0f, 1f)
             drawPath(
                 path = crestPath,
                 color = Color.White.copy(alpha = bloomAlpha),
                 style = Stroke(
-                    width = 5.5f * d,
+                    width = 5.2f * d,
                     cap = androidx.compose.ui.graphics.StrokeCap.Round,
                     join = androidx.compose.ui.graphics.StrokeJoin.Round
                 )
             )
+            // Filamento nítido principal
             drawPath(
                 path = crestPath,
                 color = Color.White.copy(alpha = ((layer.strokeAlpha + high * 0.12f) * (if (isMuted) 0.52f else 1f)).coerceIn(0f, 1f)),
                 style = Stroke(
-                    width = 1.6f * d,
+                    width = 1.45f * d,
                     cap = androidx.compose.ui.graphics.StrokeCap.Round,
                     join = androidx.compose.ui.graphics.StrokeJoin.Round
                 )
             )
+            // Filamento inferior delicado
             drawPath(
                 path = lowerPath,
-                color = Color.White.copy(alpha = ((0.22f + energy * 0.14f) * (if (isMuted) 0.42f else 1f)).coerceIn(0f, 1f)),
+                color = Color.White.copy(alpha = ((0.26f + energy * 0.14f) * (if (isMuted) 0.42f else 1f)).coerceIn(0f, 1f)),
                 style = Stroke(
-                    width = 0.85f * d,
+                    width = 0.80f * d,
                     cap = androidx.compose.ui.graphics.StrokeCap.Round,
                     join = androidx.compose.ui.graphics.StrokeJoin.Round
                 )
