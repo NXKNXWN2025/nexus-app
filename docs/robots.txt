@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://nxknxwn2025.github.io/nexus-app/sitemap.xml
