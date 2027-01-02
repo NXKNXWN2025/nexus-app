@@ -2156,98 +2156,102 @@ struct NexusBottomHorizonGlowView: View {
         TimelineView(.animation(minimumInterval: 1.0 / 60.0)) { timeline in
             let t = timeline.date.timeIntervalSinceReferenceDate
             Canvas { context, size in
-                let spec = isMuted
-                    ? AudioSpectrumSnapshot(level: 0, low: 0, mid: 0, high: 0)
-                    : levelMeter.readSpectrumDecayed()
-                let energy = Double(min(1.0, max(0.0, spec.level)))
-                let low = Double(min(1.0, max(0.0, spec.low)))
-                let mid = Double(min(1.0, max(0.0, spec.mid)))
-                let high = Double(min(1.0, max(0.0, spec.high)))
-                let muteScale = isMuted ? 0.35 : 1.0
-                let w = Double(size.width)
-                let h = Double(size.height)
-
-                let speed: Double = stateMode == 3 ? 1.15 : (stateMode == 2 ? 1.50 : (stateMode == 1 ? 0.72 : 0.52))
-                let boost: Double = stateMode == 3 ? 1.25 : (stateMode == 2 ? 0.90 : (stateMode == 1 ? 1.00 : 0.70))
-                let mistSilver = Color(red: 0.824, green: 0.839, blue: 0.875)
-
-                let lobes: [(Double, Double, Double)] = [
-                    (0.26 + 0.14 * sin(t * speed * 0.65), 0.44, 0.08 + low * 0.10 + energy * 0.06),
-                    (0.50 + 0.16 * sin(t * speed * 0.80 + 2.1), 0.56, 0.11 + mid * 0.12 + energy * 0.08),
-                    (0.74 + 0.14 * sin(t * speed * 0.58 + 4.2), 0.46, 0.07 + high * 0.10 + energy * 0.06)
-                ]
-                for (xFrac, radFrac, rawAlpha) in lobes {
-                    let alpha = min(0.24, max(0.0, rawAlpha * boost * muteScale))
-                    let cx = w * xFrac
-                    let cy = h * 1.08
-                    let r = max(w * radFrac, h * (0.90 + energy * 0.28))
-                    let grad = Gradient(colors: [
-                        mistSilver.opacity(alpha),
-                        mistSilver.opacity(alpha * 0.36),
-                        Color.clear
-                    ])
-                    context.fill(
-                        Path(ellipseIn: CGRect(x: cx - r, y: cy - r, width: r * 2.0, height: r * 2.0)),
-                        with: .radialGradient(grad, center: CGPoint(x: cx, y: cy), startRadius: 2, endRadius: r)
-                    )
-                }
-
-                let steps = 64
-                var edgeWave = Path()
-                var edgeFill = Path()
-                let baseLift = (6.0 + energy * 12.0 + low * 8.0) * muteScale
-                for s in 0...steps {
-                    let u = Double(s) / Double(steps)
-                    let x = u * w
-                    let env = max(0.0, sin(u * Double.pi))
-                    let ripple = sin(u * 2.2 * Double.pi * 2.0 + t * speed * 1.3) * 0.6
-                        + sin(u * 3.8 * Double.pi * 2.0 - t * speed * 0.9) * 0.4
-                    let y = h - (baseLift * (0.40 + 0.60 * env) + ripple * (4.0 + mid * 9.0) * env * muteScale)
-                    if s == 0 {
-                        edgeWave.move(to: CGPoint(x: x, y: y))
-                        edgeFill.move(to: CGPoint(x: x, y: h))
-                        edgeFill.addLine(to: CGPoint(x: x, y: y))
-                    } else {
-                        edgeWave.addLine(to: CGPoint(x: x, y: y))
-                        edgeFill.addLine(to: CGPoint(x: x, y: y))
-                    }
-                }
-                edgeFill.addLine(to: CGPoint(x: w, y: h))
-                edgeFill.closeSubpath()
-
-                let fillGrad = Gradient(colors: [
-                    Color.clear,
-                    mistSilver.opacity(min(0.16, (0.06 + energy * 0.08) * muteScale)),
-                    mistSilver.opacity(min(0.28, (0.14 + energy * 0.12) * muteScale))
-                ])
-                context.fill(
-                    edgeFill,
-                    with: .linearGradient(fillGrad, startPoint: CGPoint(x: w * 0.5, y: h - 38.0), endPoint: CGPoint(x: w * 0.5, y: h))
-                )
-                context.stroke(
-                    edgeWave,
-                    with: .color(mistSilver.opacity(min(0.36, (0.15 + energy * 0.18) * muteScale))),
-                    style: StrokeStyle(lineWidth: 1.15, lineCap: .round)
-                )
-
-                for p in sparks {
-                    let life = (p.phase + t * (p.riseSpeed * 0.8 + energy * 0.04)).truncatingRemainder(dividingBy: 1.0)
-                    let px = p.xNorm * w + sin(t * p.driftFreq + p.phase * 6.28318) * p.driftAmp
-                    let py = h - 4.0 - life * (h * (0.62 + energy * 0.16))
-                    let fade = max(0.0, sin(life * Double.pi))
-                    let twinkle = 0.50 + 0.50 * sin(t * (2.2 + p.driftFreq) + p.phase * 17.0)
-                    let alpha = min(0.45, p.brightness * fade * twinkle * (0.28 + energy * 0.32) * muteScale)
-                    let d = p.size * CGFloat(0.78 + energy * 0.24)
-                    context.fill(
-                        Path(ellipseIn: CGRect(x: px - Double(d) * 0.5, y: py - Double(d) * 0.5, width: Double(d), height: Double(d))),
-                        with: .color(mistSilver.opacity(alpha))
-                    )
-                }
+                drawBottomGlow(in: context, size: size, t: t)
             }
         }
         .frame(maxWidth: .infinity)
         .frame(height: 185)
         .allowsHitTesting(false)
+    }
+
+    private func drawBottomGlow(in context: GraphicsContext, size: CGSize, t: Double) {
+        let spec = isMuted
+            ? AudioSpectrumSnapshot(level: 0, low: 0, mid: 0, high: 0)
+            : levelMeter.readSpectrumDecayed()
+        let energy = Double(min(1.0, max(0.0, spec.level)))
+        let low = Double(min(1.0, max(0.0, spec.low)))
+        let mid = Double(min(1.0, max(0.0, spec.mid)))
+        let high = Double(min(1.0, max(0.0, spec.high)))
+        let muteScale = isMuted ? 0.35 : 1.0
+        let w = Double(size.width)
+        let h = Double(size.height)
+
+        let speed: Double = stateMode == 3 ? 1.15 : (stateMode == 2 ? 1.50 : (stateMode == 1 ? 0.72 : 0.52))
+        let boost: Double = stateMode == 3 ? 1.25 : (stateMode == 2 ? 0.90 : (stateMode == 1 ? 1.00 : 0.70))
+        let mistSilver = Color(red: 0.824, green: 0.839, blue: 0.875)
+
+        let lobes: [(Double, Double, Double)] = [
+            (0.26 + 0.14 * sin(t * speed * 0.65), 0.44, 0.08 + low * 0.10 + energy * 0.06),
+            (0.50 + 0.16 * sin(t * speed * 0.80 + 2.1), 0.56, 0.11 + mid * 0.12 + energy * 0.08),
+            (0.74 + 0.14 * sin(t * speed * 0.58 + 4.2), 0.46, 0.07 + high * 0.10 + energy * 0.06)
+        ]
+        for (xFrac, radFrac, rawAlpha) in lobes {
+            let alpha = min(0.24, max(0.0, rawAlpha * boost * muteScale))
+            let cx = w * xFrac
+            let cy = h * 1.08
+            let r = max(w * radFrac, h * (0.90 + energy * 0.28))
+            let grad = Gradient(colors: [
+                mistSilver.opacity(alpha),
+                mistSilver.opacity(alpha * 0.36),
+                Color.clear
+            ])
+            context.fill(
+                Path(ellipseIn: CGRect(x: cx - r, y: cy - r, width: r * 2.0, height: r * 2.0)),
+                with: .radialGradient(grad, center: CGPoint(x: cx, y: cy), startRadius: 2, endRadius: r)
+            )
+        }
+
+        let steps = 64
+        var edgeWave = Path()
+        var edgeFill = Path()
+        let baseLift = (6.0 + energy * 12.0 + low * 8.0) * muteScale
+        for s in 0...steps {
+            let u = Double(s) / Double(steps)
+            let x = u * w
+            let env = max(0.0, sin(u * Double.pi))
+            let ripple = sin(u * 2.2 * Double.pi * 2.0 + t * speed * 1.3) * 0.6
+                + sin(u * 3.8 * Double.pi * 2.0 - t * speed * 0.9) * 0.4
+            let y = h - (baseLift * (0.40 + 0.60 * env) + ripple * (4.0 + mid * 9.0) * env * muteScale)
+            if s == 0 {
+                edgeWave.move(to: CGPoint(x: x, y: y))
+                edgeFill.move(to: CGPoint(x: x, y: h))
+                edgeFill.addLine(to: CGPoint(x: x, y: y))
+            } else {
+                edgeWave.addLine(to: CGPoint(x: x, y: y))
+                edgeFill.addLine(to: CGPoint(x: x, y: y))
+            }
+        }
+        edgeFill.addLine(to: CGPoint(x: w, y: h))
+        edgeFill.closeSubpath()
+
+        let fillGrad = Gradient(colors: [
+            Color.clear,
+            mistSilver.opacity(min(0.16, (0.06 + energy * 0.08) * muteScale)),
+            mistSilver.opacity(min(0.28, (0.14 + energy * 0.12) * muteScale))
+        ])
+        context.fill(
+            edgeFill,
+            with: .linearGradient(fillGrad, startPoint: CGPoint(x: w * 0.5, y: h - 38.0), endPoint: CGPoint(x: w * 0.5, y: h))
+        )
+        context.stroke(
+            edgeWave,
+            with: .color(mistSilver.opacity(min(0.36, (0.15 + energy * 0.18) * muteScale))),
+            style: StrokeStyle(lineWidth: 1.15, lineCap: .round)
+        )
+
+        for p in sparks {
+            let life = (p.phase + t * (p.riseSpeed * 0.8 + energy * 0.04)).truncatingRemainder(dividingBy: 1.0)
+            let px = p.xNorm * w + sin(t * p.driftFreq + p.phase * 6.28318) * p.driftAmp
+            let py = h - 4.0 - life * (h * (0.62 + energy * 0.16))
+            let fade = max(0.0, sin(life * Double.pi))
+            let twinkle = 0.50 + 0.50 * sin(t * (2.2 + p.driftFreq) + p.phase * 17.0)
+            let alpha = min(0.45, p.brightness * fade * twinkle * (0.28 + energy * 0.32) * muteScale)
+            let d = p.size * CGFloat(0.78 + energy * 0.24)
+            context.fill(
+                Path(ellipseIn: CGRect(x: px - Double(d) * 0.5, y: py - Double(d) * 0.5, width: Double(d), height: Double(d))),
+                with: .color(mistSilver.opacity(alpha))
+            )
+        }
     }
 }
 
@@ -2530,7 +2534,7 @@ struct AureaLiveVoiceView: View {
                 Spacer()
                 NexusBottomHorizonGlowView(
                     levelMeter: manager.levelMeter,
-                    stateMode: manager.visualState,
+                    stateMode: manager.liveState,
                     isMuted: manager.isMuted
                 )
             }
