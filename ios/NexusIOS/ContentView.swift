@@ -2713,7 +2713,7 @@ struct NexusChatView: View {
         guard !clean.isEmpty else { return }
         if let lastIdx = messages.lastIndex(where: { $0.isUser }) {
             messages = Array(messages.prefix(lastIdx))
-            if let curId = activeThreadId, let tIdx = threads.firstIndex(where: { $0.id == curId }) {
+            if let tIdx = threads.firstIndex(where: { $0.id == activeThreadId }) {
                 threads[tIdx].messages = messages
                 threads[tIdx].updatedAt = Date()
                 ChatThreadStore.saveThreads(threads)
