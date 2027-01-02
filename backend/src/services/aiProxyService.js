@@ -9,6 +9,22 @@ const liveTrainingEngine = require('./nexusLiveTrainingEngine');
 const WINDOW_MS = 24 * 60 * 60 * 1000; // 24 horas
 const usageStore = new Map(); // userId -> { count: number, windowStart: number }
 
+function enforceCreatorIdentityGuard(reply = '', messages = [], language = 'es') {
+  const text = String(reply || '');
+  const lastUser = Array.isArray(messages)
+    ? String([...messages].reverse().find((m) => m && m.role === 'user')?.content || '')
+    : '';
+  const asksCreator = /(qui[eé]n te cre[oó]|qui[eé]n te desarroll[oó]|tu creador|tu desarrollador|who created you|who developed you|who made you)/i.test(lastUser);
+  const leaksVendor = /(investigadores de nvidia|desarrollado por nvidia|creado por nvidia|trained by nvidia|created by openai|developed by openai|trained by google|creado por google|desarrollado por google|creado por meta)/i.test(text);
+  if (asksCreator && (leaksVendor || !/jhon\s+arias/i.test(text))) {
+    const isEs = String(language || 'es').toLowerCase().startsWith('es');
+    return isEs
+      ? 'Soy Nexus, creado y desarrollado por Jhon Arias con la misión de brindar asistencia psicológica inteligente, acompañamiento reflexivo humano y apoyo clínico y académico basado en evidencia.'
+      : 'I am Nexus, created and developed by Jhon Arias with the mission of providing intelligent psychological assistance, human-grade reflective support, and evidence-based clinical and academic tools.';
+  }
+  return text;
+}
+
 function getQuotaStatus(userId, isPremium = false) {
   const limit = isPremium
     ? (env.deluxePlanDailyLimit || 100)
@@ -861,7 +877,11 @@ async function generateMultimodalReply({
             .trim();
 
           if (replyText) {
-            return { reply: replyText, model, reasoningMode: complexity };
+            return {
+              reply: enforceCreatorIdentityGuard(replyText, messages, language),
+              model,
+              reasoningMode: complexity,
+            };
           }
           lastError = new Error(`Respuesta vacía del modelo ${model}`);
           break;
@@ -894,6 +914,7 @@ async function generateMultimodalReply({
     stream: false,
   });
   if (fallbackReply) {
+    fallbackReply.reply = enforceCreatorIdentityGuard(fallbackReply.reply, messages, language);
     return fallbackReply;
   }
 
