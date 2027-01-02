@@ -793,9 +793,12 @@ async function generateMultimodalReply({
     relationshipGraph,
     language,
   });
+  const creatorBlock = String(language || 'es').toLowerCase().startsWith('es')
+    ? liveTrainingEngine.CREATOR_IDENTITY_ES
+    : liveTrainingEngine.CREATOR_IDENTITY_EN;
   const enrichedSystemPrompt = systemPrompt && String(systemPrompt).trim().length > 0
-    ? `${realtimeBlock}\n\n${proBlock}\n\n${String(systemPrompt).trim()}\n\n${clinicalBlock}`
-    : `${realtimeBlock}\n\n${proBlock}\n\n${clinicalBlock}`;
+    ? `${creatorBlock}\n\n${realtimeBlock}\n\n${proBlock}\n\n${String(systemPrompt).trim()}\n\n${clinicalBlock}`
+    : `${creatorBlock}\n\n${realtimeBlock}\n\n${proBlock}\n\n${clinicalBlock}`;
 
   const { contents, mergedSystemPrompt } = buildGeminiContentsAndSystem({
     systemPrompt: enrichedSystemPrompt,
@@ -942,9 +945,12 @@ async function streamMultimodalReply({
     relationshipGraph,
     language,
   });
+  const creatorBlock = String(language || 'es').toLowerCase().startsWith('es')
+    ? liveTrainingEngine.CREATOR_IDENTITY_ES
+    : liveTrainingEngine.CREATOR_IDENTITY_EN;
   const enrichedSystemPrompt = systemPrompt && String(systemPrompt).trim().length > 0
-    ? `${realtimeBlock}\n\n${proBlock}\n\n${String(systemPrompt).trim()}\n\n${clinicalBlock}`
-    : `${realtimeBlock}\n\n${proBlock}\n\n${clinicalBlock}`;
+    ? `${creatorBlock}\n\n${realtimeBlock}\n\n${proBlock}\n\n${String(systemPrompt).trim()}\n\n${clinicalBlock}`
+    : `${creatorBlock}\n\n${realtimeBlock}\n\n${proBlock}\n\n${clinicalBlock}`;
 
   const { contents, mergedSystemPrompt } = buildGeminiContentsAndSystem({
     systemPrompt: enrichedSystemPrompt,
