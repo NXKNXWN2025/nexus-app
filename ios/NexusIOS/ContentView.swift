@@ -3528,58 +3528,7 @@ struct NexusSettingsView: View {
                     }
                 }
 
-                Section(tr(api.appLanguage, "Notificaciones inteligentes", "Smart notifications", "Intelligente Mitteilungen", "Notifications intelligentes", "Notificações inteligentes", "Notifiche intelligenti")) {
-                    Toggle(isOn: $smart4hRemindersEnabled) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Label(
-                                tr(api.appLanguage, "Recordatorios cada 4 horas", "Every 4 hours reminders", "Alle 4 Stunden erinnern", "Rappels toutes les 4 h", "Lembretes a cada 4 horas", "Promemoria ogni 4 ore"),
-                                systemImage: "bell.badge.fill"
-                            )
-                            Text(tr(api.appLanguage, "Sesiones pendientes, pausas de regulación y diario (08:00–20:00)", "Pending sessions, regulation pauses & journal (08:00–20:00)", "Offene Sitzungen, Pausen & Tagebuch (08:00–20:00)", "Séances en attente, pauses et journal (08:00–20:00)", "Sessões pendentes, pausas e diário (08:00–20:00)", "Sessioni in sospeso, pause e diario (08:00–20:00)"))
-                                .font(.caption2)
-                                .foregroundColor(.gray)
-                        }
-                    }
-                    .tint(.white)
-                    .onChange(of: smart4hRemindersEnabled) { _, newValue in
-                        NexusSmart4HourNotificationManager.shared.setEnabled(newValue)
-                    }
-
-                    Toggle(isOn: $uiSoundsEnabled) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Label(
-                                tr(api.appLanguage, "Sonidos estilo Apple", "Apple-style UI sounds"),
-                                systemImage: "speaker.wave.2.fill"
-                            )
-                            Text(tr(api.appLanguage, "Intro al abrir la app, envío, respuestas y gestos", "App launch intro, messages, replies & gestures"))
-                                .font(.caption2)
-                                .foregroundColor(.gray)
-                        }
-                    }
-                    .tint(.white)
-                    .onChange(of: uiSoundsEnabled) { _, newValue in
-                        NexusSoundEngine.shared.isEnabled = newValue
-                        if newValue { NexusSoundEngine.shared.playSuccess() }
-                    }
-
-                    Button(action: {
-                        NexusSmart4HourNotificationManager.shared.sendTestNotificationNow()
-                        NexusSoundEngine.shared.playNotificationChime()
-                        smartTestSent = true
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { smartTestSent = false }
-                    }) {
-                        HStack {
-                            Label(
-                                smartTestSent
-                                    ? tr(api.appLanguage, "Notificación enviada (llega en 2 s)", "Notification sent (arrives in 2 s)")
-                                    : tr(api.appLanguage, "Probar notificación inteligente", "Test smart notification"),
-                                systemImage: smartTestSent ? "checkmark.circle.fill" : "paperplane"
-                            )
-                            .foregroundColor(.white)
-                            Spacer()
-                        }
-                    }
-                }
+                smartNotificationsSection
 
                 Section(tr(api.appLanguage, "Privacidad y Legal", "Privacy & Legal", "Datenschutz & Rechtliches", "Confidentialité & Légal", "Privacidade e Legal", "Privacy e Legale")) {
                     if !api.currentUserEmail.isEmpty {
@@ -3669,83 +3618,7 @@ struct NexusSettingsView: View {
                 NexusEditableMemorySheet()
             }
             .sheet(isPresented: $showProfileSheet) {
-                NavigationStack {
-                    Form {
-                        Section(tr(api.appLanguage, "Foto de perfil", "Profile photo")) {
-                            HStack(spacing: 16) {
-                                if let avatar = profileAvatarImage {
-                                    Image(uiImage: avatar)
-                                        .resizable()
-                                        .scaledToFill()
-                                        .frame(width: 68, height: 68)
-                                        .clipShape(Circle())
-                                        .overlay(Circle().stroke(Color.white.opacity(0.3), lineWidth: 1))
-                                } else {
-                                    Image(systemName: "person.crop.circle.fill")
-                                        .font(.system(size: 60))
-                                        .foregroundColor(.gray)
-                                }
-                                VStack(alignment: .leading, spacing: 8) {
-                                    PhotosPicker(selection: $profileAvatarPickerItem, matching: .images) {
-                                        Label(
-                                            tr(api.appLanguage, "Cargar foto de perfil", "Upload profile photo"),
-                                            systemImage: "photo.on.rectangle.angled"
-                                        )
-                                        .font(.subheadline.weight(.semibold))
-                                        .foregroundColor(.white)
-                                    }
-                                    if profileAvatarImage != nil {
-                                        Button(role: .destructive) {
-                                            NexusSettingsView.deleteSavedAvatar()
-                                            profileAvatarImage = nil
-                                        } label: {
-                                            Text(tr(api.appLanguage, "Quitar foto", "Remove photo"))
-                                                .font(.caption)
-                                        }
-                                    }
-                                }
-                            }
-                            .padding(.vertical, 4)
-                        }
-                        Section(tr(api.appLanguage, "Datos personales y profesionales", "Personal & professional info", "Persönliche & berufliche Daten", "Données personnelles et pro", "Dados pessoais e profissionais", "Dati personali e professionali")) {
-                            TextField(tr(api.appLanguage, "Nombre completo", "Full name", "Vollständiger Name", "Nom complet", "Nome completo", "Nome completo"), text: $editName)
-                            TextField(tr(api.appLanguage, "Cédula / Registro profesional (para firma PDF)", "License / Professional ID (for PDF signature)", "Berufsausweis / ID (für PDF)", "Licence / ID pro (pour PDF)", "Registro profissional / ID (para PDF)", "Albo / ID professionale (per PDF)"), text: $editLicense)
-                        }
-                        Section {
-                            Text(tr(api.appLanguage, "Estos datos aparecen automáticamente en el bloque de firma de tus informes clínicos PDF.", "This info appears automatically on the signature block of your clinical PDF reports."))
-                                .font(.caption)
-                                .foregroundColor(.gray)
-                        }
-                    }
-                    .onChange(of: profileAvatarPickerItem) { _, newItem in
-                        guard let newItem else { return }
-                        Task {
-                            if let data = try? await newItem.loadTransferable(type: Data.self),
-                               let img = UIImage(data: data) {
-                                NexusSettingsView.saveAvatarImage(img)
-                                await MainActor.run {
-                                    profileAvatarImage = img
-                                    NexusSoundEngine.shared.playSuccess()
-                                }
-                            }
-                        }
-                    }
-                    .navigationTitle(tr(api.appLanguage, "Perfil", "Profile", "Profil", "Profil", "Perfil", "Profilo"))
-                    .toolbar {
-                        ToolbarItem(placement: .cancellationAction) {
-                            Button(tr(api.appLanguage, "Cancelar", "Cancel", "Abbrechen", "Annuler", "Cancelar", "Annulla")) { showProfileSheet = false }
-                        }
-                        ToolbarItem(placement: .confirmationAction) {
-                            Button(tr(api.appLanguage, "Guardar", "Save", "Speichern", "Enregistrer", "Salvar", "Salva")) {
-                                api.currentUserName = editName.trimmingCharacters(in: .whitespacesAndNewlines)
-                                api.currentUserLicense = editLicense.trimmingCharacters(in: .whitespacesAndNewlines)
-                                NexusSoundEngine.shared.playSuccess()
-                                showProfileSheet = false
-                            }
-                            .fontWeight(.bold)
-                        }
-                    }
-                }
+                profileEditSheetView
             }
             .alert(tr(api.appLanguage, "Nombre de tu IA de voz", "Voice AI name", "Name deiner Sprach-KI", "Nom de votre IA vocale", "Nome da sua IA de voz", "Nome della tua IA vocale"), isPresented: $showAiNameSheet) {
                 TextField(tr(api.appLanguage, "Ej. Sofía, Elena, Áurea", "E.g. Sofia, Elena, Áurea", "Z.B. Sofia, Elena", "Ex. Sofia, Elena", "Ex. Sofia, Elena", "Es. Sofia, Elena"), text: $editAiName)
@@ -3838,39 +3711,181 @@ struct NexusSettingsView: View {
                 }
             }
             .sheet(isPresented: $showLegalSheet) {
-                NavigationStack {
-                    ScrollView {
-                        VStack(alignment: .leading, spacing: 14) {
-                            Text("Nexus Studios · Asistencia Psicológica Inteligente")
-                                .font(.title3.weight(.bold)).foregroundColor(.white)
-                            Text("Creador y desarrollador oficial: Jhon Arias. Marco ético alineado con principios deontológicos de la psicología moderna (APA).")
-                                .font(.caption).foregroundColor(.gray)
+                legalTermsSheetView
+            }
+        }
+    }
 
-                            Text("1. Naturaleza y propósito del servicio").font(.headline).foregroundColor(.white)
-                            Text("Nexus (incluyendo sus asistentes de voz y texto como Nexus y Áurea) es una plataforma tecnológica diseñada por Jhon Arias para brindar asistencia psicológica inteligente, psicoeducación basada en evidencia (TCC, ACT, DBT, EFT, Terapia Sistémica y Apego), acompañamiento reflexivo y herramientas de organización para estudiantes y profesionales de la psicología.")
-                                .font(.subheadline).foregroundColor(.gray)
+    @ViewBuilder
+    private var smartNotificationsSection: some View {
+        Section(tr(api.appLanguage, "Notificaciones inteligentes", "Smart notifications", "Intelligente Mitteilungen", "Notifications intelligentes", "Notificações inteligentes", "Notifiche intelligenti")) {
+            Toggle(isOn: $smart4hRemindersEnabled) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Label(
+                        tr(api.appLanguage, "Recordatorios cada 4 horas", "Every 4 hours reminders"),
+                        systemImage: "bell.badge.fill"
+                    )
+                    Text(tr(api.appLanguage, "Sesiones pendientes, pausas de regulación y diario (08:00–20:00)", "Pending sessions, regulation pauses & journal (08:00–20:00)"))
+                        .font(.caption2)
+                        .foregroundColor(.gray)
+                }
+            }
+            .tint(.white)
+            .onChange(of: smart4hRemindersEnabled) { _, newValue in
+                NexusSmart4HourNotificationManager.shared.setEnabled(newValue)
+            }
 
-                            Text("2. De qué SÍ se hace cargo Nexus").font(.headline).foregroundColor(.white)
-                            Text("• Privacidad y seguridad: tus diarios, expedientes y respaldos locales se protegen con cifrado y biometría; los datos de cuenta y continuidad en la nube se resguardan bajo retención controlada de hasta 6 meses con eliminación automática.\n• Acompañamiento reflexivo basado en evidencia: ofrecer escucha activa, psicoeducación, escalas orientativas (PHQ-9, GAD-7, etc.) y herramientas de documentación clínica.\n• Transparencia comercial: respetar las cuotas diarias (25 mensajes/día en Plan Personal; 100 mensajes/día en Plan Profesional, contando texto y notas de voz) y tarifas claras ($15/mes o $170/año).\n• Protocolo de orientación en crisis: activar rutas de contención y líneas de ayuda de emergencia cuando se detecten señales de riesgo vital.")
-                                .font(.subheadline).foregroundColor(.gray)
+            Toggle(isOn: $uiSoundsEnabled) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Label(
+                        tr(api.appLanguage, "Sonidos estilo Apple", "Apple-style UI sounds"),
+                        systemImage: "speaker.wave.2.fill"
+                    )
+                    Text(tr(api.appLanguage, "Intro al abrir la app, envío, respuestas y gestos", "App launch intro, messages, replies & gestures"))
+                        .font(.caption2)
+                        .foregroundColor(.gray)
+                }
+            }
+            .tint(.white)
+            .onChange(of: uiSoundsEnabled) { _, newValue in
+                NexusSoundEngine.shared.isEnabled = newValue
+                if newValue { NexusSoundEngine.shared.playSuccess() }
+            }
 
-                            Text("3. De qué NO se hace cargo Nexus (Límites clínicos y legales)").font(.headline).foregroundColor(.white)
-                            Text("• No sustituye psicoterapia presencial, diagnóstico médico/psiquiátrico definitivo ni prescripción farmacológica.\n• No es un servicio de emergencias 24/7: ante ideación suicida activa, autolesiones graves, psicosis aguda o peligro inminente, debes acudir inmediatamente a urgencias o a las líneas de emergencia de tu país.\n• Responsabilidad del profesional: en el Plan Profesional (grabadora clínica, notas SOAP, expedientes y consentimientos), el psicólogo o estudiante supervisado es el único responsable ético, clínico y legal del diagnóstico, consentimiento informado del paciente y tratamiento.\n• Decisiones personales: cada usuario es responsable de las decisiones afectivas, laborales, legales o financieras que tome tras interactuar con la plataforma.\n• Naturaleza de la IA: aunque Nexus verifica internamente sus respuestas, los sistemas de IA pueden presentar imprecisiones; toda información clínica crítica debe contrastarse con criterio profesional humano.")
-                                .font(.subheadline).foregroundColor(.gray)
+            Button(action: {
+                NexusSmart4HourNotificationManager.shared.sendTestNotificationNow()
+                NexusSoundEngine.shared.playNotificationChime()
+                smartTestSent = true
+                DispatchQueue.main.asyncAfter(deadline: .now() + 3) { smartTestSent = false }
+            }) {
+                HStack {
+                    Label(
+                        smartTestSent
+                            ? tr(api.appLanguage, "Notificación enviada (llega en 2 s)", "Notification sent (arrives in 2 s)")
+                            : tr(api.appLanguage, "Probar notificación inteligente", "Test smart notification"),
+                        systemImage: smartTestSent ? "checkmark.circle.fill" : "paperplane"
+                    )
+                    .foregroundColor(.white)
+                    Spacer()
+                }
+            }
+        }
+    }
 
-                            Text("4. Notificaciones y propiedad intelectual").font(.headline).foregroundColor(.white)
-                            Text("Las notificaciones inteligentes cada 4 horas (08:00–20:00) son opcionales y configurables desde Ajustes. Todos los derechos de diseño, arquitectura y marca de Nexus Studios pertenecen a su creador y desarrollador, Jhon Arias.")
-                                .font(.subheadline).foregroundColor(.gray)
+    @ViewBuilder
+    private var profileEditSheetView: some View {
+        NavigationStack {
+            Form {
+                Section(tr(api.appLanguage, "Foto de perfil", "Profile photo")) {
+                    HStack(spacing: 16) {
+                        if let avatar = profileAvatarImage {
+                            Image(uiImage: avatar)
+                                .resizable()
+                                .scaledToFill()
+                                .frame(width: 68, height: 68)
+                                .clipShape(Circle())
+                                .overlay(Circle().stroke(Color.white.opacity(0.3), lineWidth: 1))
+                        } else {
+                            Image(systemName: "person.crop.circle.fill")
+                                .font(.system(size: 60))
+                                .foregroundColor(.gray)
                         }
-                        .padding()
-                    }
-                    .background(Color.black)
-                    .navigationTitle(tr(api.appLanguage, "Información legal", "Legal info", "Rechtliches", "Informations légales", "Informações legais", "Info legali"))
-                    .toolbar {
-                        ToolbarItem(placement: .confirmationAction) {
-                            Button(tr(api.appLanguage, "Cerrar", "Close", "Schließen", "Fermer", "Fechar", "Chiudi")) { showLegalSheet = false }
+                        VStack(alignment: .leading, spacing: 8) {
+                            PhotosPicker(selection: $profileAvatarPickerItem, matching: .images) {
+                                Label(
+                                    tr(api.appLanguage, "Cargar foto de perfil", "Upload profile photo"),
+                                    systemImage: "photo.on.rectangle.angled"
+                                )
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundColor(.white)
+                            }
+                            if profileAvatarImage != nil {
+                                Button(role: .destructive) {
+                                    NexusSettingsView.deleteSavedAvatar()
+                                    profileAvatarImage = nil
+                                } label: {
+                                    Text(tr(api.appLanguage, "Quitar foto", "Remove photo"))
+                                        .font(.caption)
+                                }
+                            }
                         }
                     }
+                    .padding(.vertical, 4)
+                }
+                Section(tr(api.appLanguage, "Datos personales y profesionales", "Personal & professional info")) {
+                    TextField(tr(api.appLanguage, "Nombre completo", "Full name"), text: $editName)
+                    TextField(tr(api.appLanguage, "Cédula / Registro profesional (para firma PDF)", "License / Professional ID (for PDF signature)"), text: $editLicense)
+                }
+                Section {
+                    Text(tr(api.appLanguage, "Estos datos aparecen automáticamente en el bloque de firma de tus informes clínicos PDF.", "This info appears automatically on the signature block of your clinical PDF reports."))
+                        .font(.caption)
+                        .foregroundColor(.gray)
+                }
+            }
+            .onChange(of: profileAvatarPickerItem) { _, newItem in
+                guard let newItem else { return }
+                Task {
+                    if let data = try? await newItem.loadTransferable(type: Data.self),
+                       let img = UIImage(data: data) {
+                        NexusSettingsView.saveAvatarImage(img)
+                        await MainActor.run {
+                            profileAvatarImage = img
+                            NexusSoundEngine.shared.playSuccess()
+                        }
+                    }
+                }
+            }
+            .navigationTitle(tr(api.appLanguage, "Perfil", "Profile"))
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(tr(api.appLanguage, "Cancelar", "Cancel")) { showProfileSheet = false }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(tr(api.appLanguage, "Guardar", "Save")) {
+                        api.currentUserName = editName.trimmingCharacters(in: .whitespacesAndNewlines)
+                        api.currentUserLicense = editLicense.trimmingCharacters(in: .whitespacesAndNewlines)
+                        NexusSoundEngine.shared.playSuccess()
+                        showProfileSheet = false
+                    }
+                    .fontWeight(.bold)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var legalTermsSheetView: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    Text("Nexus Studios · Asistencia Psicológica Inteligente")
+                        .font(.title3.weight(.bold)).foregroundColor(.white)
+                    Text("Creador y desarrollador oficial: Jhon Arias. Marco ético alineado con principios deontológicos de la psicología moderna (APA).")
+                        .font(.caption).foregroundColor(.gray)
+
+                    Text("1. Naturaleza y propósito del servicio").font(.headline).foregroundColor(.white)
+                    Text("Nexus (incluyendo sus asistentes de voz y texto como Nexus y Áurea) es una plataforma tecnológica diseñada por Jhon Arias para brindar asistencia psicológica inteligente, psicoeducación basada en evidencia (TCC, ACT, DBT, EFT, Terapia Sistémica y Apego), acompañamiento reflexivo y herramientas de organización para estudiantes y profesionales de la psicología.")
+                        .font(.subheadline).foregroundColor(.gray)
+
+                    Text("2. De qué SÍ se hace cargo Nexus").font(.headline).foregroundColor(.white)
+                    Text("• Privacidad y seguridad: tus diarios, expedientes y respaldos locales se protegen con cifrado y biometría; los datos de cuenta y continuidad en la nube se resguardan bajo retención controlada de hasta 6 meses con eliminación automática.\n• Acompañamiento reflexivo basado en evidencia: ofrecer escucha activa, psicoeducación, escalas orientativas (PHQ-9, GAD-7, etc.) y herramientas de documentación clínica.\n• Transparencia comercial: respetar las cuotas diarias (25 mensajes/día en Plan Personal; 100 mensajes/día en Plan Profesional, contando texto y notas de voz) y tarifas claras ($15/mes o $170/año).\n• Protocolo de orientación en crisis: activar rutas de contención y líneas de ayuda de emergencia cuando se detecten señales de riesgo vital.")
+                        .font(.subheadline).foregroundColor(.gray)
+
+                    Text("3. De qué NO se hace cargo Nexus (Límites clínicos y legales)").font(.headline).foregroundColor(.white)
+                    Text("• No sustituye psicoterapia presencial, diagnóstico médico/psiquiátrico definitivo ni prescripción farmacológica.\n• No es un servicio de emergencias 24/7: ante ideación suicida activa, autolesiones graves, psicosis aguda o peligro inminente, debes acudir inmediatamente a urgencias o a las líneas de emergencia de tu país.\n• Responsabilidad del profesional: en el Plan Profesional (grabadora clínica, notas SOAP, expedientes y consentimientos), el psicólogo o estudiante supervisado es el único responsable ético, clínico y legal del diagnóstico, consentimiento informado del paciente y tratamiento.\n• Decisiones personales: cada usuario es responsable de las decisiones afectivas, laborales, legales o financieras que tome tras interactuar con la plataforma.\n• Naturaleza de la IA: aunque Nexus verifica internamente sus respuestas, los sistemas de IA pueden presentar imprecisiones; toda información clínica crítica debe contrastarse con criterio profesional humano.")
+                        .font(.subheadline).foregroundColor(.gray)
+
+                    Text("4. Notificaciones y propiedad intelectual").font(.headline).foregroundColor(.white)
+                    Text("Las notificaciones inteligentes cada 4 horas (08:00–20:00) son opcionales y configurables desde Ajustes. Todos los derechos de diseño, arquitectura y marca de Nexus Studios pertenecen a su creador y desarrollador, Jhon Arias.")
+                        .font(.subheadline).foregroundColor(.gray)
+                }
+                .padding()
+            }
+            .background(Color.black)
+            .navigationTitle(tr(api.appLanguage, "Información legal", "Legal info"))
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(tr(api.appLanguage, "Cerrar", "Close")) { showLegalSheet = false }
                 }
             }
         }
