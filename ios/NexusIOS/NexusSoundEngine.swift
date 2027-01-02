@@ -47,6 +47,21 @@ final class NexusSoundEngine {
         playTone(key: "live_off", notes: [(659.25, 0.0, 0.14, 0.11), (440.0, 0.07, 0.20, 0.10)])
     }
 
+    /// Sonido delicado al cambiar de pestaña o sección.
+    func playTabSwitch() {
+        playTone(key: "tab", notes: [(587.33, 0.0, 0.048, 0.07), (783.99, 0.02, 0.055, 0.06)])
+    }
+
+    /// Acorde cristalino de confirmación / guardado exitoso.
+    func playSuccess() {
+        playTone(key: "success", notes: [(587.33, 0.0, 0.12, 0.10), (880.0, 0.05, 0.18, 0.11), (1174.66, 0.10, 0.22, 0.08)])
+    }
+
+    /// Timbre discreto para notificación inteligente.
+    func playNotificationChime() {
+        playTone(key: "notif", notes: [(880.0, 0.0, 0.14, 0.11), (1318.51, 0.08, 0.22, 0.09)])
+    }
+
     /// Micro-clic táctil delicado para abrir menú o cambiar vista.
     func playSoftTap() {
         playTone(key: "tap", notes: [(740.0, 0.0, 0.042, 0.08)])

@@ -682,3 +682,113 @@ final class NexusHealthKitManager: ObservableObject {
         }
     }
 }
+
+// MARK: - 6. Notificaciones Inteligentes cada 4 horas (Sesiones, Bienestar y Reflexión)
+
+final class NexusSmart4HourNotificationManager {
+    static let shared = NexusSmart4HourNotificationManager()
+    static let enabledKey = "nexus_smart_4h_reminders"
+    private let slotHours = [8, 12, 16, 20] // Cada 4 horas en horario diurno (respeta descanso nocturno)
+    private let idPrefix = "nexus_smart_4h_slot_"
+
+    private init() {
+        if UserDefaults.standard.object(forKey: Self.enabledKey) == nil {
+            UserDefaults.standard.set(true, forKey: Self.enabledKey)
+        }
+    }
+
+    var isEnabled: Bool {
+        UserDefaults.standard.bool(forKey: Self.enabledKey)
+    }
+
+    func setEnabled(_ enabled: Bool) {
+        UserDefaults.standard.set(enabled, forKey: Self.enabledKey)
+        if enabled {
+            scheduleAllSlots(requestPermission: true)
+        } else {
+            cancelAllSlots()
+        }
+    }
+
+    func ensureScheduledIfEnabled() {
+        guard isEnabled else { return }
+        scheduleAllSlots(requestPermission: false)
+    }
+
+    func cancelAllSlots() {
+        let ids = slotHours.map { "\(idPrefix)\($0)" }
+        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ids)
+    }
+
+    func scheduleAllSlots(requestPermission: Bool) {
+        let center = UNUserNotificationCenter.current()
+        let scheduleBlock: () -> Void = { [weak self] in
+            guard let self = self else { return }
+            self.cancelAllSlots()
+            let pendingCount = NexusHabitsStore.shared.habits.filter {
+                !$0.completedDates.contains(NexusHabitsStore.shared.todayKey())
+            }.count
+            let templates: [(String, String)] = [
+                (
+                    "Nexus · Inicio con claridad",
+                    pendingCount > 0
+                        ? "Tienes \(pendingCount) seguimiento(s) pendientes hoy. Empieza el bloque revisando tus prioridades en Nexus."
+                        : "¿Cuál es la decisión o conversación importante que hoy merece tu atención real?"
+                ),
+                (
+                    "Nexus · Pausa psicológica (12:00)",
+                    "Haz una pausa de 60 segundos: suelta hombros, 3 exhalaciones lentas y registra cómo está tu mente en el Diario."
+                ),
+                (
+                    "Nexus · Revisión de sesiones y pendientes",
+                    "Revisa tus casos, apuntes o sesiones pendientes en Nexus. Si necesitas ordenar ideas, Nexus Live está listo."
+                ),
+                (
+                    "Nexus · Cierre consciente del día",
+                    "Antes de cerrar el día: ¿qué sí salió bien hoy que tu mente pasó por alto? Regístralo en 30 segundos."
+                )
+            ]
+
+            for (idx, hour) in self.slotHours.enumerated() {
+                let tpl = templates[idx % templates.count]
+                let content = UNMutableNotificationContent()
+                content.title = tpl.0
+                content.body = tpl.1
+                content.sound = .default
+
+                var dc = DateComponents()
+                dc.hour = hour
+                dc.minute = 0
+                let trigger = UNCalendarNotificationTrigger(dateMatching: dc, repeats: true)
+                let req = UNNotificationRequest(identifier: "\(self.idPrefix)\(hour)", content: content, trigger: trigger)
+                center.add(req, withCompletionHandler: nil)
+            }
+        }
+
+        if requestPermission {
+            center.requestAuthorization(options: [.alert, .sound, .badge]) { granted, _ in
+                if granted { scheduleBlock() }
+            }
+        } else {
+            center.getNotificationSettings { settings in
+                if settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional {
+                    scheduleBlock()
+                }
+            }
+        }
+    }
+
+    func sendTestNotificationNow() {
+        let center = UNUserNotificationCenter.current()
+        center.requestAuthorization(options: [.alert, .sound, .badge]) { granted, _ in
+            guard granted else { return }
+            let content = UNMutableNotificationContent()
+            content.title = "Nexus · Recordatorio Inteligente"
+            content.body = "Las notificaciones cada 4 horas están activas. Te avisaremos sobre sesiones pendientes, pausas psicológicas y tu diario."
+            content.sound = .default
+            let trigger = UNTimeIntervalNotificationTrigger(timeInterval: 2, repeats: false)
+            let req = UNNotificationRequest(identifier: "nexus_smart_4h_test_\(UUID().uuidString)", content: content, trigger: trigger)
+            center.add(req, withCompletionHandler: nil)
+        }
+    }
+}

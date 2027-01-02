@@ -156,7 +156,7 @@ fun SubscriptionScreen(
         // Plan Profesional (Espacio Profesional completo + cuota moderada)
         PlanCard(
             title = tr(lang, "Plan Profesional", "Professional Plan", "Professioneller Tarif", "Forfait Professionnel", "Plano Profissional", "Piano Professionale"),
-            price = tr(lang, "$20 / mes", "$20 / month", "20 $ / Monat", "20 $ / mois", "$20 / mês", "20 $ / mese"),
+            price = tr(lang, "$15 / mes · $170 / año", "$15 / mo · $170 / yr", "15 $ / Monat · 170 $ / Jahr", "15 $ / mois · 170 $ / an", "$15 / mês · $170 / ano", "15 $ / mese · 170 $ / anno"),
             isActive = isPremium,
             currentBadge = currentBadge,
             features = listOf(

@@ -33,6 +33,71 @@ private data class ProToolItem(
 )
 
 private val PRO_TOOLS = listOf(
+    // Suite Pro Power ($20/mes)
+    ProToolItem(
+        id = "DEEP_RESEARCH",
+        title = { "Deep Research · Fuentes Reales" },
+        subtitle = { "Investigación profunda conectada a internet con evidencia actual y APA 7" },
+        category = "EVALUACIÓN Y DIAGNÓSTICO",
+        icon = Icons.Outlined.Public
+    ),
+    ProToolItem(
+        id = "NOTEBOOK_PROJECTS",
+        title = { "Proyectos Multi-Documento" },
+        subtitle = { "Cruza varios documentos y apuntes juntos (estilo NotebookLM)" },
+        category = "INTERVENCIÓN Y DOCUMENTACIÓN",
+        icon = Icons.Outlined.LibraryBooks
+    ),
+    ProToolItem(
+        id = "OFFICE_GEN",
+        title = { "Generador Word, Slides y Excel" },
+        subtitle = { "Crea archivos .docx, .pptx y .xlsx reales listos para entregar" },
+        category = "INTERVENCIÓN Y DOCUMENTACIÓN",
+        icon = Icons.Outlined.Description
+    ),
+    ProToolItem(
+        id = "STUDY_AUDIO",
+        title = { "Apuntes → Audio de Estudio" },
+        subtitle = { "Sintetiza un podcast de estudio narrado y descargable (.wav)" },
+        category = "ENTRENAMIENTO CLÍNICO",
+        icon = Icons.Outlined.Headphones
+    ),
+    ProToolItem(
+        id = "STATS_CSV",
+        title = { "Analizador Estadístico Real (CSV)" },
+        subtitle = { "Calcula M, DE, Mediana, Pearson r y resultados APA 7 exactos" },
+        category = "EVALUACIÓN Y DIAGNÓSTICO",
+        icon = Icons.Outlined.BarChart
+    ),
+    // Suite Flagship Pro (#1, #2, #3, #5)
+    ProToolItem(
+        id = "LIVE_CONSULTA_SOAP",
+        title = { "Consulta en Vivo → SOAP + 5Ps" },
+        subtitle = { "Transcripción automática al hablar + Nota SOAP, DSM-5-TR/CIE-11 y Plan PDF" },
+        category = "CONSULTA Y SEGURIDAD",
+        icon = Icons.Outlined.Mic
+    ),
+    ProToolItem(
+        id = "UNIFIED_CASES",
+        title = { "Expedientes Unificados de Casos" },
+        subtitle = { "Notas SOAP y evolución agrupadas por paciente + Informe Completo en 1 PDF" },
+        category = "INTERVENCIÓN Y DOCUMENTACIÓN",
+        icon = Icons.Outlined.Folder
+    ),
+    ProToolItem(
+        id = "CASE_EXAM_BANK",
+        title = { "Banco de Casos «Ponme a prueba»" },
+        subtitle = { "Niveles Estudiante / Clínico / Experto con evaluación por rúbrica (1–10)" },
+        category = "ENTRENAMIENTO CLÍNICO",
+        icon = Icons.Outlined.Verified
+    ),
+    ProToolItem(
+        id = "PATIENT_SHEETS",
+        title = { "Consentimiento y Hojas de Tareas" },
+        subtitle = { "5 plantillas clínicas listas para PDF o copiar directo a WhatsApp" },
+        category = "INTERVENCIÓN Y DOCUMENTACIÓN",
+        icon = Icons.Outlined.Description
+    ),
     // Consulta y Seguridad
     ProToolItem(
         id = "TIMER",
@@ -166,6 +231,15 @@ fun ProfessionalToolsHubScreen() {
 
     if (selectedTool != null) {
         when (selectedTool) {
+            "DEEP_RESEARCH" -> DeepResearchScreen(onBack = { selectedTool = null })
+            "NOTEBOOK_PROJECTS" -> NotebookProjectScreen(onBack = { selectedTool = null })
+            "OFFICE_GEN" -> OfficeGeneratorScreen(onBack = { selectedTool = null })
+            "STUDY_AUDIO" -> StudyAudioScreen(onBack = { selectedTool = null })
+            "STATS_CSV" -> StatsAnalyzerScreen(onBack = { selectedTool = null })
+            "LIVE_CONSULTA_SOAP" -> LiveConsultaSoapScreen(onBack = { selectedTool = null })
+            "UNIFIED_CASES" -> UnifiedPatientCasesScreen(onBack = { selectedTool = null })
+            "CASE_EXAM_BANK" -> CaseExamBankScreen(onBack = { selectedTool = null })
+            "PATIENT_SHEETS" -> PatientSheetsGeneratorScreen(onBack = { selectedTool = null })
             "TIMER" -> SessionTimerView(onBack = { selectedTool = null })
             "SAFETY_PLAN" -> SafetyPlanStanleyBrownView(onBack = { selectedTool = null })
             "CONSENT_PDF" -> InformedConsentPdfView(onBack = { selectedTool = null })

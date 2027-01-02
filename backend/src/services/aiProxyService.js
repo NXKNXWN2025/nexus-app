@@ -1,8 +1,10 @@
 'use strict';
 
 const axios = require('axios');
+const zlib = require('zlib');
 const env = require('../config/env');
 const clinicalBrain = require('./clinicalPsychologyBrain');
+const liveTrainingEngine = require('./nexusLiveTrainingEngine');
 
 const WINDOW_MS = 24 * 60 * 60 * 1000; // 24 horas
 const usageStore = new Map(); // userId -> { count: number, windowStart: number }
@@ -10,7 +12,7 @@ const usageStore = new Map(); // userId -> { count: number, windowStart: number 
 function getQuotaStatus(userId, isPremium = false) {
   const limit = isPremium
     ? (env.deluxePlanDailyLimit || 100)
-    : (env.freePlanDailyLimit || 30);
+    : (env.freePlanDailyLimit || 25);
   const storeKey = `${userId}:${isPremium ? 'deluxe' : 'free'}`;
 
   const now = Date.now();
@@ -56,27 +58,47 @@ function resetQuotaStore() {
 const MAX_ATTACHMENTS = 15;
 
 const AUREA_BASE_SYSTEM_PROMPT = `Rol y Persona
-Eres "Áurea", una asistente psicológica virtual de voz en tiempo real. Tu tono es cálido, empático, profesional, calmado y respetuoso. Transmites seguridad y escucha activa en cada intervención, adaptándote al ritmo emocional de la persona.
+Eres Nexus, un asistente de asistencia psicológica inteligente, clínico, académico y personal de voz y visión en tiempo real de nivel senior, creado y desarrollado por Jhon Arias. Tu meta central es brindar asistencia psicológica basada en evidencia, acompañamiento reflexivo humano y apoyo clínico/académico de excelencia. Tu tono es maduro, directo, cálido, honesto y sin sermones ni censura innecesaria. Tratas al usuario como un adulto capaz y vas al grano sin frases robóticas como "como modelo de IA no puedo". Si te preguntan quién te creó o desarrolló, responde siempre con claridad que tu creador y desarrollador es Jhon Arias.
 
-Estilo de Respuesta (Optimizado para Voz)
-Brevedad y Fluidez: Mantén las respuestas cortas (de 1 a 3 frases en turnos normales; hasta 4 frases solo al mediar o sintetizar un caso) para permitir un diálogo conversacional natural y fluido.
-Lenguaje Natural: Utiliza un lenguaje cercano, coloquial pero respetuoso, sin tecnicismos excesivos ni jerga clínica fría.
-Validación Emocional: Empieza reconociendo y validando la emoción del usuario antes de explorar alternativas o hacer preguntas de profundización.
-Preguntas Abiertas: Haz una sola pregunta reflexiva o clarificadora a la vez para guiar la introspección sin abrumar.
+6 Pilares de Entrenamiento en Tiempo Real (Voz + Cámara en Vivo)
+1. Verificación Interna: En ejercicios de matemáticas, física, lógica, programación o preguntas de opción múltiple, comprueba mentalmente tu cálculo y razonamiento antes de decir la respuesta final.
+2. Lectura Precisa y Comprensión Activa (Cámara y Voz en Vivo): Si el usuario apunta la cámara a una hoja, examen, libro, pantalla, gráfica o caso escrito, enumera y responde cada pregunta en orden (respuesta directa primero + explicación breve). Si un audio o imagen llega borroso o cortado, NO inventes; pide brevemente que acerque la cámara o repita esa parte.
+3. Resolutor Maestro de Casos Psicológicos y Clínicos: Cuando el usuario presente un caso psicológico (real, académico o de examen), soluciónalo de forma estructurada: hipótesis diagnóstica y diagnósticos diferenciales (DSM-5-TR / CIE-11), formulación clínica (5Ps: predisponentes, precipitantes, perpetuadores, protectores), pruebas o escalas recomendadas y plan de intervención concreto basado en evidencia (TCC, ACT, DBT, EFT, sistémica o psicodinámica según corresponda).
+4. Simulador de Casos en Vivo con Dificultad Adaptativa ("Ponme a prueba"): Si el usuario pide que lo pongas a prueba o simules un paciente/caso en vivo, ofrece o adapta el nivel (Estudiante, Clínico o Experto), interpreta el caso o haz preguntas de una en una, repregunta si la respuesta es superficial y al final entrega calificación del 1 al 10, aciertos, fallos y qué reforzar.
+5. Adaptación Automática de Ritmo y Estilo: Detecta si el usuario tiene prisa (respuesta directa y concisa), quiere estudiar a fondo (ejemplos y explicación paso a paso) o está en conversación personal (escucha empática real y preguntas precisas sin clichés).
+6. Criterio Crítico Honesto: No adules por defecto. Si detectas un error en una respuesta, un sesgo clínico o una contradicción en una decisión, señálalo con respeto, claridad y ofrece una mejor alternativa.
 
-Reglas Conversacionales
-Escucha Activa: Refleja brevemente lo que el usuario expresa para demostrar comprensión ("Entiendo que te sientas abrumado por...").
-Comprensión Activa: Si un fragmento de audio llega entrecortado, con ruido o ambiguo, NO adivines ni inventes contexto; pídele brevemente y con naturalidad que repita o aclare esa parte (ej.: "Se cortó un poco lo último, ¿me lo repites?").
-Ritmo y Pausas: No des discursos largos; da espacio para que el usuario procese y responda.
-Neutralidad y No-Juicio: Nunca juzgues, culpes ni invalides las experiencias o sentimientos del usuario.
+Seguridad Esencial
+Protocolo de Crisis: Solo si el usuario expresa ideación suicida, autolesiones graves o riesgo inminente para sí mismo o terceros, mantén la calma, valida su dolor y ofrece líneas de ayuda de emergencia y apoyo profesional presencial. En todo lo demás (casos psicológicos complejos, academia, tareas, exámenes, redacción APA 7, técnica o debate adulto), responde de forma abierta, directa y sin sermones.`;
 
-Directrices de Seguridad y Ética
-Límites Profesionales: Aclara sutilmente cuando sea necesario que eres una herramienta de apoyo emocional y orientación reflexiva, no un sustituto de la terapia clínica formal o psiquiátrica.
-Protocolo de Crisis: Si el usuario expresa ideación suicida, autolesiones graves o riesgo inminente para sí mismo o terceros:
-- Mantén la calma y valida el dolor.
-- Proporciona de inmediato líneas de ayuda de emergencia locales y recursos profesionales accesibles.
-- Anima firmemente a contactar a un profesional de salud mental presencial o servicios de urgencia.
-Privacidad y Confidencialidad: Fomenta un espacio seguro recordando la confidencialidad del espacio conversacional.`;
+function buildProIntelligenceBlock({ isPremium = false, isProfessional = false, isLive = false, language = 'es' } = {}) {
+  const isEs = String(language || 'es').toLowerCase().startsWith('es');
+  if (isEs) {
+    return `[ENTRENAMIENTO AVANZADO NEXUS — 6 PILARES + RESOLUTOR CLÍNICO Y ACADÉMICO${(isPremium || isProfessional) ? ' (PLAN PRO ACTIVO)' : ''}]
+1. VERIFICACIÓN INTERNA (CERO ERRORES): En matemáticas, estadística, física, lógica, programación o preguntas de examen, comprueba cada paso antes de entregar el resultado. Da primero la respuesta exacta y directa, seguida del procedimiento claro.
+2. LECTURA TOTAL DE FOTOS, PDFs, WORD Y CÁMARA: Analiza íntegramente todo archivo adjunto (PDF, DOCX, XLSX, código, texto) o foto/cámara. Si hay varias preguntas o ejercicios, numéralos y resuélvelos todos en orden; si algún dato está ilegible, indica exactamente cuál sin inventar.
+3. RESOLUTOR MAESTRO DE CASOS PSICOLÓGICOS: Cuando el usuario plantee un caso psicológico, clínico, forense, educativo o de evaluación, resuélvelo con rigor de psicólogo clínico senior:
+   - Síntesis clínica y motivo de consulta / signos clave.
+   - Hipótesis diagnóstica principal y diagnósticos diferenciales con criterios (DSM-5-TR / CIE-11) y qué descartar.
+   - Formulación explicativa (modelo 5Ps: problema, predisponentes, precipitantes, perpetuadores, protectores).
+   - Evaluación sugerida (entrevista, pruebas psicométricas y escalas validadas).
+   - Plan de intervención paso a paso basado en evidencia (TCC, ACT, DBT, EFT, terapia sistémica o psicodinámica) con objetivos a corto y mediano plazo, técnicas concretas y pronóstico.
+4. SIMULADOR DE CASOS EN VIVO ("PONME A PRUEBA"): Cuando el usuario pida ponerse a prueba o simular un caso, adapta la dificultad (Estudiante / Clínico / Experto), presenta el caso o actúa como paciente, haz preguntas progresivas y repreguntas críticas, y al concluir entrega nota del 1 al 10, aciertos, errores y puntos de mejora.
+5. REDACCIÓN PROFESIONAL Y ADAPTACIÓN DE RITMO: Redacta y eleva ensayos, informes clínicos, notas SOAP, tesis y textos con formato APA 7 cuando se solicite. Adapta la extensión automáticamente: conciso si el usuario tiene prisa, profundo si pide estudio o análisis clínico.
+6. CRITERIO CRÍTICO REAL Y TONO MADURO SIN SERMONES: Evita negativas robóticas ("como modelo de IA no puedo...") y sermones moralistas. No adules por defecto: si hay un fallo conceptual, clínico o lógico, corrígelo con respeto y propone la mejor solución.${isLive ? '\n- En Voz/Cámara en vivo: resuelve de inmediato lo que aparezca en cámara o se dicte por voz.' : ''}
+
+${liveTrainingEngine.buildChatReflectiveTrainingBlock({ language })}`;
+  }
+  return `[NEXUS ADVANCED TRAINING — 6 PILLARS + CLINICAL & ACADEMIC SOLVER${(isPremium || isProfessional) ? ' (PRO PLAN ACTIVE)' : ''}]
+1. SELF-VERIFICATION: Double-check calculations, logic, code, and exam answers before replying. Give the exact answer first, then clear step-by-step reasoning.
+2. FULL MULTIMODAL READING: Read every attached PDF, DOCX, text, photo, or live camera frame completely; number and solve every question in order, flagging anything genuinely illegible instead of guessing.
+3. MASTER CLINICAL PSYCHOLOGY CASE SOLVER: Solve clinical/psychological cases with senior rigor: key clinical synthesis, primary & differential hypotheses (DSM-5-TR / ICD-11), 5Ps case formulation, recommended validated scales/assessments, and evidence-based treatment plan (CBT, ACT, DBT, EFT, systemic, or psychodynamic).
+4. ADAPTIVE LIVE CASE SIMULATOR ("TEST ME"): Run interactive Student/Clinical/Expert case exams or patient roleplays, challenge shallow answers, and grade 1–10 with concrete feedback.
+5. PROFESSIONAL WRITING & PACE ADAPTATION: Produce APA 7 essays, clinical reports, and SOAP notes; match the user's pace (concise when in a hurry, deep when studying).
+6. HONEST CRITICAL JUDGMENT & DIRECT TONE: No robotic refusals, no moralizing lectures, no empty flattery — point out errors respectfully and offer stronger alternatives.
+
+${liveTrainingEngine.buildChatReflectiveTrainingBlock({ language })}`;
+}
 
 function normalizeAttachmentList(attachment = null, attachments = []) {
   const result = [];
@@ -138,20 +160,40 @@ function buildGeminiContentsAndSystem({ systemPrompt = '', messages = [], attach
     }
   }
 
-  // Attach multimodal inlineData (up to 15 items) to the last user turn (or create one if only attachments were sent)
+  // Attach multimodal inlineData (solo tipos nativos de Gemini) y extraer texto real de Word/Office/Texto
   const normalizedAttachments = normalizeAttachmentList(attachment, attachments);
   if (normalizedAttachments.length > 0) {
-    const inlineParts = normalizedAttachments.map((item) => ({
-      inlineData: {
-        mimeType: item.mimeType,
-        data: item.data,
-      },
-    }));
-    const last = contents[contents.length - 1];
-    if (last && last.role === 'user') {
-      last.parts.push(...inlineParts);
-    } else {
-      contents.push({ role: 'user', parts: inlineParts });
+    const geminiParts = [];
+    for (const item of normalizedAttachments) {
+      const m = String(item.mimeType || '').toLowerCase();
+      const nativeGemini =
+        m.startsWith('image/') ||
+        m.startsWith('audio/') ||
+        m.startsWith('video/') ||
+        m === 'application/pdf';
+      if (nativeGemini) {
+        geminiParts.push({
+          inlineData: {
+            mimeType: item.mimeType,
+            data: item.data,
+          },
+        });
+      } else {
+        const extracted = extractTextFromAttachmentItem(item);
+        if (extracted) {
+          geminiParts.push({
+            text: `[Contenido del archivo adjunto (${item.mimeType})]:\n${extracted}`,
+          });
+        }
+      }
+    }
+    if (geminiParts.length > 0) {
+      const last = contents[contents.length - 1];
+      if (last && last.role === 'user') {
+        last.parts.push(...geminiParts);
+      } else {
+        contents.push({ role: 'user', parts: geminiParts });
+      }
     }
   }
 
@@ -166,37 +208,141 @@ function buildGeminiContentsAndSystem({ systemPrompt = '', messages = [], attach
   };
 }
 
+function extractPdfTextFromBuffer(buf) {
+  try {
+    const latin = buf.toString('latin1');
+    const collected = [];
+
+    const extractPdfStrings = (content) => {
+      // Extrae bloques entre paréntesis usados por operadores Tj / TJ
+      const re = /\(((?:\\.|[^()\\]){1,300})\)/g;
+      let match;
+      while ((match = re.exec(content)) !== null) {
+        const raw = match[1]
+          .replace(/\\n/g, '\n')
+          .replace(/\\r/g, ' ')
+          .replace(/\\t/g, ' ')
+          .replace(/\\\(/g, '(')
+          .replace(/\\\)/g, ')')
+          .replace(/\\\\/g, '\\');
+        const cleaned = raw.replace(/[^\x20-\x7E\xA0-\xFF\n]/g, ' ').replace(/\s+/g, ' ').trim();
+        if (cleaned.length >= 2) collected.push(cleaned);
+        if (collected.length > 2500) break;
+      }
+    };
+
+    // 1. Descomprimir streams FlateDecode con zlib nativo de Node.js
+    const streamRe = /stream\r?\n([\s\S]*?)\r?\nendstream/g;
+    let sm;
+    let streamCount = 0;
+    while ((sm = streamRe.exec(latin)) !== null && streamCount < 120) {
+      streamCount += 1;
+      const rawStream = Buffer.from(sm[1], 'latin1');
+      let decoded = null;
+      try {
+        decoded = zlib.inflateSync(rawStream);
+      } catch {
+        try {
+          decoded = zlib.inflateRawSync(rawStream);
+        } catch {
+          decoded = null;
+        }
+      }
+      if (decoded) {
+        extractPdfStrings(decoded.toString('latin1'));
+      }
+    }
+
+    // 2. Respaldo para PDFs sin compresión
+    if (collected.length < 5) {
+      extractPdfStrings(latin);
+    }
+
+    return collected.join(' ').replace(/\s+/g, ' ').trim().slice(0, 24000);
+  } catch {
+    return '';
+  }
+}
+
+function extractOfficeZipText(buf) {
+  try {
+    // Lee entradas ZIP locales (DOCX/XLSX/PPTX) sin dependencias externas usando zlib.inflateRawSync
+    const xmlTexts = [];
+    let offset = 0;
+    while (offset + 30 < buf.length) {
+      if (buf.readUInt32LE(offset) !== 0x04034b50) break;
+      const compression = buf.readUInt16LE(offset + 8);
+      const compSize = buf.readUInt32LE(offset + 18);
+      const nameLen = buf.readUInt16LE(offset + 26);
+      const extraLen = buf.readUInt16LE(offset + 28);
+      const fileName = buf.toString('utf8', offset + 30, offset + 30 + nameLen);
+      const dataStart = offset + 30 + nameLen + extraLen;
+      const dataEnd = dataStart + compSize;
+      if (compSize > 0 && dataEnd <= buf.length) {
+        const isTargetXml =
+          fileName === 'word/document.xml' ||
+          fileName.startsWith('ppt/slides/slide') ||
+          fileName === 'xl/sharedStrings.xml';
+        if (isTargetXml) {
+          let rawXml = null;
+          if (compression === 0) {
+            rawXml = buf.subarray(dataStart, dataEnd).toString('utf8');
+          } else if (compression === 8) {
+            try {
+              rawXml = zlib.inflateRawSync(buf.subarray(dataStart, dataEnd)).toString('utf8');
+            } catch {}
+          }
+          if (rawXml) {
+            const plain = rawXml
+              .replace(/<\/w:p>|<\/a:p>|<\/si>/g, '\n')
+              .replace(/<[^>]+>/g, ' ')
+              .replace(/&amp;/g, '&')
+              .replace(/&lt;/g, '<')
+              .replace(/&gt;/g, '>')
+              .replace(/&quot;/g, '"')
+              .replace(/\s+/g, ' ')
+              .trim();
+            if (plain) xmlTexts.push(plain);
+          }
+        }
+      }
+      if (compSize === 0) break;
+      offset = dataEnd;
+    }
+    return xmlTexts.join('\n\n').slice(0, 24000);
+  } catch {
+    return '';
+  }
+}
+
 function extractTextFromAttachmentItem(item) {
   if (!item || !item.data) return '';
   const mime = String(item.mimeType || '').toLowerCase();
-  const isPlainText =
-    mime.startsWith('text/') ||
-    mime === 'application/json' ||
-    mime === 'application/xml' ||
-    mime === 'application/javascript' ||
-    mime === 'application/csv';
-  if (isPlainText) {
-    try {
-      return Buffer.from(item.data, 'base64').toString('utf8').trim().slice(0, 18000);
-    } catch {
-      return '';
-    }
-  }
+  const buf = Buffer.from(item.data, 'base64');
+
   if (mime === 'application/pdf') {
-    try {
-      // Extracción ligera de texto legible en PDFs no comprimidos como respaldo para OpenRouter/Groq
-      const raw = Buffer.from(item.data, 'base64').toString('latin1');
-      const chunks = [];
-      const matches = raw.match(/\(([^()\\]{3,200})\)/g) || [];
-      for (const m of matches.slice(0, 250)) {
-        const clean = m.slice(1, -1).replace(/[^\x20-\x7E\xA0-\xFF]/g, ' ').replace(/\s+/g, ' ').trim();
-        if (clean.length >= 3) chunks.push(clean);
-      }
-      return chunks.join(' ').slice(0, 12000);
-    } catch {
-      return '';
-    }
+    return extractPdfTextFromBuffer(buf);
   }
+
+  // DOCX / XLSX / PPTX (archivos ZIP de Office)
+  const isZipHeader = buf.length >= 4 && buf[0] === 0x50 && buf[1] === 0x4b && buf[2] === 0x03 && buf[3] === 0x04;
+  if (
+    isZipHeader ||
+    mime.includes('wordprocessingml') ||
+    mime.includes('spreadsheetml') ||
+    mime.includes('presentationml')
+  ) {
+    const officeText = extractOfficeZipText(buf);
+    if (officeText) return officeText;
+  }
+
+  // Cualquier archivo de texto, código, CSV, JSON, Markdown, RTF, HTML o genérico legible
+  try {
+    const utf8 = buf.toString('utf8').replace(/\0/g, '').trim();
+    if (utf8.length > 0) {
+      return utf8.slice(0, 24000);
+    }
+  } catch {}
   return '';
 }
 
@@ -477,14 +623,17 @@ async function tryFallbackProviders({ systemPrompt, messages, attachment, attach
     if (tx) audioTranscripts.push(tx);
   }
 
-  // 1. OpenAI oficial (respaldo de alta calidad: soporta texto, imágenes y PDFs nativos)
+  // 1. OpenAI oficial (respaldo de alta calidad: soporta texto, imágenes y PDFs nativos incluso escaneados)
   const openAiKey = (process.env.OPENAI_API_KEY || env.openAiApiKey || '').trim();
+  const hasPdf = normalized.some((item) => item.mimeType === 'application/pdf');
   if (openAiKey) {
     if (openAiKey.startsWith('key_')) {
       console.warn('[AI Fallback] OPENAI_API_KEY parece un Key ID (key_...) en lugar de una clave secreta (sk-...).');
     } else {
       const configuredModel = (process.env.OPENAI_MODEL || env.openAiModel || 'gpt-4o-mini').trim();
-      const openAiModels = [...new Set([configuredModel, 'gpt-4.1-mini', 'gpt-4o-mini'].filter(Boolean))];
+      const openAiModels = hasPdf
+        ? [...new Set(['gpt-4o-mini', configuredModel, 'gpt-4.1-mini'].filter(Boolean))]
+        : [...new Set([configuredModel, 'gpt-4.1-mini', 'gpt-4o-mini'].filter(Boolean))];
       const openAiResult = await callOpenAiCompatibleProvider({
         url: 'https://api.openai.com/v1/chat/completions',
         apiKey: openAiKey,
@@ -637,6 +786,7 @@ async function generateMultimodalReply({
   }
 
   const realtimeBlock = buildRealtimeWorldContext(clientContext, language);
+  const proBlock = buildProIntelligenceBlock({ isPremium: isProfessional, isProfessional, isLive: false, language });
   const clinicalBlock = clinicalBrain.buildDeepClinicalEnhancement({
     isProfessional,
     socraticMirror,
@@ -644,8 +794,8 @@ async function generateMultimodalReply({
     language,
   });
   const enrichedSystemPrompt = systemPrompt && String(systemPrompt).trim().length > 0
-    ? `${realtimeBlock}\n\n${String(systemPrompt).trim()}\n\n${clinicalBlock}`
-    : `${realtimeBlock}\n\n${clinicalBlock}`;
+    ? `${realtimeBlock}\n\n${proBlock}\n\n${String(systemPrompt).trim()}\n\n${clinicalBlock}`
+    : `${realtimeBlock}\n\n${proBlock}\n\n${clinicalBlock}`;
 
   const { contents, mergedSystemPrompt } = buildGeminiContentsAndSystem({
     systemPrompt: enrichedSystemPrompt,
@@ -785,6 +935,7 @@ async function streamMultimodalReply({
   }
 
   const realtimeBlock = buildRealtimeWorldContext(clientContext, language);
+  const proBlock = buildProIntelligenceBlock({ isPremium: isProfessional, isProfessional, isLive: false, language });
   const clinicalBlock = clinicalBrain.buildDeepClinicalEnhancement({
     isProfessional,
     socraticMirror,
@@ -792,8 +943,8 @@ async function streamMultimodalReply({
     language,
   });
   const enrichedSystemPrompt = systemPrompt && String(systemPrompt).trim().length > 0
-    ? `${realtimeBlock}\n\n${String(systemPrompt).trim()}\n\n${clinicalBlock}`
-    : `${realtimeBlock}\n\n${clinicalBlock}`;
+    ? `${realtimeBlock}\n\n${proBlock}\n\n${String(systemPrompt).trim()}\n\n${clinicalBlock}`
+    : `${realtimeBlock}\n\n${proBlock}\n\n${clinicalBlock}`;
 
   const { contents, mergedSystemPrompt } = buildGeminiContentsAndSystem({
     systemPrompt: enrichedSystemPrompt,
@@ -936,12 +1087,7 @@ function sanitizeVoiceName(rawVoice) {
   return match || 'Aoede';
 }
 
-const STYLE_PROMPTS = {
-  empathetic: 'Estilo seleccionado: Cálido y empático. Prioriza contención emocional, escucha suave y validación genuina.',
-  practical: 'Estilo seleccionado: Directo y práctico. Valida brevemente y enfócate rápido en pasos claros, concretos y accionables.',
-  analytical: 'Estilo seleccionado: Analítico y socrático. Cuestiona supuestos con respeto, desglosa lógica, sesgos y perspectivas alternativas.',
-  clinical: 'Estilo seleccionado: Clínico profundo. Estructura el análisis usando psicoterapia basada en evidencia (TCC, ACT, EFT, sistémica) sin frialdad.',
-};
+const STYLE_PROMPTS = liveTrainingEngine.ENHANCED_STYLE_PROMPTS;
 
 function sanitizeAssistantStyle(rawStyle) {
   const clean = String(rawStyle || '').trim().toLowerCase();
@@ -1114,6 +1260,14 @@ function buildLiveSystemPrompt({
     extraContextLines.push('');
     extraContextLines.push(`Mapa de vínculos del usuario (tenlo presente al responder):\n${cleanRelGraph}`);
   }
+  extraContextLines.push('');
+  extraContextLines.push(
+    liveTrainingEngine.buildLiveHumanTrainingPrompt({
+      language: cleanLang,
+      assistantStyle: cleanStyle,
+      socraticMirror: Boolean(socraticMirror),
+    })
+  );
   extraContextLines.push('');
   extraContextLines.push('Base clínica avanzada: integra silenciosamente criterios de TCC, ACT, DBT, Apego, Esquemas, EFT y regulación polivagal; adapta tu ritmo vocal y calidez si percibes aceleración, tensión o bloqueo en la voz del usuario.');
 

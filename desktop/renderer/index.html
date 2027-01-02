@@ -445,7 +445,7 @@
           <!-- Sleek Pro Upgrade Banner (shown when on Free plan) -->
           <div id="proLockGate" class="card highlight" style="margin-bottom:22px;flex-direction:row;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:16px;">
             <div style="max-width:560px;">
-              <div class="card-badge">Plan Profesional · $20 / mes</div>
+              <div class="card-badge">Plan Profesional · $15 / mes · $170 / año</div>
               <h3 style="margin-top:4px;">Desbloquea la suite clínica completa</h3>
               <p style="margin-top:4px;">Accede a las 7 escalas psicométricas oficiales, notas SOAP con DSM-5-TR / CIE-11, expedientes con honorarios y hasta 30 informes PDF firmados al mes.</p>
             </div>
@@ -659,7 +659,7 @@ Fecha: ________________   Firma: ________________</textarea>
 
             <div class="card highlight">
               <h3>Profesional</h3>
-              <div class="plan-price-big">$20 <span>/ mes</span></div>
+              <div class="plan-price-big">$15 <span>/ mes · $170 / año</span></div>
               <p>Suite clínica completa para psicólogos, estudiantes y usuarios avanzados.</p>
               <ul class="plan-ul">
                 <li><span>✓</span><span>17 módulos profesionales (DSM-5-TR / CIE-11, SOAP, PDF)</span></li>
@@ -780,6 +780,45 @@ Fecha: ________________   Firma: ________________</textarea>
                 </div>
                 <input id="settingDiscreet" type="checkbox" style="width:18px;height:18px;accent-color:#fff;" />
               </div>
+              <div class="setting-row">
+                <div>
+                  <div class="setting-title">Foto de perfil</div>
+                  <div class="setting-desc">Carga y guarda tu foto de perfil en Nexus Desktop.</div>
+                </div>
+                <div style="display:flex;align-items:center;gap:10px;">
+                  <img id="desktopAvatarPreview" alt="Avatar" style="width:40px;height:40px;border-radius:50%;object-fit:cover;border:1px solid rgba(255,255,255,0.25);display:none;" />
+                  <input id="desktopAvatarInput" type="file" accept="image/*" style="display:none;" />
+                  <button id="btnUploadAvatar" class="btn-outline-sm" type="button">Cargar foto</button>
+                </div>
+              </div>
+              <div class="setting-row">
+                <div>
+                  <div class="setting-title">Sonidos estilo Apple</div>
+                  <div class="setting-desc">Intro al abrir la app, envío de mensajes y notificaciones.</div>
+                </div>
+                <input id="settingUiSounds" type="checkbox" checked style="width:18px;height:18px;accent-color:#fff;" />
+              </div>
+              <div class="setting-row">
+                <div>
+                  <div class="setting-title">Notificaciones inteligentes (cada 4 horas)</div>
+                  <div class="setting-desc">Recordatorios de sesiones pendientes, pausas psicológicas y diario (08:00–22:00).</div>
+                </div>
+                <div style="display:flex;align-items:center;gap:10px;">
+                  <button id="btnTestSmartReminder" class="btn-outline-sm" type="button">Probar</button>
+                  <input id="settingSmart4h" type="checkbox" checked style="width:18px;height:18px;accent-color:#fff;" />
+                </div>
+              </div>
+            </div>
+
+            <div class="settings-group-title">Términos, Ética Psicológica y Autoría</div>
+            <div class="settings-group">
+              <div class="setting-row" style="flex-direction:column;align-items:flex-start;gap:8px;">
+                <div class="setting-title">Nexus Studios · Creado y desarrollado por Jhon Arias</div>
+                <div class="setting-desc" style="line-height:1.55;">
+                  <strong>De qué SÍ se hace cargo Nexus:</strong> Privacidad y cifrado de datos, acompañamiento reflexivo basado en evidencia (TCC, ACT, DBT, EFT, Sistémica), herramientas clínicas/académicas, cuotas claras (25/día Personal · 100/día Profesional) y orientación a líneas de emergencia ante riesgo vital.<br/>
+                  <strong>De qué NO se hace cargo Nexus:</strong> No sustituye psicoterapia presencial, diagnóstico médico/psiquiátrico definitivo ni emergencias 24/7. En el Plan Profesional, el psicólogo o estudiante supervisado mantiene la responsabilidad ética, clínica y legal exclusiva sobre sus pacientes y diagnósticos.
+                </div>
+              </div>
             </div>
 
             <div class="settings-group-title">Datos y cuenta</div>
@@ -797,7 +836,7 @@ Fecha: ________________   Firma: ________________</textarea>
               <div class="setting-row">
                 <div>
                   <div class="setting-title">Portal web y cuenta</div>
-                  <div class="setting-desc">Nexus Studios Desktop v2.1.0</div>
+                  <div class="setting-desc">Nexus Studios Desktop v2.1.0 · Por Jhon Arias</div>
                 </div>
                 <div style="display:flex;gap:8px;">
                   <button id="btnOpenPortal" class="btn-outline-sm">Portal web</button>
@@ -993,14 +1032,14 @@ Fecha: ________________   Firma: ________________</textarea>
   <div id="checkoutModal" class="modal-backdrop hidden">
     <div class="modal-card checkout-wide">
       <div class="modal-head">
-        <h3>Activar Plan Profesional · $20 / mes</h3>
+        <h3>Activar Plan Profesional · $15 / mes ($170 / año)</h3>
         <button id="btnCloseCheckout" class="icon-btn-sm">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
         </button>
       </div>
 
       <div class="pay-seg" id="paySegTabs">
-        <button class="pay-seg-btn active" data-paytab="binance">Binance Pay · 20 USDT</button>
+        <button class="pay-seg-btn active" data-paytab="binance">Binance Pay · 15 USDT</button>
         <button class="pay-seg-btn" data-paytab="pagomovil">Pago Móvil · Bancaribe</button>
         <button class="pay-seg-btn" data-paytab="coupon">Cupón Promocional</button>
       </div>
@@ -1009,7 +1048,7 @@ Fecha: ________________   Firma: ________________</textarea>
         <div class="qr-checkout-grid">
           <div class="qr-white-box">
             <img src="assets/qr_binance_pay.png" alt="QR oficial Binance Pay Nexus Studios" />
-            <span class="qr-caption">BINANCE PAY · 20.00 USDT</span>
+            <span class="qr-caption">BINANCE PAY · 15.00 USDT (o 170.00 USDT anual)</span>
           </div>
           <div style="display:flex;flex-direction:column;gap:9px;">
             <div class="copy-row">
@@ -1021,7 +1060,7 @@ Fecha: ________________   Firma: ________________</textarea>
               <button class="btn-copy-pill copy-val-btn" data-copy="Nxknxwn">Copiar</button>
             </div>
             <div class="copy-row">
-              <div><div class="copy-row-lbl">Monto exacto</div><div class="copy-row-val">20.00 USDT</div></div>
+              <div><div class="copy-row-lbl">Monto exacto</div><div class="copy-row-val">15.00 USDT / mes · 170.00 USDT / año</div></div>
               <button class="btn-copy-pill copy-val-btn" data-copy="20.00">Copiar</button>
             </div>
             <input id="binanceRef" class="text-input full" placeholder="Order ID / Referencia de Binance Pay" />

@@ -16,6 +16,7 @@ final class NexusLiveCameraController: NSObject, AVCaptureVideoDataOutputSampleB
     private var currentPosition: AVCaptureDevice.Position = .front
     private var lastFrameSentAt: CFAbsoluteTime = 0
     private var isRunning = false
+    private var pendingHighResCapture = false
     var onFrame: ((Data) -> Void)?
 
     func start(front: Bool, completion: @escaping (Bool, String?) -> Void) {
@@ -69,8 +70,10 @@ final class NexusLiveCameraController: NSObject, AVCaptureVideoDataOutputSampleB
             if let conn = output.connection(with: .video), conn.isVideoOrientationSupported {
                 conn.videoOrientation = .portrait
             }
+            // Para que la IA lea textos, tareas y ecuaciones al derecho (sin espejo invertido)
             if let conn = output.connection(with: .video), conn.isVideoMirroringSupported {
-                conn.isVideoMirrored = (self.currentPosition == .front)
+                conn.automaticallyAdjustsVideoMirroring = false
+                conn.isVideoMirrored = false
             }
             self.session.commitConfiguration()
             if !self.session.isRunning {
@@ -88,6 +91,12 @@ final class NexusLiveCameraController: NSObject, AVCaptureVideoDataOutputSampleB
         configureAndStart { _, _ in }
     }
 
+    func captureHighResFrame() {
+        queue.async { [weak self] in
+            self?.pendingHighResCapture = true
+        }
+    }
+
     func stop() {
         queue.async { [weak self] in
             guard let self = self else { return }
@@ -101,19 +110,22 @@ final class NexusLiveCameraController: NSObject, AVCaptureVideoDataOutputSampleB
     func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
         guard isRunning else { return }
         let now = CFAbsoluteTimeGetCurrent()
-        guard now - lastFrameSentAt >= 1.5 else { return }
+        let isHD = pendingHighResCapture
+        guard isHD || (now - lastFrameSentAt >= 1.5) else { return }
         guard let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
+        if isHD { pendingHighResCapture = false }
         lastFrameSentAt = now
 
         let ciImage = CIImage(cvPixelBuffer: pixelBuffer)
         let extent = ciImage.extent
-        let maxSide: CGFloat = 480.0
+        let maxSide: CGFloat = isHD ? 1440.0 : 768.0
+        let quality: CGFloat = isHD ? 0.85 : 0.72
         let scale = min(1.0, maxSide / max(extent.width, extent.height))
         let scaled = scale < 1.0 ? ciImage.transformed(by: CGAffineTransform(scaleX: scale, y: scale)) : ciImage
 
         guard let cgImage = ciContext.createCGImage(scaled, from: scaled.extent) else { return }
         let uiImage = UIImage(cgImage: cgImage)
-        guard let jpegData = uiImage.jpegData(compressionQuality: 0.55) else { return }
+        guard let jpegData = uiImage.jpegData(compressionQuality: quality) else { return }
         onFrame?(jpegData)
     }
 }
@@ -125,19 +137,34 @@ struct NexusLiveCameraPreviewView: UIViewRepresentable {
     final class PreviewUIView: UIView {
         override class var layerClass: AnyClass { AVCaptureVideoPreviewLayer.self }
         var previewLayer: AVCaptureVideoPreviewLayer { layer as! AVCaptureVideoPreviewLayer }
+        var desiredMirrored: Bool = true
+
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            applyOrientationAndMirroring()
+        }
+
+        func applyOrientationAndMirroring() {
+            guard let conn = previewLayer.connection else { return }
+            if conn.isVideoOrientationSupported {
+                conn.videoOrientation = .portrait
+            }
+            if conn.isVideoMirroringSupported {
+                conn.automaticallyAdjustsVideoMirroring = false
+                conn.isVideoMirrored = desiredMirrored
+            }
+        }
     }
 
     func makeUIView(context: Context) -> PreviewUIView {
         let view = PreviewUIView()
         view.backgroundColor = .black
+        view.desiredMirrored = isMirrored
         view.previewLayer.session = session
         view.previewLayer.videoGravity = .resizeAspectFill
-        if let conn = view.previewLayer.connection {
-            if conn.isVideoOrientationSupported { conn.videoOrientation = .portrait }
-            if conn.isVideoMirroringSupported {
-                conn.automaticallyAdjustsVideoMirroring = false
-                conn.isVideoMirrored = isMirrored
-            }
+        view.applyOrientationAndMirroring()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) {
+            view.applyOrientationAndMirroring()
         }
         return view
     }
@@ -146,9 +173,11 @@ struct NexusLiveCameraPreviewView: UIViewRepresentable {
         if uiView.previewLayer.session !== session {
             uiView.previewLayer.session = session
         }
-        if let conn = uiView.previewLayer.connection, conn.isVideoMirroringSupported {
-            conn.automaticallyAdjustsVideoMirroring = false
-            conn.isVideoMirrored = isMirrored
+        uiView.desiredMirrored = isMirrored
+        uiView.applyOrientationAndMirroring()
+        // Re-aplica orientación vertical tras flipCamera() para que nunca quede al revés
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.20) {
+            uiView.applyOrientationAndMirroring()
         }
     }
 }
@@ -1839,6 +1868,48 @@ final class NexusLiveVoiceManager: NSObject, ObservableObject {
         NexusHaptics.light()
     }
 
+    func switchLiveTaskMode(_ mode: String) {
+        NexusHaptics.light()
+        NexusSoundEngine.shared.playSoftTap()
+        let instruction: String
+        switch mode {
+        case "solver":
+            instruction = "[CAMBIO DE MODO EN VIVO: RESOLUTOR DE TAREAS Y CÁMARA] A partir de ahora actúa como resolutor experto directo: lee lo que aparezca en cámara o se dicte por voz y entrega primero la respuesta exacta verificada y luego el paso a paso."
+        case "exam":
+            instruction = "[CAMBIO DE MODO EN VIVO: PONME A PRUEBA / CASO EN VIVO] Inicia de inmediato una evaluación oral interactiva. Pregunta qué tema o caso psicológico quiere practicar (o propón uno clínico realista ahora mismo), haz una pregunta a la vez, repregunta si es superficial y al final da nota del 1 al 10."
+        default:
+            instruction = "[CAMBIO DE MODO EN VIVO: CONVERSACIÓN LIBRE] Vuelve a conversación natural fluida, cercana y reflexiva."
+        }
+        let payload: [String: Any] = [
+            "clientContent": [
+                "turns": [
+                    ["role": "user", "parts": [["text": instruction]]]
+                ],
+                "turnComplete": true
+            ]
+        ]
+        sendRawJSON(payload, gen: sessionGeneration)
+    }
+
+    func captureCameraHDNow() {
+        guard isCameraEnabled else { return }
+        NexusHaptics.medium()
+        NexusSoundEngine.shared.playSoftTap()
+        cameraController.captureHighResFrame()
+        let payload: [String: Any] = [
+            "clientContent": [
+                "turns": [
+                    [
+                        "role": "user",
+                        "parts": [["text": "[CAPTURA HD EN VIVO]: Acabo de capturar una foto en alta definición con la cámara. Lee todo el texto, ejercicio o caso visible y dame la solución exacta paso a paso."]]
+                    ]
+                ],
+                "turnComplete": true
+            ]
+        ]
+        sendRawJSON(payload, gen: sessionGeneration)
+    }
+
     private func notifyVisionModeChanged(enabled: Bool) {
         let gen = sessionGeneration
         guard enabled else { return }
@@ -2584,15 +2655,23 @@ struct AureaLiveVoiceView: View {
                             )
                             .shadow(color: .black.opacity(0.6), radius: 8, x: 0, y: 4)
 
-                            HStack(spacing: 6) {
-                                Text(tr(api.appLanguage, "Gestos", "Mood", "Mimik", "Gestes", "Gestos", "Gesti"))
-                                    .font(.system(size: 10, weight: .semibold))
-                                    .foregroundColor(.white)
+                            HStack(spacing: 7) {
+                                Button(action: { manager.captureCameraHDNow() }) {
+                                    Text("HD")
+                                        .font(.system(size: 10, weight: .bold))
+                                        .foregroundColor(.black)
+                                        .padding(.horizontal, 6)
+                                        .padding(.vertical, 2)
+                                        .background(Color.white)
+                                        .clipShape(Capsule())
+                                }
+                                .buttonStyle(.plain)
                                 Button(action: { manager.flipCamera() }) {
                                     Image(systemName: "arrow.triangle.2.circlepath.camera")
                                         .font(.system(size: 11, weight: .bold))
                                         .foregroundColor(.white)
                                 }
+                                .buttonStyle(.plain)
                             }
                             .padding(.horizontal, 8)
                             .padding(.vertical, 4)
@@ -2687,19 +2766,48 @@ struct AureaLiveVoiceView: View {
             Spacer()
 
             Button(action: {
+                NexusHaptics.light()
                 NexusSoundEngine.shared.playSoftTap()
-                mediationEnabledDraft = manager.isMediationMode
-                otherNameDraft = manager.otherPersonName
-                relationDraft = manager.relationshipContext
-                debateDraft = manager.debateListenMode
-                showMediationSheet = true
+                manager.showSubtitles.toggle()
             }) {
+                Text("CC")
+                    .font(.system(size: 11.5, weight: .bold))
+                    .foregroundColor(manager.showSubtitles ? .black : .white.opacity(0.80))
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 5)
+                    .background(manager.showSubtitles ? Color.white : Color.white.opacity(0.10))
+                    .overlay(Capsule().stroke(Color.white.opacity(0.16), lineWidth: 0.75))
+                    .clipShape(Capsule())
+            }
+            .buttonStyle(.plain)
+
+            Menu {
+                Button(action: { manager.switchLiveTaskMode("free") }) {
+                    Label(tr(api.appLanguage, "Conversación libre", "Free conversation"), systemImage: "waveform")
+                }
+                Button(action: { manager.switchLiveTaskMode("solver") }) {
+                    Label(tr(api.appLanguage, "Resolutor de tareas / cámara", "Task & camera solver"), systemImage: "doc.text.magnifyingglass")
+                }
+                Button(action: { manager.switchLiveTaskMode("exam") }) {
+                    Label(tr(api.appLanguage, "Ponme a prueba (Caso en vivo)", "Test me (Live case)"), systemImage: "checkmark.seal")
+                }
+                Divider()
+                Button(action: {
+                    NexusSoundEngine.shared.playSoftTap()
+                    mediationEnabledDraft = manager.isMediationMode
+                    otherNameDraft = manager.otherPersonName
+                    relationDraft = manager.relationshipContext
+                    debateDraft = manager.debateListenMode
+                    showMediationSheet = true
+                }) {
+                    Label(tr(api.appLanguage, "Voz, nombre y ajustes", "Voice, name & settings"), systemImage: "gearshape")
+                }
+            } label: {
                 Image(systemName: "gearshape")
                     .font(.system(size: 21, weight: .light))
                     .foregroundColor(.white.opacity(0.88))
                     .frame(width: 40, height: 40)
             }
-            .buttonStyle(.plain)
             .accessibilityLabel(tr(api.appLanguage, "Ajustes en vivo", "Live settings", "Live-Einstellungen", "Paramètres live", "Ajustes ao vivo", "Impostazioni live"))
         }
         .padding(.horizontal, 22)

@@ -24,6 +24,8 @@ object NexusSoundEngine {
 
     private fun canPlay(context: Context): Boolean {
         return try {
+            val prefs = context.getSharedPreferences("NexusSettings", Context.MODE_PRIVATE)
+            if (!prefs.getBoolean("ui_sounds_enabled", true)) return false
             val am = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return false
             am.ringerMode == AudioManager.RINGER_MODE_NORMAL && am.mode != AudioManager.MODE_IN_COMMUNICATION
         } catch (_: Exception) {
@@ -79,6 +81,37 @@ object NexusSoundEngine {
             notes = listOf(
                 ToneSpec(659.25, 0.0, 0.14, 0.11),
                 ToneSpec(440.0, 0.05, 0.19, 0.10)
+            )
+        )
+    }
+
+    fun playTabSwitch(context: Context) {
+        if (!canPlay(context)) return
+        playChord(
+            notes = listOf(
+                ToneSpec(587.33, 0.0, 0.048, 0.07),
+                ToneSpec(783.99, 0.02, 0.055, 0.06)
+            )
+        )
+    }
+
+    fun playSuccess(context: Context) {
+        if (!canPlay(context)) return
+        playChord(
+            notes = listOf(
+                ToneSpec(587.33, 0.0, 0.12, 0.10),
+                ToneSpec(880.0, 0.05, 0.18, 0.11),
+                ToneSpec(1174.66, 0.10, 0.22, 0.08)
+            )
+        )
+    }
+
+    fun playNotificationChime(context: Context) {
+        if (!canPlay(context)) return
+        playChord(
+            notes = listOf(
+                ToneSpec(880.0, 0.0, 0.14, 0.11),
+                ToneSpec(1318.51, 0.08, 0.22, 0.09)
             )
         )
     }

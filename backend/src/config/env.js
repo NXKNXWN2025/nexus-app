@@ -66,7 +66,7 @@ module.exports = {
   ),
   groqApiKey: optional('GROQ_API_KEY'),
   groqModel: optional('GROQ_MODEL', 'llama-3.3-70b-versatile'),
-  freePlanDailyLimit: parseInt(optional('FREE_PLAN_DAILY_LIMIT', '30'), 10),
+  freePlanDailyLimit: parseInt(optional('FREE_PLAN_DAILY_LIMIT', '25'), 10),
   deluxePlanDailyLimit: parseInt(optional('DELUXE_PLAN_DAILY_LIMIT', '100'), 10),
 
   requireInProduction,

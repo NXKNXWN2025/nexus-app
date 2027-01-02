@@ -2,6 +2,8 @@
 
 const express = require('express');
 const aiProxyService = require('../services/aiProxyService');
+const proPowerEngine = require('../services/proPowerEngine');
+const liveTrainingEngine = require('../services/nexusLiveTrainingEngine');
 const chatHistoryService = require('../services/ChatHistoryService');
 const env = require('../config/env');
 
@@ -556,6 +558,77 @@ router.post('/capsule-reflection', async (req, res, next) => {
     }
     return next(err);
   }
+});
+
+// ─── PRO POWER SUITE ($20/mo Flagship Endpoints) ─────────────────────────────
+
+router.post('/deep-research', async (req, res, next) => {
+  try {
+    const { topic = '', depth = 'deep', language = 'es', clientContext = null } = req.body || {};
+    const result = await proPowerEngine.runDeepResearch({ topic, depth, language, clientContext });
+    return res.status(200).json({ success: true, ...result });
+  } catch (err) {
+    if (err.statusCode) return res.status(err.statusCode).json({ success: false, error: err.message });
+    return next(err);
+  }
+});
+
+router.post('/project-chat', async (req, res, next) => {
+  try {
+    const { projectTitle = 'Proyecto', documents = [], question = '', history = [], language = 'es' } = req.body || {};
+    const result = await proPowerEngine.runProjectDocumentsChat({ projectTitle, documents, question, history, language });
+    return res.status(200).json({ success: true, ...result });
+  } catch (err) {
+    if (err.statusCode) return res.status(err.statusCode).json({ success: false, error: err.message });
+    return next(err);
+  }
+});
+
+router.post('/generate-office', async (req, res, next) => {
+  try {
+    const { format = 'docx', title = 'Documento Nexus', instructions = '', language = 'es' } = req.body || {};
+    const result = await proPowerEngine.generateOfficeDocument({ format, title, instructions, language });
+    return res.status(200).json({ success: true, ...result });
+  } catch (err) {
+    if (err.statusCode) return res.status(err.statusCode).json({ success: false, error: err.message });
+    return next(err);
+  }
+});
+
+router.post('/study-audio', async (req, res, next) => {
+  try {
+    const { title = 'Resumen de estudio', sourceText = '', attachment = null, voice = 'Aoede', language = 'es' } = req.body || {};
+    const result = await proPowerEngine.generateStudyAudio({ title, sourceText, attachment, voice, language });
+    return res.status(200).json({ success: true, ...result });
+  } catch (err) {
+    if (err.statusCode) return res.status(err.statusCode).json({ success: false, error: err.message });
+    return next(err);
+  }
+});
+
+router.post('/analyze-data', async (req, res, next) => {
+  try {
+    const { csvText = '', contextNote = '', language = 'es' } = req.body || {};
+    const result = await proPowerEngine.analyzeStatisticalData({ csvText, contextNote, language });
+    return res.status(200).json({ success: true, ...result });
+  } catch (err) {
+    if (err.statusCode) return res.status(err.statusCode).json({ success: false, error: err.message });
+    return next(err);
+  }
+});
+
+router.get('/smart-reminder', (req, res) => {
+  const hour = Number.isFinite(Number(req.query.hour)) ? Number(req.query.hour) : new Date().getHours();
+  const pendingSessions = Math.max(0, parseInt(String(req.query.pendingSessions || '0'), 10) || 0);
+  const pendingCapsules = Math.max(0, parseInt(String(req.query.pendingCapsules || '0'), 10) || 0);
+  const language = String(req.query.language || 'es');
+  const reminder = liveTrainingEngine.getSmartReminder({ hour, pendingSessions, pendingCapsules, language });
+  return res.status(200).json({
+    success: true,
+    intervalHours: 4,
+    creator: 'Jhon Arias',
+    reminder,
+  });
 });
 
 module.exports = router;

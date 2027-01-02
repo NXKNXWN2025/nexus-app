@@ -17,7 +17,7 @@ describe('AI Proxy Routes (/api/ai)', () => {
     jest.clearAllMocks();
     aiProxyService.resetQuotaStore();
     env.geminiApiKey = 'AIza-test-free-key';
-    env.freePlanDailyLimit = 30;
+    env.freePlanDailyLimit = 25;
     app = createApp();
   });
 
@@ -26,13 +26,13 @@ describe('AI Proxy Routes (/api/ai)', () => {
     env.freePlanDailyLimit = originalLimit;
   });
 
-  test('GET /api/ai/quota/:userId devuelve estado inicial con 30 mensajes disponibles', async () => {
+  test('GET /api/ai/quota/:userId devuelve estado inicial con 25 mensajes disponibles', async () => {
     const res = await request(app).get('/api/ai/quota/user-123');
     expect(res.status).toBe(200);
     expect(res.body.configured).toBe(true);
-    expect(res.body.quota.limit).toBe(30);
+    expect(res.body.quota.limit).toBe(25);
     expect(res.body.quota.used).toBe(0);
-    expect(res.body.quota.remaining).toBe(30);
+    expect(res.body.quota.remaining).toBe(25);
   });
 
   test('POST /api/ai/chat reenvía texto y audio multimodal a Gemini 2.5 Flash y descuenta cuota', async () => {
@@ -61,7 +61,7 @@ describe('AI Proxy Routes (/api/ai)', () => {
     expect(res.body.reply).toBe('Te escucho con atención. Respiremos juntos.');
     expect(res.body.model).toBe('gemini-3-flash-preview');
     expect(res.body.quota.used).toBe(1);
-    expect(res.body.quota.remaining).toBe(29);
+    expect(res.body.quota.remaining).toBe(24);
     expect(axios.post).toHaveBeenCalledTimes(1);
     const sentBody = axios.post.mock.calls[0][1];
     expect(sentBody.contents[0].parts).toEqual(

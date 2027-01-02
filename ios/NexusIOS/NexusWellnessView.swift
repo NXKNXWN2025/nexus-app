@@ -132,6 +132,57 @@ struct NexusWellnessView: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 18) {
+                    // Herramientas Inteligentes Personal / Free (#3, #4, #5)
+                    VStack(spacing: 10) {
+                        NavigationLink(destination: NexusHardDecisionView()) {
+                            HStack {
+                                Image(systemName: "arrow.triangle.branch").foregroundColor(.white)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("Decisión Difícil · Puntos Ciegos").font(.subheadline.bold()).foregroundColor(.white)
+                                    Text("Análisis honesto de sesgos, riesgos y 2 caminos en 10s").font(.caption).foregroundColor(.gray)
+                                }
+                                Spacer()
+                                Image(systemName: "chevron.right").foregroundColor(.gray)
+                            }
+                            .padding(14)
+                            .background(Color(white: 0.10))
+                            .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.white.opacity(0.16), lineWidth: 1))
+                            .cornerRadius(14)
+                        }
+
+                        NavigationLink(destination: NexusVoiceToPlanView()) {
+                            HStack {
+                                Image(systemName: "waveform.and.mic").foregroundColor(.white)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("Voz Desordenada → Plan Claro").font(.subheadline.bold()).foregroundColor(.white)
+                                    Text("Transcribe automáticamente lo que dices y ordena tus pasos").font(.caption).foregroundColor(.gray)
+                                }
+                                Spacer()
+                                Image(systemName: "chevron.right").foregroundColor(.gray)
+                            }
+                            .padding(14)
+                            .background(Color(white: 0.10))
+                            .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.white.opacity(0.16), lineWidth: 1))
+                            .cornerRadius(14)
+                        }
+
+                        NavigationLink(destination: NexusPersonalMemoryEditorView()) {
+                            HStack {
+                                Image(systemName: "brain.head.profile").foregroundColor(.white)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("Memoria Personal de Nexus").font(.subheadline.bold()).foregroundColor(.white)
+                                    Text("Revisa, añade o borra lo que Nexus recuerda entre chats").font(.caption).foregroundColor(.gray)
+                                }
+                                Spacer()
+                                Image(systemName: "chevron.right").foregroundColor(.gray)
+                            }
+                            .padding(14)
+                            .background(Color(white: 0.10))
+                            .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.white.opacity(0.16), lineWidth: 1))
+                            .cornerRadius(14)
+                        }
+                    }
+
                     // 0. Laboratorio Psicológico Avanzado (Pánico 1-Toque, Analizar Chats, Roleplay, Genograma, TCC, Búsqueda, Cápsulas)
                     NexusAdvancedLabSectionView()
 
@@ -874,6 +925,29 @@ struct NexusProgressView: View {
                                 Text(entry.text)
                                     .font(.subheadline)
                                     .foregroundColor(Color(white: 0.9))
+                                HStack {
+                                    Spacer()
+                                    Button(action: {
+                                        NexusHaptics.light()
+                                        NexusSoundEngine.shared.playSoftTap()
+                                        let prompt = "Retomemos esta nota de mi diario (\(entry.mood)): \"\(entry.text)\". Ayúdame a analizarla y darme claridad."
+                                        onSendToChat(prompt)
+                                    }) {
+                                        HStack(spacing: 5) {
+                                            Image(systemName: "bubble.left.and.bubble.right")
+                                                .font(.system(size: 11, weight: .semibold))
+                                            Text(tr(api.appLanguage, "Hablar con Nexus", "Talk with Nexus"))
+                                                .font(.caption2.bold())
+                                        }
+                                        .foregroundColor(.white.opacity(0.88))
+                                        .padding(.horizontal, 10)
+                                        .padding(.vertical, 6)
+                                        .background(Color.white.opacity(0.10))
+                                        .cornerRadius(8)
+                                    }
+                                    .buttonStyle(.plain)
+                                }
+                                .padding(.top, 2)
                             }
                             .padding(14)
                             .background(Color(white: 0.08))
@@ -899,6 +973,7 @@ struct NexusProgressView: View {
         if let data = try? JSONEncoder().encode(entries) {
             UserDefaults.standard.set(data, forKey: "nexus_journal_entries")
         }
+        NexusCloudSyncManager.shared.backupNow(api: api) { _, _ in }
     }
 
     private func loadEntries() {

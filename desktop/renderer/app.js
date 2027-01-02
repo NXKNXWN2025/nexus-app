@@ -2976,4 +2976,147 @@ function initFlagshipFeatures() {
 
   // 10. Auto Cloud Sync on Startup
   autoCloudRestoreIfSignedIn();
+
+  // 11. Recordatorios inteligentes cada 4 horas (08:00–22:00), Foto de Perfil y Sonidos Apple
+  initDesktopAvatarAndSounds();
+  initSmart4HourReminders();
+}
+
+function playDesktopAppleSound(type = 'open') {
+  if (localStorage.getItem('nexus_desktop_ui_sounds') === 'false') return;
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const presets = {
+      open: [[523.25, 0, 0.28, 0.08], [659.25, 0.05, 0.30, 0.07], [1046.5, 0.10, 0.34, 0.05]],
+      success: [[587.33, 0, 0.14, 0.07], [880, 0.06, 0.20, 0.07]],
+      notif: [[880, 0, 0.14, 0.08], [1318.5, 0.08, 0.22, 0.06]],
+    };
+    const notes = presets[type] || presets.open;
+    const now = ctx.currentTime;
+    for (const [freq, delay, dur, gainVal] of notes) {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, now + delay);
+      gain.gain.setValueAtTime(0.0001, now + delay);
+      gain.gain.linearRampToValueAtTime(gainVal, now + delay + 0.01);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + delay + dur);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now + delay);
+      osc.stop(now + delay + dur + 0.02);
+    }
+    setTimeout(() => ctx.close().catch(() => {}), 800);
+  } catch (_) {}
+}
+
+function initDesktopAvatarAndSounds() {
+  const AVATAR_KEY = 'nexus_desktop_profile_avatar';
+  const SOUNDS_KEY = 'nexus_desktop_ui_sounds';
+  const preview = $('desktopAvatarPreview');
+  const input = $('desktopAvatarInput');
+  const btn = $('btnUploadAvatar');
+  const soundsCb = $('settingUiSounds');
+
+  const applyAvatar = (dataUrl) => {
+    if (!preview) return;
+    if (dataUrl) {
+      preview.src = dataUrl;
+      preview.style.display = 'block';
+    } else {
+      preview.style.display = 'none';
+    }
+  };
+
+  applyAvatar(localStorage.getItem(AVATAR_KEY) || '');
+
+  if (btn && input) {
+    btn.onclick = () => input.click();
+    input.onchange = () => {
+      const file = input.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        const res = String(reader.result || '');
+        if (res.startsWith('data:image/')) {
+          try {
+            localStorage.setItem(AVATAR_KEY, res);
+          } catch (_) {}
+          applyAvatar(res);
+          playDesktopAppleSound('success');
+          showToast('Foto de perfil guardada');
+        }
+      };
+      reader.readAsDataURL(file);
+    };
+  }
+
+  if (soundsCb) {
+    soundsCb.checked = localStorage.getItem(SOUNDS_KEY) !== 'false';
+    soundsCb.onchange = () => {
+      localStorage.setItem(SOUNDS_KEY, soundsCb.checked ? 'true' : 'false');
+      if (soundsCb.checked) playDesktopAppleSound('success');
+    };
+  }
+
+  // Intro sonora sutil al abrir la app
+  setTimeout(() => playDesktopAppleSound('open'), 350);
+}
+
+function initSmart4HourReminders() {
+  const SMART_4H_KEY = 'nexus_desktop_smart_4h_enabled';
+  const checkbox = $('settingSmart4h');
+  const testBtn = $('btnTestSmartReminder');
+  const isEnabled = () => localStorage.getItem(SMART_4H_KEY) !== 'false';
+
+  if (checkbox) {
+    checkbox.checked = isEnabled();
+    checkbox.addEventListener('change', () => {
+      localStorage.setItem(SMART_4H_KEY, checkbox.checked ? 'true' : 'false');
+      if (checkbox.checked && 'Notification' in window && Notification.permission === 'default') {
+        Notification.requestPermission().catch(() => {});
+      }
+      showToast(checkbox.checked ? 'Recordatorios cada 4 h activados' : 'Recordatorios cada 4 h desactivados');
+    });
+  }
+
+  const triggerSmartReminder = async (isTest = false) => {
+    const hour = new Date().getHours();
+    if (!isTest && (!isEnabled() || hour < 8 || hour >= 22)) return;
+    let title = 'Nexus · Recordatorio Inteligente';
+    let body = isTest
+      ? 'Notificaciones cada 4 horas activas (08:00–22:00). Te avisaremos sobre sesiones pendientes, pausas psicológicas y tu diario.'
+      : 'Tómate 60 segundos para revisar tus pendientes o registrar cómo está tu mente en Nexus.';
+
+    if (!isTest) {
+      try {
+        const resp = await fetch(`${API_BASE}/api/ai/smart-reminder?hour=${hour}`);
+        const data = await resp.json();
+        if (data?.reminder?.title) title = data.reminder.title;
+        if (data?.reminder?.body) body = data.reminder.body;
+      } catch (_) {}
+    }
+
+    if ('Notification' in window) {
+      if (Notification.permission === 'default') {
+        await Notification.requestPermission().catch(() => {});
+      }
+      if (Notification.permission === 'granted') {
+        new Notification(title, { body });
+        return;
+      }
+    }
+    showToast(`${title}: ${body}`);
+  };
+
+  if (testBtn) {
+    testBtn.onclick = () => triggerSmartReminder(true);
+  }
+
+  // Cada 4 horas (14,400,000 ms)
+  setInterval(() => {
+    triggerSmartReminder(false);
+  }, 4 * 60 * 60 * 1000);
 }

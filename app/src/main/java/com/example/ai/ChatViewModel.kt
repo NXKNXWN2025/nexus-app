@@ -2384,6 +2384,48 @@ class ChatViewModel(application: Application) : AndroidViewModel(application) {
         )
     }
 
+    /** Edita el último mensaje del usuario y regenera la respuesta desde ese punto. */
+    fun editAndResendLastUserMessage(newText: String) {
+        val clean = newText.trim()
+        if (clean.isEmpty()) return
+        val activeId = _currentThreadId.value ?: return
+        val lastUserMsgIndex = _messages.value.indexOfLast { it.isUser }
+        if (lastUserMsgIndex == -1) {
+            sendMessage(clean)
+            return
+        }
+        val lastUserMsg = _messages.value[lastUserMsgIndex]
+        val msgsBefore = _messages.value.take(lastUserMsgIndex)
+        _messages.value = msgsBefore
+
+        val activeThread = _threads.value.find { it.id == activeId }
+        val apiTrimmed = activeThread?.apiHistory
+            ?.dropLastWhile { it.role == "assistant" }
+            ?.let { hist ->
+                if (hist.isNotEmpty() && hist.last().role == "user" && hist.last().content == lastUserMsg.text) {
+                    hist.dropLast(1)
+                } else hist
+            } ?: emptyList()
+
+        _threads.value = _threads.value.map {
+            if (it.id == activeId) it.copy(messages = msgsBefore, apiHistory = apiTrimmed) else it
+        }
+        saveThreads()
+        sendMessage(
+            clean,
+            lastUserMsg.attachmentUri,
+            lastUserMsg.attachmentMimeType,
+            lastUserMsg.attachmentName
+        )
+    }
+
+    /** Solicita una versión refinada de la última respuesta (Profundizar, Más breve o Formato APA 7). */
+    fun refineLastResponse(directive: String) {
+        val clean = directive.trim()
+        if (clean.isEmpty()) return
+        sendMessage(clean)
+    }
+
     fun startBreathingGuide(modeName: String, onGuideText: (String) -> Unit) {
         viewModelScope.launch {
             stopAudio()

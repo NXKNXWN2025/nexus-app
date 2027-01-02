@@ -497,6 +497,60 @@ fun SettingsScreen(
                     checked = notificationsEnabled,
                     onCheckedChange = { settingsViewModel.toggleNotifications() }
                 )
+                SettingDivider()
+                val smart4hPrefs = remember { context.getSharedPreferences("NexusSettings", android.content.Context.MODE_PRIVATE) }
+                var smart4hEnabled by remember {
+                    mutableStateOf(
+                        smart4hPrefs.getBoolean(
+                            com.example.workers.ProactiveIntelligenceWorker.PREF_SMART_4H_KEY,
+                            true
+                        )
+                    )
+                }
+                SettingsToggleRow(
+                    icon = Icons.Outlined.NotificationsActive,
+                    title = "Recordatorios inteligentes (cada 4 h)",
+                    subtitle = if (smart4hEnabled) "Sesiones pendientes, pausas psicológicas y diario (08:00–22:00)" else "Desactivados",
+                    checked = smart4hEnabled,
+                    onCheckedChange = { enabled ->
+                        smart4hEnabled = enabled
+                        smart4hPrefs.edit()
+                            .putBoolean(com.example.workers.ProactiveIntelligenceWorker.PREF_SMART_4H_KEY, enabled)
+                            .apply()
+                        if (enabled) {
+                            com.example.workers.ProactiveIntelligenceWorker.scheduleEvery4Hours(context)
+                        } else {
+                            com.example.workers.ProactiveIntelligenceWorker.cancelScheduled(context)
+                        }
+                    }
+                )
+                SettingDivider()
+                var uiSoundsEnabled by remember {
+                    mutableStateOf(smart4hPrefs.getBoolean("ui_sounds_enabled", true))
+                }
+                SettingsToggleRow(
+                    icon = Icons.Outlined.VolumeUp,
+                    title = "Sonidos estilo Apple",
+                    subtitle = if (uiSoundsEnabled) "Intro al abrir la app, envío, respuestas y gestos" else "Silenciados",
+                    checked = uiSoundsEnabled,
+                    onCheckedChange = { enabled ->
+                        uiSoundsEnabled = enabled
+                        smart4hPrefs.edit().putBoolean("ui_sounds_enabled", enabled).apply()
+                        if (enabled) com.example.util.NexusSoundEngine.playSuccess(context)
+                    }
+                )
+                SettingDivider()
+                SettingsRowItem(
+                    icon = Icons.Outlined.Send,
+                    title = "Probar notificación inteligente",
+                    subtitle = "Envía ahora un aviso de prueba a tu barra de notificaciones",
+                    showArrow = false,
+                    onClick = {
+                        com.example.workers.ProactiveIntelligenceWorker.sendTestNotification(context)
+                        com.example.util.NexusSoundEngine.playNotificationChime(context)
+                        android.widget.Toast.makeText(context, "Notificación inteligente enviada", android.widget.Toast.LENGTH_SHORT).show()
+                    }
+                )
             }
         }
 
@@ -509,7 +563,7 @@ fun SettingsScreen(
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Text(
-                    text = "Nexus",
+                    text = "Nexus Studios · Creado por Jhon Arias",
                     color = TextSecondary,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold
@@ -1157,58 +1211,54 @@ fun SettingsScreen(
             text = {
                 Column(
                     modifier = Modifier
-                        .heightIn(max = 380.dp)
+                        .heightIn(max = 420.dp)
                         .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Text(
-                        com.example.ui.i18n.tr(lang, "1. Aviso clínico", "1. Clinical notice", "1. Klinischer Hinweis", "1. Avis clinique", "1. Aviso clínico", "1. Avviso clinico"),
+                        "Nexus Studios · Creado y desarrollado por Jhon Arias",
                         color = Color.White,
-                        fontWeight = FontWeight.SemiBold,
+                        fontWeight = FontWeight.Bold,
                         fontSize = 13.sp
                     )
                     Text(
-                        strings.consentBody,
+                        "Plataforma de asistencia psicológica inteligente, psicoeducación basada en evidencia (TCC, ACT, DBT, EFT, Terapia Sistémica y Apego) y apoyo clínico/académico.",
                         color = TextSecondary,
                         fontSize = 12.sp,
                         lineHeight = 18.sp
                     )
                     Text(
-                        com.example.ui.i18n.tr(lang, "2. Privacidad de datos", "2. Data privacy", "2. Datenschutz", "2. Confidentialité des données", "2. Privacidade de dados", "2. Privacy dei dati"),
+                        "1. De qué SÍ se hace cargo Nexus",
                         color = Color.White,
                         fontWeight = FontWeight.SemiBold,
                         fontSize = 13.sp
                     )
                     Text(
-                        com.example.ui.i18n.tr(
-                            lang,
-                            "Tu diario personal, contactos de apoyo y expedientes clínicos se almacenan cifrados en tu dispositivo. Cuando inicias sesión, tu cuenta, suscripción y el historial de conversaciones con Nexus se conservan de forma segura en la nube hasta por 6 meses para continuidad, seguridad y prevención de abuso, eliminándose automáticamente al vencer dicho plazo.",
-                            "Your personal journal, support contacts, and clinical records are stored encrypted on your device. When signed in, your account, subscription, and Nexus chat history are securely retained in the cloud for up to 6 months for continuity, safety, and abuse prevention, and automatically purged afterward.",
-                            "Dein Tagebuch, Kontakte und Akten bleiben verschlüsselt auf deinem Gerät. Bei Anmeldung werden Konto, Tarif und Chatverlauf bis zu 6 Monate sicher in der Cloud gespeichert und danach automatisch gelöscht.",
-                            "Votre journal, contacts et dossiers restent chiffrés sur votre appareil. Une fois connecté, votre compte, abonnement et historique de chat sont conservés en sécurité dans le cloud jusqu'à 6 mois, puis supprimés automatiquement.",
-                            "Seu diário, contatos e prontuários ficam criptografados no dispositivo. Ao fazer login, sua conta, assinatura e histórico de conversas ficam protegidos na nuvem por até 6 meses para continuidade e segurança, sendo excluídos automaticamente após esse prazo.",
-                            "Diario, contatti e cartelle restano crittografati sul dispositivo. Quando accedi, account, abbonamento e cronologia chat sono conservati in sicurezza nel cloud fino a 6 mesi per continuità e sicurezza, poi eliminati automaticamente."
-                        ),
+                        "• Privacidad y protección de datos: tus diarios, expedientes y respaldos locales se protegen con cifrado; tu cuenta y continuidad en la nube se resguardan bajo retención controlada de hasta 6 meses con eliminación automática.\n• Acompañamiento reflexivo basado en evidencia: escucha activa, psicoeducación, escalas orientativas (PHQ-9, GAD-7, etc.) y herramientas de documentación clínica.\n• Transparencia en planes: Plan Personal gratis (25 mensajes/día) y Plan Profesional ($15/mes o $170/año, 100 mensajes/día contando texto y notas de voz).\n• Orientación en crisis: activación de rutas de contención y líneas de ayuda de emergencia ante señales de riesgo vital.",
                         color = TextSecondary,
                         fontSize = 12.sp,
                         lineHeight = 18.sp
                     )
                     Text(
-                        com.example.ui.i18n.tr(lang, "3. Términos de uso", "3. Terms of use", "3. Nutzungsbedingungen", "3. Conditions d'utilisation", "3. Termos de uso", "3. Termini d'uso"),
+                        "2. De qué NO se hace cargo Nexus (Límites clínicos y legales)",
                         color = Color.White,
                         fontWeight = FontWeight.SemiBold,
                         fontSize = 13.sp
                     )
                     Text(
-                        com.example.ui.i18n.tr(
-                            lang,
-                            "El uso de las escalas psicométricas y del espacio profesional corresponde al criterio de profesionales o estudiantes bajo supervisión. El Plan Profesional se renueva por periodos de 30 días tras validación del pago.",
-                            "Use of psychometric scales and the professional workspace is subject to clinical judgment or supervised training. The Professional Plan grants 30-day access upon payment verification.",
-                            "Die Nutzung psychometrischer Skalen unterliegt fachlicher Beurteilung. Der Professionelle Tarif gewährt 30 Tage Zugang nach Zahlungsprüfung.",
-                            "L'utilisation des échelles psychométriques relève du jugement clinique. Le Forfait Professionnel accorde 30 jours d'accès après vérification du paiement.",
-                            "O uso das escalas psicométricas segue o critério clínico ou supervisão acadêmica. O Plano Profissional concede 30 dias após verificação do pagamento.",
-                            "L'uso delle scale psicometriche è soggetto a giudizio clinico. Il Piano Professionale offre 30 giorni di accesso dopo la verifica del pagamento."
-                        ),
+                        "• No sustituye psicoterapia presencial, diagnóstico médico/psiquiátrico definitivo ni prescripción farmacológica.\n• No es un servicio de emergencias 24/7: ante ideación suicida activa, autolesiones graves, psicosis aguda o peligro inminente, debes acudir de inmediato a urgencias locales.\n• Responsabilidad del profesional: en el Plan Profesional (grabadora clínica, notas SOAP, expedientes y consentimientos), el psicólogo o estudiante supervisado es el único responsable ético, deontológico y legal del diagnóstico, consentimiento del paciente y tratamiento.\n• Decisiones personales: cada usuario es responsable de las decisiones afectivas, laborales, legales o financieras que tome tras conversar con la IA.\n• Naturaleza de la IA: aunque Nexus verifica sus respuestas, la IA puede presentar imprecisiones y todo criterio clínico crítico debe contrastarse con un profesional humano.",
+                        color = TextSecondary,
+                        fontSize = 12.sp,
+                        lineHeight = 18.sp
+                    )
+                    Text(
+                        "3. Notificaciones y propiedad intelectual",
+                        color = Color.White,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 13.sp
+                    )
+                    Text(
+                        "Los recordatorios inteligentes cada 4 horas (08:00–22:00) son opcionales y configurables en Ajustes. Todos los derechos de diseño, arquitectura y marca de Nexus Studios pertenecen a su creador y desarrollador, Jhon Arias.",
                         color = TextSecondary,
                         fontSize = 12.sp,
                         lineHeight = 18.sp

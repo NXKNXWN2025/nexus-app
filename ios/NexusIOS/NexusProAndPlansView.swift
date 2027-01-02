@@ -59,7 +59,7 @@ struct NexusSubscriptionView: View {
                     // Plan Profesional (cuota moderada y equilibrada)
                     IOSPlanCard(
                         title: tr(api.appLanguage, "Plan Profesional", "Professional Plan", "Professioneller Tarif", "Forfait Professionnel", "Plano Profissional", "Piano Professionale"),
-                        price: tr(api.appLanguage, "$20 / mes", "$20 / month", "20 $ / Monat", "20 $ / mois", "$20 / mês", "20 $ / mese"),
+                        price: tr(api.appLanguage, "$15 / mes · $170 / año", "$15 / mo · $170 / yr", "15 $ / Monat · 170 $ / Jahr", "15 $ / mois · 170 $ / an", "$15 / mês · $170 / ano", "15 $ / mese · 170 $ / anno"),
                         isActive: api.isPremium,
                         features: [
                             tr(api.appLanguage, "Todo el Espacio Profesional (17 módulos: DSM-5-TR / CIE-11, Consentimiento Informado PDF, Tareas Terapéuticas y Protocolo de Crisis)", "Full Professional Space (17 modules: DSM-5-TR / ICD-11, Informed Consent PDF, Therapeutic Homework & Crisis Protocol)", "Voller professioneller Bereich (17 Module: DSM-5-TR / ICD-11, Einwilligungs-PDF, Therapieaufgaben & Krisenprotokoll)", "Tout l'Espace Professionnel (17 modules : DSM-5-TR / CIM-11, Consentement PDF, Tâches thérapeutiques et Protocole de crise)", "Todo o Espaço Profissional (17 módulos: DSM-5-TR / CID-11, Consentimento PDF, Tarefas Terapêuticas e Protocolo de Crise)", "Tutto lo Spazio Professionale (17 moduli: DSM-5-TR / ICD-11, Consenso PDF, Compiti Terapeutici e Protocollo di Crisi)"),
@@ -72,7 +72,7 @@ struct NexusSubscriptionView: View {
 
                     if !api.isPremium {
                         Button(action: { showPaymentSheet = true }) {
-                            Text(tr(api.appLanguage, "Activar Plan Profesional ($20 / mes)", "Activate Professional Plan ($20 / mo)"))
+                            Text(tr(api.appLanguage, "Activar Plan Profesional ($15 / mes · $170 / año)", "Activate Professional Plan ($15 / mo · $170 / yr)"))
                                 .font(.headline)
                                 .frame(maxWidth: .infinity)
                                 .padding(.vertical, 15)
@@ -357,7 +357,7 @@ struct IOSPaymentCheckoutSheet: View {
 
                     if method == 0 {
                         VStack(spacing: 14) {
-                            Text("Binance Pay · 20.00 USDT")
+                            Text("Binance Pay · 15.00 USDT / mes · 170.00 USDT / año")
                                 .font(.headline)
                                 .foregroundColor(.white)
 
@@ -373,7 +373,7 @@ struct IOSPaymentCheckoutSheet: View {
                             VStack(spacing: 10) {
                                 copyRow(label: tr(api.appLanguage, "ID de usuario", "User ID", "Benutzer-ID", "ID utilisateur", "ID do usuário", "ID utente"), value: "1141200812")
                                 copyRow(label: tr(api.appLanguage, "Usuario", "Username", "Benutzername", "Utilisateur", "Usuário", "Utente"), value: "Nxknxwn")
-                                copyRow(label: tr(api.appLanguage, "Monto exacto", "Exact amount", "Exakter Betrag", "Montant exact", "Valor exato", "Importo esatto"), value: "20.00 USDT")
+                                copyRow(label: tr(api.appLanguage, "Monto exacto", "Exact amount", "Exakter Betrag", "Montant exact", "Valor exato", "Importo esatto"), value: "15.00 USDT (170.00 anual)")
                             }
                         }
                         .padding(16)
@@ -635,8 +635,150 @@ struct NexusProWorkspaceView: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 18) {
-                    // Acceso directo a Directorio de Pacientes y las 7 Escalas Oficiales
+                    // Suite Pro Power ($20/mes: Deep Research, NotebookLM, Office .docx/.pptx/.xlsx, Audio Estudio, Estadística)
                     VStack(spacing: 10) {
+                        NavigationLink(destination: NexusDeepResearchView()) {
+                            HStack {
+                                Image(systemName: "globe.americas.fill").foregroundColor(.white)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("Deep Research · Fuentes Reales").font(.subheadline.bold()).foregroundColor(.white)
+                                    Text("Investigación profunda con evidencia actual y citas APA 7").font(.caption).foregroundColor(.gray)
+                                }
+                                Spacer()
+                                Image(systemName: "chevron.right").foregroundColor(.gray)
+                            }
+                            .padding(14).background(Color(white: 0.12))
+                            .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.white.opacity(0.5), lineWidth: 1))
+                            .cornerRadius(14)
+                        }
+
+                        NavigationLink(destination: NexusNotebookProjectView()) {
+                            HStack {
+                                Image(systemName: "books.vertical.fill").foregroundColor(.white)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("Proyectos Multi-Documento").font(.subheadline.bold()).foregroundColor(.white)
+                                    Text("Cruza varios documentos y apuntes juntos (estilo NotebookLM)").font(.caption).foregroundColor(.gray)
+                                }
+                                Spacer()
+                                Image(systemName: "chevron.right").foregroundColor(.gray)
+                            }
+                            .padding(14).background(Color(white: 0.10))
+                            .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color(white: 0.25), lineWidth: 1))
+                            .cornerRadius(14)
+                        }
+
+                        NavigationLink(destination: NexusOfficeGeneratorView()) {
+                            HStack {
+                                Image(systemName: "doc.zipper").foregroundColor(.white)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("Generador Word, Slides y Excel").font(.subheadline.bold()).foregroundColor(.white)
+                                    Text("Crea archivos .docx, .pptx y .xlsx reales listos para entregar").font(.caption).foregroundColor(.gray)
+                                }
+                                Spacer()
+                                Image(systemName: "chevron.right").foregroundColor(.gray)
+                            }
+                            .padding(14).background(Color(white: 0.10))
+                            .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color(white: 0.25), lineWidth: 1))
+                            .cornerRadius(14)
+                        }
+
+                        NavigationLink(destination: NexusStudyAudioView()) {
+                            HStack {
+                                Image(systemName: "headphones").foregroundColor(.white)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("Apuntes → Audio de Estudio").font(.subheadline.bold()).foregroundColor(.white)
+                                    Text("Sintetiza un podcast de estudio narrado y descargable (.wav)").font(.caption).foregroundColor(.gray)
+                                }
+                                Spacer()
+                                Image(systemName: "chevron.right").foregroundColor(.gray)
+                            }
+                            .padding(14).background(Color(white: 0.10))
+                            .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color(white: 0.25), lineWidth: 1))
+                            .cornerRadius(14)
+                        }
+
+                        NavigationLink(destination: NexusStatsAnalyzerView()) {
+                            HStack {
+                                Image(systemName: "chart.bar.xaxis").foregroundColor(.white)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("Analizador Estadístico Real (CSV)").font(.subheadline.bold()).foregroundColor(.white)
+                                    Text("Calcula M, DE, Mediana, Pearson r y resultados APA 7").font(.caption).foregroundColor(.gray)
+                                }
+                                Spacer()
+                                Image(systemName: "chevron.right").foregroundColor(.gray)
+                            }
+                            .padding(14).background(Color(white: 0.10))
+                            .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color(white: 0.25), lineWidth: 1))
+                            .cornerRadius(14)
+                        }
+                    }
+
+                    // Suite Flagship Profesional (Pro #1, #2, #3, #5)
+                    VStack(spacing: 10) {
+                        NavigationLink(destination: NexusLiveConsultaSoapView()) {
+                            HStack {
+                                Image(systemName: "mic.badge.plus").foregroundColor(.white)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("Consulta en Vivo → SOAP + 5Ps").font(.subheadline.bold()).foregroundColor(.white)
+                                    Text("Transcripción automática al hablar + nota clínica y plan PDF").font(.caption).foregroundColor(.gray)
+                                }
+                                Spacer()
+                                Image(systemName: "chevron.right").foregroundColor(.gray)
+                            }
+                            .padding(14)
+                            .background(Color(white: 0.11))
+                            .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.white.opacity(0.45), lineWidth: 1))
+                            .cornerRadius(14)
+                        }
+
+                        NavigationLink(destination: NexusUnifiedPatientCaseView()) {
+                            HStack {
+                                Image(systemName: "folder.fill").foregroundColor(.white)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("Expedientes Unificados de Casos").font(.subheadline.bold()).foregroundColor(.white)
+                                    Text("SOAP, escalas y evolución por paciente + Informe Completo PDF").font(.caption).foregroundColor(.gray)
+                                }
+                                Spacer()
+                                Image(systemName: "chevron.right").foregroundColor(.gray)
+                            }
+                            .padding(14)
+                            .background(Color(white: 0.10))
+                            .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color(white: 0.25), lineWidth: 1))
+                            .cornerRadius(14)
+                        }
+
+                        NavigationLink(destination: NexusCaseExamBankView()) {
+                            HStack {
+                                Image(systemName: "checkmark.seal.fill").foregroundColor(.white)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("Banco de Casos «Ponme a prueba»").font(.subheadline.bold()).foregroundColor(.white)
+                                    Text("Niveles Estudiante/Clínico/Experto, rúbrica 1–10 e historial").font(.caption).foregroundColor(.gray)
+                                }
+                                Spacer()
+                                Image(systemName: "chevron.right").foregroundColor(.gray)
+                            }
+                            .padding(14)
+                            .background(Color(white: 0.10))
+                            .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color(white: 0.25), lineWidth: 1))
+                            .cornerRadius(14)
+                        }
+
+                        NavigationLink(destination: NexusPatientSheetsGeneratorView()) {
+                            HStack {
+                                Image(systemName: "doc.text.fill").foregroundColor(.white)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("Consentimiento y Hojas de Tareas").font(.subheadline.bold()).foregroundColor(.white)
+                                    Text("5 plantillas clínicas listas para PDF o enviar por WhatsApp").font(.caption).foregroundColor(.gray)
+                                }
+                                Spacer()
+                                Image(systemName: "chevron.right").foregroundColor(.gray)
+                            }
+                            .padding(14)
+                            .background(Color(white: 0.10))
+                            .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color(white: 0.25), lineWidth: 1))
+                            .cornerRadius(14)
+                        }
+
                         NavigationLink(destination: NexusPatientsView()) {
                             HStack {
                                 Image(systemName: "folder.badge.person.crop").foregroundColor(.white)

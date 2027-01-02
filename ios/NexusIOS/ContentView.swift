@@ -12,17 +12,40 @@ struct PendingAttachment: Identifiable {
     let mimeType: String
     let label: String
     let thumbnailData: Data?
+    let fileSizeLabel: String?
 
-    init(id: UUID = UUID(), base64: String, mimeType: String, label: String, thumbnailData: Data? = nil) {
+    init(id: UUID = UUID(), base64: String, mimeType: String, label: String, thumbnailData: Data? = nil, fileSizeLabel: String? = nil) {
         self.id = id
         self.base64 = base64
         self.mimeType = mimeType
         self.label = label
         self.thumbnailData = thumbnailData
+        self.fileSizeLabel = fileSizeLabel
     }
 
     var isImage: Bool { mimeType.lowercased().hasPrefix("image/") }
     var isAudio: Bool { mimeType.lowercased().hasPrefix("audio/") }
+    var typeBadge: String {
+        let m = mimeType.lowercased()
+        if m == "application/pdf" { return "PDF" }
+        if m.contains("wordprocessingml") { return "DOCX" }
+        if m.contains("spreadsheetml") { return "XLSX" }
+        if m.contains("presentationml") { return "PPTX" }
+        if m.hasPrefix("image/") { return "IMG" }
+        if m.hasPrefix("audio/") { return "AUDIO" }
+        return "DOC"
+    }
+}
+
+private func nexusStripMarkdownForWord(_ raw: String) -> String {
+    var s = raw
+    s = s.replacingOccurrences(of: "```[a-zA-Z0-9]*\\n?", with: "", options: .regularExpression)
+    s = s.replacingOccurrences(of: "```", with: "")
+    s = s.replacingOccurrences(of: "(?m)^#{1,6}\\s+", with: "", options: .regularExpression)
+    s = s.replacingOccurrences(of: "\\*\\*(.*?)\\*\\*", with: "$1", options: .regularExpression)
+    s = s.replacingOccurrences(of: "\\*(.*?)\\*", with: "$1", options: .regularExpression)
+    s = s.replacingOccurrences(of: "`([^`]+)`", with: "$1", options: .regularExpression)
+    return s.trimmingCharacters(in: .whitespacesAndNewlines)
 }
 
 struct ChatBubbleItem: Identifiable, Codable {
@@ -824,6 +847,13 @@ struct NexusChatView: View {
     @State private var selectedPhotoItems: [PhotosPickerItem] = []
     @State private var showPhotoPicker = false
     @State private var showFileImporter = false
+    @State private var isLoadingFile = false
+    @State private var liveTurnsCountInSession = 0
+    @State private var showInChatSearch = false
+    @State private var inChatSearchQuery = ""
+    @State private var showEditLastAlert = false
+    @State private var editLastDraft = ""
+    @State private var previewAttachment: PendingAttachment? = nil
     @State private var showClearConfirm = false
     @State private var showAttachmentLimitAlert = false
     @State private var showAureaVoice = false
@@ -871,6 +901,41 @@ struct NexusChatView: View {
         NavigationStack {
             VStack(spacing: 0) {
                 chatHeaderBar
+                if showInChatSearch {
+                    let q = inChatSearchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+                    let matches = q.isEmpty ? 0 : messages.filter { $0.text.localizedCaseInsensitiveContains(q) }.count
+                    HStack(spacing: 8) {
+                        Image(systemName: "magnifyingglass")
+                            .font(.system(size: 13))
+                            .foregroundColor(.white.opacity(0.45))
+                        TextField(tr(api.appLanguage, "Buscar en este chat…", "Search in this chat…"), text: $inChatSearchQuery)
+                            .font(.system(size: 13.5))
+                            .foregroundColor(.white)
+                            .autocorrectionDisabled()
+                        if !q.isEmpty {
+                            Text("\(matches)")
+                                .font(.caption2.monospacedDigit())
+                                .foregroundColor(.white.opacity(0.6))
+                        }
+                        Button(action: {
+                            showInChatSearch = false
+                            inChatSearchQuery = ""
+                        }) {
+                            Image(systemName: "xmark.circle.fill")
+                                .font(.system(size: 14))
+                                .foregroundColor(.white.opacity(0.5))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                    .background(Color(white: 0.11))
+                    .overlay(RoundedRectangle(cornerRadius: 11).stroke(Color.white.opacity(0.10), lineWidth: 0.8))
+                    .cornerRadius(11)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 6)
+                }
+
                 if !networkMonitor.isOnline {
                     HStack(spacing: 8) {
                         Image(systemName: "wifi.slash")
@@ -927,7 +992,10 @@ struct NexusChatView: View {
             .onChange(of: selectedPhotoItems) { newItems in
                 handlePickedPhotos(newItems)
             }
-            .fileImporter(isPresented: $showFileImporter, allowedContentTypes: [.pdf, .plainText, .image, .audio]) { result in
+            .fileImporter(
+                isPresented: $showFileImporter,
+                allowedContentTypes: [.pdf, .plainText, .rtf, .commaSeparatedText, .json, .xml, .sourceCode, .image, .audio, .data, .item]
+            ) { result in
                 handleImportedFile(result)
             }
             .background(Color.black)
@@ -1104,7 +1172,14 @@ struct NexusChatView: View {
                 }
             }
             .animation(.spring(response: 0.30, dampingFraction: 0.88), value: isSidebarOpen)
-            .fullScreenCover(isPresented: $showAureaVoice) {
+            .fullScreenCover(isPresented: $showAureaVoice, onDismiss: {
+                let tid = liveSessionThreadId
+                let turns = liveTurnsCountInSession
+                liveTurnsCountInSession = 0
+                if let tid = tid, turns >= 2 {
+                    appendLiveSessionSummaryCard(threadId: tid)
+                }
+            }) {
                 AureaLiveVoiceView(
                     initialTitle: liveInitialTitle,
                     initialHistory: liveInitialHistory,
@@ -1115,6 +1190,7 @@ struct NexusChatView: View {
                     },
                     onTurnCommitted: { userText, aiText in
                         if let tid = liveSessionThreadId {
+                            liveTurnsCountInSession += 1
                             appendLiveTurn(threadId: tid, userText: userText, aiText: aiText)
                         }
                     }
@@ -1125,6 +1201,52 @@ struct NexusChatView: View {
                     startNewThread(isLive: false)
                 }
                 Button(tr(api.appLanguage, "Cancelar", "Cancel", "Abbrechen", "Annuler", "Cancelar", "Annulla"), role: .cancel) {}
+            }
+            .alert(tr(api.appLanguage, "Editar último mensaje", "Edit last message"), isPresented: $showEditLastAlert) {
+                TextField(tr(api.appLanguage, "Tu mensaje", "Your message"), text: $editLastDraft)
+                Button(tr(api.appLanguage, "Reenviar", "Resend")) {
+                    editAndResendLastUserMessage(editLastDraft)
+                }
+                Button(tr(api.appLanguage, "Cancelar", "Cancel"), role: .cancel) {}
+            }
+            .sheet(item: $previewAttachment) { item in
+                NavigationStack {
+                    ZStack {
+                        Color.black.ignoresSafeArea()
+                        VStack(spacing: 16) {
+                            if let thumbData = item.thumbnailData, let img = NexusImageCache.image(for: thumbData) {
+                                Image(uiImage: img)
+                                    .resizable()
+                                    .scaledToFit()
+                                    .cornerRadius(14)
+                                    .padding()
+                            } else {
+                                Image(systemName: item.isAudio ? "waveform" : "doc.fill")
+                                    .font(.system(size: 48))
+                                    .foregroundColor(.white)
+                                Text(item.typeBadge + (item.fileSizeLabel.map { " · \($0)" } ?? ""))
+                                    .font(.caption.bold())
+                                    .foregroundColor(.white.opacity(0.7))
+                                Text(item.label)
+                                    .font(.headline)
+                                    .foregroundColor(.white)
+                                    .multilineTextAlignment(.center)
+                                    .padding(.horizontal)
+                                Text(tr(api.appLanguage, "Archivo cargado y listo para analizar por Nexus.", "File loaded and ready for Nexus analysis."))
+                                    .font(.subheadline)
+                                    .foregroundColor(.white.opacity(0.6))
+                            }
+                        }
+                    }
+                    .navigationTitle(item.label)
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .topBarTrailing) {
+                            Button(tr(api.appLanguage, "Cerrar", "Close")) { previewAttachment = nil }
+                                .foregroundColor(.white)
+                        }
+                    }
+                }
             }
             .alert(tr(api.appLanguage, "Límite mensual de archivos alcanzado", "Monthly attachment limit reached", "Monatliches Anhang-Limit erreicht", "Limite mensuelle atteinte", "Limite mensal atingido", "Limite mensile raggiunto"), isPresented: $showAttachmentLimitAlert) {
                 Button(tr(api.appLanguage, "Ver Plan Profesional", "View Professional Plan", "Professionellen Tarif ansehen", "Voir le Forfait Professionnel", "Ver Plano Profissional", "Vedi Piano Professionale")) {
@@ -1285,6 +1407,23 @@ struct NexusChatView: View {
 
                 Spacer(minLength: 8)
 
+                if !messages.isEmpty {
+                    Button(action: {
+                        NexusHaptics.light()
+                        withAnimation(.easeInOut(duration: 0.2)) {
+                            showInChatSearch.toggle()
+                            if !showInChatSearch { inChatSearchQuery = "" }
+                        }
+                    }) {
+                        Image(systemName: "magnifyingglass")
+                            .font(.system(size: 16, weight: .regular))
+                            .foregroundColor(showInChatSearch ? .white : .white.opacity(0.68))
+                            .frame(width: 34, height: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+
                 Button(action: {
                     isInputFocused = false
                     speechPlayer.stop()
@@ -1415,7 +1554,75 @@ struct NexusChatView: View {
                 .foregroundColor(.gray)
                 .multilineTextAlignment(.center)
 
+            // 3 accesos directos minimalistas estilo Apple (1 toque)
             VStack(spacing: 8) {
+                HStack(spacing: 8) {
+                    Button(action: {
+                        NexusHaptics.light()
+                        inputText = tr(api.appLanguage, "Resuelve este caso psicológico (5Ps, hipótesis DSM-5-TR/CIE-11 y plan de intervención): ", "Solve this psychological case (5Ps, DSM-5-TR/ICD-11 hypotheses, and intervention plan): ")
+                        isInputFocused = true
+                    }) {
+                        HStack(spacing: 6) {
+                            Image(systemName: "doc.text.magnifyingglass")
+                                .font(.system(size: 12, weight: .semibold))
+                            Text(tr(api.appLanguage, "Caso clínico", "Psych case"))
+                                .font(.system(size: 12, weight: .medium))
+                                .lineLimit(1)
+                        }
+                        .foregroundColor(.white.opacity(0.92))
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 10)
+                        .background(Color(white: 0.11))
+                        .overlay(RoundedRectangle(cornerRadius: 11).stroke(Color.white.opacity(0.12), lineWidth: 0.8))
+                        .cornerRadius(11)
+                    }
+                    .buttonStyle(.plain)
+
+                    Button(action: {
+                        NexusHaptics.medium()
+                        prepareAndOpenLiveVoice()
+                    }) {
+                        HStack(spacing: 6) {
+                            Image(systemName: "waveform")
+                                .font(.system(size: 12, weight: .semibold))
+                            Text(tr(api.appLanguage, "Ponme a prueba", "Test me live"))
+                                .font(.system(size: 12, weight: .medium))
+                                .lineLimit(1)
+                        }
+                        .foregroundColor(.white.opacity(0.92))
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 10)
+                        .background(Color(white: 0.11))
+                        .overlay(RoundedRectangle(cornerRadius: 11).stroke(Color.white.opacity(0.12), lineWidth: 0.8))
+                        .cornerRadius(11)
+                    }
+                    .buttonStyle(.plain)
+
+                    Button(action: {
+                        NexusHaptics.light()
+                        if api.canSendAttachment {
+                            showFileImporter = true
+                        } else {
+                            showAttachmentLimitAlert = true
+                        }
+                    }) {
+                        HStack(spacing: 6) {
+                            Image(systemName: "doc.fill")
+                                .font(.system(size: 12, weight: .semibold))
+                            Text(tr(api.appLanguage, "PDF / Foto", "PDF / Photo"))
+                                .font(.system(size: 12, weight: .medium))
+                                .lineLimit(1)
+                        }
+                        .foregroundColor(.white.opacity(0.92))
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 10)
+                        .background(Color(white: 0.11))
+                        .overlay(RoundedRectangle(cornerRadius: 11).stroke(Color.white.opacity(0.12), lineWidth: 0.8))
+                        .cornerRadius(11)
+                    }
+                    .buttonStyle(.plain)
+                }
+
                 ForEach(quickPrompts, id: \.self) { prompt in
                     Button(action: {
                         inputText = prompt
@@ -1568,6 +1775,40 @@ struct NexusChatView: View {
                         NexusHaptics.light()
                     }) {
                         Label(tr(api.appLanguage, "Copiar mensaje", "Copy message", "Kopieren", "Copier", "Copiar", "Copia"), systemImage: "doc.on.doc")
+                    }
+                    Button(action: {
+                        UIPasteboard.general.string = nexusStripMarkdownForWord(msg.text)
+                        NexusHaptics.light()
+                        showActionBanner(tr(api.appLanguage, "Copiado limpio para Word / APA", "Copied clean for Word / APA"))
+                    }) {
+                        Label(tr(api.appLanguage, "Copiar limpio (Word)", "Copy clean (Word)"), systemImage: "doc.plaintext")
+                    }
+                    Button(action: {
+                        exportSingleMessageToPdf(msg.text)
+                    }) {
+                        Label(tr(api.appLanguage, "Exportar respuesta en PDF", "Export reply as PDF"), systemImage: "arrow.down.doc")
+                    }
+                    if !msg.isUser {
+                        Menu {
+                            Button(action: { refineResponseWithDirective("Profundiza más en tu respuesta anterior con ejemplos claros y criterio técnico.") }) {
+                                Label(tr(api.appLanguage, "Profundizar", "Go deeper"), systemImage: "plus.magnifyingglass")
+                            }
+                            Button(action: { refineResponseWithDirective("Resume tu respuesta anterior de forma mucho más breve y directa en 3 a 5 puntos clave.") }) {
+                                Label(tr(api.appLanguage, "Más breve", "Shorter"), systemImage: "text.alignleft")
+                            }
+                            Button(action: { refineResponseWithDirective("Reescribe tu respuesta anterior con redacción académica impecable y estructura en formato APA 7.") }) {
+                                Label("Formato APA 7", systemImage: "doc.richtext")
+                            }
+                        } label: {
+                            Label(tr(api.appLanguage, "Refinar respuesta", "Refine reply"), systemImage: "arrow.clockwise")
+                        }
+                    } else if msg.id == messages.last(where: { $0.isUser })?.id {
+                        Button(action: {
+                            editLastDraft = msg.text
+                            showEditLastAlert = true
+                        }) {
+                            Label(tr(api.appLanguage, "Editar y reenviar", "Edit & resend"), systemImage: "pencil")
+                        }
                     }
                     Button(action: {
                         var saved: [JournalEntryItem] = []
@@ -1735,8 +1976,24 @@ struct NexusChatView: View {
     private var pendingAttachmentsBar: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 10) {
+                if isLoadingFile {
+                    HStack(spacing: 8) {
+                        ProgressView().tint(.white).scaleEffect(0.75)
+                        Text(tr(api.appLanguage, "Cargando documento…", "Loading document…"))
+                            .font(.caption)
+                            .foregroundColor(.white.opacity(0.85))
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 10)
+                    .background(Color(white: 0.14))
+                    .cornerRadius(12)
+                }
                 ForEach(pendingAttachments) { item in
                     pendingAttachmentChip(item)
+                        .onTapGesture {
+                            NexusHaptics.light()
+                            previewAttachment = item
+                        }
                 }
             }
             .padding(.horizontal)
@@ -1759,19 +2016,30 @@ struct NexusChatView: View {
                             .stroke(Color.white.opacity(0.18), lineWidth: 1)
                     )
             } else {
-                VStack(alignment: .leading, spacing: 6) {
-                    Image(systemName: item.isAudio ? "waveform" : "doc.fill")
-                        .font(.system(size: 18, weight: .medium))
-                        .foregroundColor(.white)
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack(spacing: 5) {
+                        Text(item.typeBadge)
+                            .font(.system(size: 9, weight: .bold))
+                            .foregroundColor(.black)
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 1.5)
+                            .background(Color.white)
+                            .cornerRadius(4)
+                        if let sz = item.fileSizeLabel {
+                            Text(sz)
+                                .font(.system(size: 9.5, weight: .medium))
+                                .foregroundColor(.white.opacity(0.62))
+                        }
+                    }
                     Text(item.label)
                         .font(.caption2)
-                        .foregroundColor(.white.opacity(0.85))
+                        .foregroundColor(.white.opacity(0.88))
                         .lineLimit(1)
                         .truncationMode(.middle)
                 }
                 .padding(.horizontal, 10)
                 .padding(.vertical, 8)
-                .frame(width: 118, height: 64, alignment: .leading)
+                .frame(width: 136, height: 64, alignment: .leading)
                 .background(Color(white: 0.14))
                 .cornerRadius(12)
                 .overlay(
@@ -1875,7 +2143,9 @@ struct NexusChatView: View {
                 Button(action: {
                     if api.canSendAttachment {
                         isInputFocused = false
-                        showPhotoPicker = true
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.16) {
+                            showPhotoPicker = true
+                        }
                     } else {
                         showAttachmentLimitAlert = true
                     }
@@ -1885,7 +2155,9 @@ struct NexusChatView: View {
                 Button(action: {
                     if api.canSendAttachment {
                         isInputFocused = false
-                        showFileImporter = true
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.16) {
+                            showFileImporter = true
+                        }
                     } else {
                         showAttachmentLimitAlert = true
                     }
@@ -2045,21 +2317,33 @@ struct NexusChatView: View {
 
     private func handleImportedFile(_ result: Result<URL, Error>) {
         if case .success(let url) = result {
+            isLoadingFile = true
             Task.detached(priority: .userInitiated) {
                 let granted = url.startAccessingSecurityScopedResource()
-                defer { if granted { url.stopAccessingSecurityScopedResource() } }
+                defer {
+                    if granted { url.stopAccessingSecurityScopedResource() }
+                    Task { @MainActor in isLoadingFile = false }
+                }
                 do {
-                    let values = try url.resourceValues(forKeys: [.fileSizeKey])
-                    if let size = values.fileSize, size > 10 * 1024 * 1024 {
-                        await MainActor.run {
-                            mediaErrorMessage = "El archivo supera el límite de 10 MB."
+                    // NSFileCoordinator garantiza lectura confiable en iCloud Drive, Archivos, WhatsApp y Descargas
+                    var coordError: NSError?
+                    var loadedData: Data?
+                    var readError: Error?
+                    let coordinator = NSFileCoordinator()
+                    coordinator.coordinate(readingItemAt: url, options: [], error: &coordError) { readableURL in
+                        do {
+                            loadedData = try Data(contentsOf: readableURL)
+                        } catch {
+                            readError = error
                         }
-                        return
                     }
-                    let data = try Data(contentsOf: url, options: .mappedIfSafe)
-                    if data.count > 10 * 1024 * 1024 {
+                    if let err = coordError ?? readError { throw err }
+                    guard let data = loadedData else {
+                        throw NSError(domain: "NexusFileImport", code: -1)
+                    }
+                    if data.count > 20 * 1024 * 1024 {
                         await MainActor.run {
-                            mediaErrorMessage = "El archivo supera el límite de 10 MB."
+                            mediaErrorMessage = "El archivo supera el límite de 20 MB."
                         }
                         return
                     }
@@ -2069,7 +2353,7 @@ struct NexusChatView: View {
                     var thumb: Data? = nil
                     if ["jpg", "jpeg", "png", "heic", "webp"].contains(ext) {
                         thumb = nexusCompressImageToData(data, maxDimension: 360, quality: 0.72)
-                        encoded = nexusCompressImageToBase64(data, maxDimension: 1024, quality: 0.72)
+                        encoded = nexusCompressImageToBase64(data, maxDimension: 1280, quality: 0.78)
                         mime = "image/jpeg"
                     } else if ext == "m4a" || ext == "mp4" {
                         encoded = data.base64EncodedString()
@@ -2089,12 +2373,29 @@ struct NexusChatView: View {
                     } else if ext == "pdf" {
                         encoded = data.base64EncodedString()
                         mime = "application/pdf"
+                    } else if ext == "docx" {
+                        encoded = data.base64EncodedString()
+                        mime = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                    } else if ext == "xlsx" {
+                        encoded = data.base64EncodedString()
+                        mime = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                    } else if ext == "pptx" {
+                        encoded = data.base64EncodedString()
+                        mime = "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+                    } else if ext == "json" {
+                        encoded = data.base64EncodedString()
+                        mime = "application/json"
+                    } else if ext == "csv" {
+                        encoded = data.base64EncodedString()
+                        mime = "text/csv"
                     } else {
                         encoded = data.base64EncodedString()
                         mime = "text/plain"
                     }
                     let fileName = url.lastPathComponent
-                    let newAttachment = PendingAttachment(base64: encoded, mimeType: mime, label: fileName, thumbnailData: thumb)
+                    let kb = Double(data.count) / 1024.0
+                    let sizeLabel = kb >= 1024.0 ? String(format: "%.1f MB", kb / 1024.0) : String(format: "%.0f KB", max(1.0, kb))
+                    let newAttachment = PendingAttachment(base64: encoded, mimeType: mime, label: fileName, thumbnailData: thumb, fileSizeLabel: sizeLabel)
                     await MainActor.run {
                         if pendingAttachments.count >= 15 {
                             mediaErrorMessage = "Puedes adjuntar hasta 15 archivos por mensaje."
@@ -2398,6 +2699,80 @@ struct NexusChatView: View {
                 threads[idx].messages = messages
                 threads[idx].updatedAt = Date()
                 ChatThreadStore.saveThreads(threads)
+            }
+        }
+    }
+
+    private func refineResponseWithDirective(_ directive: String) {
+        inputText = directive
+        send()
+    }
+
+    private func editAndResendLastUserMessage(_ newText: String) {
+        let clean = newText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !clean.isEmpty else { return }
+        if let lastIdx = messages.lastIndex(where: { $0.isUser }) {
+            messages = Array(messages.prefix(lastIdx))
+            persistCurrentThread()
+        }
+        inputText = clean
+        send()
+    }
+
+    private func exportSingleMessageToPdf(_ rawText: String) {
+        let clean = nexusStripMarkdownForWord(rawText)
+        guard !clean.isEmpty else { return }
+        let pageRect = CGRect(x: 0, y: 0, width: 595, height: 842)
+        let renderer = UIGraphicsPDFRenderer(bounds: pageRect)
+        let data = renderer.pdfData { ctx in
+            ctx.beginPage()
+            let titleAttrs: [NSAttributedString.Key: Any] = [.font: UIFont.boldSystemFont(ofSize: 15), .foregroundColor: UIColor.black]
+            let subAttrs: [NSAttributedString.Key: Any] = [.font: UIFont.systemFont(ofSize: 9.5), .foregroundColor: UIColor.darkGray]
+            let bodyAttrs: [NSAttributedString.Key: Any] = [.font: UIFont.systemFont(ofSize: 11), .foregroundColor: UIColor(white: 0.12, alpha: 1)]
+            let df = DateFormatter(); df.dateStyle = .medium; df.timeStyle = .short
+            ("Nexus — Documento / Caso Resuelto" as NSString).draw(at: CGPoint(x: 42, y: 40), withAttributes: titleAttrs)
+            (df.string(from: Date()) as NSString).draw(at: CGPoint(x: 42, y: 60), withAttributes: subAttrs)
+            var y: CGFloat = 86
+            for para in clean.components(separatedBy: "\n") {
+                let text = para.isEmpty ? " " : para
+                let rect = (text as NSString).boundingRect(with: CGSize(width: 511, height: 6000), options: [.usesLineFragmentOrigin], attributes: bodyAttrs, context: nil)
+                if y + rect.height > 790 {
+                    ctx.beginPage()
+                    y = 44
+                }
+                (text as NSString).draw(in: CGRect(x: 42, y: y, width: 511, height: rect.height + 4), withAttributes: bodyAttrs)
+                y += rect.height + 6
+            }
+        }
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("Nexus_Trabajo_\(Int(Date().timeIntervalSince1970)).pdf")
+        if (try? data.write(to: url)) != nil {
+            let vc = UIActivityViewController(activityItems: [url], applicationActivities: nil)
+            if let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene,
+               let root = scene.windows.first?.rootViewController {
+                root.present(vc, animated: true)
+            }
+        }
+    }
+
+    private func appendLiveSessionSummaryCard(threadId: UUID) {
+        guard let idx = threads.firstIndex(where: { $0.id == threadId }) else { return }
+        let recentTurns = threads[idx].messages.suffix(8).filter { !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+        guard recentTurns.count >= 2 else { return }
+        let transcript = recentTurns.map { "\($0.isUser ? "Usuario" : "Nexus"): \($0.text)" }.joined(separator: "\n")
+        Task {
+            let summaryPrompt = "Genera una ficha breve y estructurada de resumen de esta sesión de voz en vivo (Respuestas o conclusiones clave, puntos importantes y próximos pasos). Sé claro y conciso:\n\n\(transcript)"
+            let res = await api.sendChat(text: summaryPrompt, history: [], isProfessional: isProfessional)
+            if let reply = res.reply?.trimmingCharacters(in: .whitespacesAndNewlines), !reply.isEmpty {
+                await MainActor.run {
+                    guard let curIdx = threads.firstIndex(where: { $0.id == threadId }) else { return }
+                    let formatted = "**Resumen de sesión en vivo**\n\n\(reply)"
+                    threads[curIdx].messages.append(ChatBubbleItem(isUser: false, text: formatted, hasImage: false))
+                    threads[curIdx].updatedAt = Date()
+                    if threadId == activeThreadId {
+                        messages = threads[curIdx].messages
+                    }
+                    ChatThreadStore.saveThreads(threads)
+                }
             }
         }
     }
@@ -2958,6 +3333,11 @@ struct NexusSettingsView: View {
     @State private var editLicense = ""
     @State private var backupFileURL: URL? = nil
     @State private var dailyReminderEnabled = UserDefaults.standard.bool(forKey: "nexus_daily_reminder")
+    @State private var smart4hRemindersEnabled = NexusSmart4HourNotificationManager.shared.isEnabled
+    @State private var smartTestSent = false
+    @State private var uiSoundsEnabled = NexusSoundEngine.shared.isEnabled
+    @State private var profileAvatarPickerItem: PhotosPickerItem? = nil
+    @State private var profileAvatarImage: UIImage? = NexusSettingsView.loadSavedAvatar()
     @State private var showClearAllChatsAlert = false
     @State private var showAiNameSheet = false
     @State private var editAiName = ""
@@ -2987,15 +3367,24 @@ struct NexusSettingsView: View {
                         showProfileSheet = true
                     }) {
                         HStack(spacing: 12) {
-                            Image(systemName: "person.crop.circle.fill")
-                                .font(.system(size: 36))
-                                .foregroundColor(.white)
+                            if let avatar = profileAvatarImage {
+                                Image(uiImage: avatar)
+                                    .resizable()
+                                    .scaledToFill()
+                                    .frame(width: 48, height: 48)
+                                    .clipShape(Circle())
+                                    .overlay(Circle().stroke(Color.white.opacity(0.25), lineWidth: 1))
+                            } else {
+                                Image(systemName: "person.crop.circle.fill")
+                                    .font(.system(size: 42))
+                                    .foregroundColor(.white)
+                            }
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(api.currentUserName.isEmpty ? tr(api.appLanguage, "Usuario", "User", "Benutzer", "Utilisateur", "Usuário", "Utente") : api.currentUserName)
                                     .font(.headline)
                                     .foregroundColor(.white)
                                 Text(api.currentUserLicense.isEmpty
-                                     ? tr(api.appLanguage, "Editar nombre y cédula / registro profesional", "Edit name & professional license ID", "Name & Berufsausweis bearbeiten", "Modifier nom et licence", "Editar nome e registro profissional", "Modifica nome e albo professionale")
+                                     ? tr(api.appLanguage, "Editar foto, nombre y registro profesional", "Edit photo, name & professional ID", "Foto, Name & ID bearbeiten", "Modifier photo, nom et licence", "Editar foto, nome e registro", "Modifica foto, nome e albo")
                                      : "ID: \(api.currentUserLicense)")
                                     .font(.caption)
                                     .foregroundColor(.gray)
@@ -3139,6 +3528,59 @@ struct NexusSettingsView: View {
                     }
                 }
 
+                Section(tr(api.appLanguage, "Notificaciones inteligentes", "Smart notifications", "Intelligente Mitteilungen", "Notifications intelligentes", "Notificações inteligentes", "Notifiche intelligenti")) {
+                    Toggle(isOn: $smart4hRemindersEnabled) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Label(
+                                tr(api.appLanguage, "Recordatorios cada 4 horas", "Every 4 hours reminders", "Alle 4 Stunden erinnern", "Rappels toutes les 4 h", "Lembretes a cada 4 horas", "Promemoria ogni 4 ore"),
+                                systemImage: "bell.badge.fill"
+                            )
+                            Text(tr(api.appLanguage, "Sesiones pendientes, pausas de regulación y diario (08:00–20:00)", "Pending sessions, regulation pauses & journal (08:00–20:00)", "Offene Sitzungen, Pausen & Tagebuch (08:00–20:00)", "Séances en attente, pauses et journal (08:00–20:00)", "Sessões pendentes, pausas e diário (08:00–20:00)", "Sessioni in sospeso, pause e diario (08:00–20:00)"))
+                                .font(.caption2)
+                                .foregroundColor(.gray)
+                        }
+                    }
+                    .tint(.white)
+                    .onChange(of: smart4hRemindersEnabled) { _, newValue in
+                        NexusSmart4HourNotificationManager.shared.setEnabled(newValue)
+                    }
+
+                    Toggle(isOn: $uiSoundsEnabled) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Label(
+                                tr(api.appLanguage, "Sonidos estilo Apple", "Apple-style UI sounds"),
+                                systemImage: "speaker.wave.2.fill"
+                            )
+                            Text(tr(api.appLanguage, "Intro al abrir la app, envío, respuestas y gestos", "App launch intro, messages, replies & gestures"))
+                                .font(.caption2)
+                                .foregroundColor(.gray)
+                        }
+                    }
+                    .tint(.white)
+                    .onChange(of: uiSoundsEnabled) { _, newValue in
+                        NexusSoundEngine.shared.isEnabled = newValue
+                        if newValue { NexusSoundEngine.shared.playSuccess() }
+                    }
+
+                    Button(action: {
+                        NexusSmart4HourNotificationManager.shared.sendTestNotificationNow()
+                        NexusSoundEngine.shared.playNotificationChime()
+                        smartTestSent = true
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { smartTestSent = false }
+                    }) {
+                        HStack {
+                            Label(
+                                smartTestSent
+                                    ? tr(api.appLanguage, "Notificación enviada (llega en 2 s)", "Notification sent (arrives in 2 s)")
+                                    : tr(api.appLanguage, "Probar notificación inteligente", "Test smart notification"),
+                                systemImage: smartTestSent ? "checkmark.circle.fill" : "paperplane"
+                            )
+                            .foregroundColor(.white)
+                            Spacer()
+                        }
+                    }
+                }
+
                 Section(tr(api.appLanguage, "Privacidad y Legal", "Privacy & Legal", "Datenschutz & Rechtliches", "Confidentialité & Légal", "Privacidade e Legal", "Privacy e Legale")) {
                     if !api.currentUserEmail.isEmpty {
                         Button(action: {
@@ -3196,7 +3638,7 @@ struct NexusSettingsView: View {
                 }
 
                 Section {
-                    Text("Nexus · \(tr(api.appLanguage, "Versión", "Version", "Version", "Version", "Versão", "Versione")) \((Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "1.0.1")")
+                    Text("Nexus Studios · Creado y desarrollado por Jhon Arias · \(tr(api.appLanguage, "Versión", "Version", "Version", "Version", "Versão", "Versione")) \((Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "2.1.0")")
                         .font(.caption)
                         .foregroundColor(.gray)
                         .onTapGesture {
@@ -3229,6 +3671,42 @@ struct NexusSettingsView: View {
             .sheet(isPresented: $showProfileSheet) {
                 NavigationStack {
                     Form {
+                        Section(tr(api.appLanguage, "Foto de perfil", "Profile photo")) {
+                            HStack(spacing: 16) {
+                                if let avatar = profileAvatarImage {
+                                    Image(uiImage: avatar)
+                                        .resizable()
+                                        .scaledToFill()
+                                        .frame(width: 68, height: 68)
+                                        .clipShape(Circle())
+                                        .overlay(Circle().stroke(Color.white.opacity(0.3), lineWidth: 1))
+                                } else {
+                                    Image(systemName: "person.crop.circle.fill")
+                                        .font(.system(size: 60))
+                                        .foregroundColor(.gray)
+                                }
+                                VStack(alignment: .leading, spacing: 8) {
+                                    PhotosPicker(selection: $profileAvatarPickerItem, matching: .images) {
+                                        Label(
+                                            tr(api.appLanguage, "Cargar foto de perfil", "Upload profile photo"),
+                                            systemImage: "photo.on.rectangle.angled"
+                                        )
+                                        .font(.subheadline.weight(.semibold))
+                                        .foregroundColor(.white)
+                                    }
+                                    if profileAvatarImage != nil {
+                                        Button(role: .destructive) {
+                                            NexusSettingsView.deleteSavedAvatar()
+                                            profileAvatarImage = nil
+                                        } label: {
+                                            Text(tr(api.appLanguage, "Quitar foto", "Remove photo"))
+                                                .font(.caption)
+                                        }
+                                    }
+                                }
+                            }
+                            .padding(.vertical, 4)
+                        }
                         Section(tr(api.appLanguage, "Datos personales y profesionales", "Personal & professional info", "Persönliche & berufliche Daten", "Données personnelles et pro", "Dados pessoais e profissionais", "Dati personali e professionali")) {
                             TextField(tr(api.appLanguage, "Nombre completo", "Full name", "Vollständiger Name", "Nom complet", "Nome completo", "Nome completo"), text: $editName)
                             TextField(tr(api.appLanguage, "Cédula / Registro profesional (para firma PDF)", "License / Professional ID (for PDF signature)", "Berufsausweis / ID (für PDF)", "Licence / ID pro (pour PDF)", "Registro profissional / ID (para PDF)", "Albo / ID professionale (per PDF)"), text: $editLicense)
@@ -3237,6 +3715,19 @@ struct NexusSettingsView: View {
                             Text(tr(api.appLanguage, "Estos datos aparecen automáticamente en el bloque de firma de tus informes clínicos PDF.", "This info appears automatically on the signature block of your clinical PDF reports."))
                                 .font(.caption)
                                 .foregroundColor(.gray)
+                        }
+                    }
+                    .onChange(of: profileAvatarPickerItem) { _, newItem in
+                        guard let newItem else { return }
+                        Task {
+                            if let data = try? await newItem.loadTransferable(type: Data.self),
+                               let img = UIImage(data: data) {
+                                NexusSettingsView.saveAvatarImage(img)
+                                await MainActor.run {
+                                    profileAvatarImage = img
+                                    NexusSoundEngine.shared.playSuccess()
+                                }
+                            }
                         }
                     }
                     .navigationTitle(tr(api.appLanguage, "Perfil", "Profile", "Profil", "Profil", "Perfil", "Profilo"))
@@ -3248,6 +3739,7 @@ struct NexusSettingsView: View {
                             Button(tr(api.appLanguage, "Guardar", "Save", "Speichern", "Enregistrer", "Salvar", "Salva")) {
                                 api.currentUserName = editName.trimmingCharacters(in: .whitespacesAndNewlines)
                                 api.currentUserLicense = editLicense.trimmingCharacters(in: .whitespacesAndNewlines)
+                                NexusSoundEngine.shared.playSuccess()
                                 showProfileSheet = false
                             }
                             .fontWeight(.bold)
@@ -3349,14 +3841,25 @@ struct NexusSettingsView: View {
                 NavigationStack {
                     ScrollView {
                         VStack(alignment: .leading, spacing: 14) {
-                            Text(tr(api.appLanguage, "1. Aviso clínico", "1. Clinical notice", "1. Klinischer Hinweis", "1. Avis clinique", "1. Aviso clínico", "1. Avviso clinico")).font(.headline).foregroundColor(.white)
-                            Text(tr(api.appLanguage, "Nexus es una herramienta de apoyo emocional y documentación clínica. No sustituye diagnóstico médico, psicoterapia presencial ni atención de emergencia.", "Nexus is an emotional support and clinical documentation tool. It does not replace medical diagnosis, in-person psychotherapy, or emergency care.", "Nexus ist ein Werkzeug für emotionale Unterstützung und klinische Dokumentation. Es ersetzt keine ärztliche Diagnose, Psychotherapie oder Notfallhilfe.", "Nexus est un outil de soutien émotionnel et de documentation clinique. Il ne remplace pas un diagnostic médical, une psychothérapie ni les urgences.", "O Nexus é uma ferramenta de apoio emocional e documentação clínica. Não substitui diagnóstico médico, psicoterapia presencial nem emergência.", "Nexus è uno strumento di supporto emotivo e documentazione clinica. Non sostituisce diagnosi mediche, psicoterapia né emergenze."))
+                            Text("Nexus Studios · Asistencia Psicológica Inteligente")
+                                .font(.title3.weight(.bold)).foregroundColor(.white)
+                            Text("Creador y desarrollador oficial: Jhon Arias. Marco ético alineado con principios deontológicos de la psicología moderna (APA).")
+                                .font(.caption).foregroundColor(.gray)
+
+                            Text("1. Naturaleza y propósito del servicio").font(.headline).foregroundColor(.white)
+                            Text("Nexus (incluyendo sus asistentes de voz y texto como Nexus y Áurea) es una plataforma tecnológica diseñada por Jhon Arias para brindar asistencia psicológica inteligente, psicoeducación basada en evidencia (TCC, ACT, DBT, EFT, Terapia Sistémica y Apego), acompañamiento reflexivo y herramientas de organización para estudiantes y profesionales de la psicología.")
                                 .font(.subheadline).foregroundColor(.gray)
-                            Text(tr(api.appLanguage, "2. Privacidad y retención", "2. Privacy & retention", "2. Datenschutz & Speicherung", "2. Confidentialité & rétention", "2. Privacidade e retenção", "2. Privacy e conservazione")).font(.headline).foregroundColor(.white)
-                            Text(tr(api.appLanguage, "Tu diario personal, expedientes y red de apoyo se guardan localmente en tu iPhone protegidos con Face ID. Tu cuenta, suscripción y el historial de conversaciones con Nexus se conservan de forma segura en la nube hasta por 6 meses para continuidad, seguridad y prevención de abuso, eliminándose automáticamente al cumplirse ese plazo.", "Your personal journal, records, and support network are stored locally on your iPhone protected by Face ID. Your account, subscription, and conversation history with Nexus are securely stored in the cloud for up to 6 months for continuity, safety, and abuse prevention, then automatically deleted.", "Dein Tagebuch, Akten und Netzwerk werden lokal auf deinem iPhone mit Face ID gespeichert. Konto, Abo und Gesprächsverlauf werden bis zu 6 Monate sicher in der Cloud gespeichert und danach automatisch gelöscht.", "Votre journal, vos dossiers et votre réseau sont stockés localement sur votre iPhone avec Face ID. Votre compte, abonnement et historique de chat sont conservés jusqu'à 6 mois dans le cloud pour continuité et sécurité, puis supprimés automatiquement.", "Seu diário, prontuários e rede de apoio ficam salvos localmente no iPhone protegidos por Face ID. Sua conta, assinatura e histórico de conversas ficam armazenados com segurança na nuvem por até 6 meses e excluídos automaticamente após esse prazo.", "Il tuo diario, le cartelle e la rete di supporto sono salvati localmente su iPhone con Face ID. Account, abbonamento e cronologia chat sono conservati nel cloud fino a 6 mesi per continuità e sicurezza, poi eliminati automaticamente."))
+
+                            Text("2. De qué SÍ se hace cargo Nexus").font(.headline).foregroundColor(.white)
+                            Text("• Privacidad y seguridad: tus diarios, expedientes y respaldos locales se protegen con cifrado y biometría; los datos de cuenta y continuidad en la nube se resguardan bajo retención controlada de hasta 6 meses con eliminación automática.\n• Acompañamiento reflexivo basado en evidencia: ofrecer escucha activa, psicoeducación, escalas orientativas (PHQ-9, GAD-7, etc.) y herramientas de documentación clínica.\n• Transparencia comercial: respetar las cuotas diarias (25 mensajes/día en Plan Personal; 100 mensajes/día en Plan Profesional, contando texto y notas de voz) y tarifas claras ($15/mes o $170/año).\n• Protocolo de orientación en crisis: activar rutas de contención y líneas de ayuda de emergencia cuando se detecten señales de riesgo vital.")
                                 .font(.subheadline).foregroundColor(.gray)
-                            Text(tr(api.appLanguage, "3. Planes y límites", "3. Plans & limits", "3. Tarife & Limits", "3. Forfaits & limites", "3. Planos e limites", "3. Piani e limiti")).font(.headline).foregroundColor(.white)
-                            Text(tr(api.appLanguage, "El Plan Gratuito cubre el Espacio Personal (30 mensajes/24 h). El Plan Profesional ($20/mes) habilita el Espacio Profesional completo y 100 consultas/24 h.", "The Free Plan covers Personal Space (30 messages/24 h). The Professional Plan ($20/month) unlocks the full Professional Space and 100 queries/24 h.", "Der kostenlose Tarif umfasst den persönlichen Bereich (30 Nachrichten/24 h). Der professionelle Tarif (20 $/Monat) schaltet den vollen Profi-Bereich und 100 Anfragen/24 h frei.", "Le forfait Gratuit couvre l'Espace Personnel (30 messages/24 h). Le forfait Professionnel (20 $/mois) débloque tout l'Espace Pro et 100 requêtes/24 h.", "O Plano Gratuito cobre o Espaço Pessoal (30 mensagens/24 h). O Plano Profissional ($20/mês) libera o Espaço Profissional completo e 100 consultas/24 h.", "Il Piano Gratuito copre lo Spazio Personale (30 messaggi/24 h). Il Piano Professionale (20 $/mese) sblocca tutto lo Spazio Pro e 100 richieste/24 h."))
+
+                            Text("3. De qué NO se hace cargo Nexus (Límites clínicos y legales)").font(.headline).foregroundColor(.white)
+                            Text("• No sustituye psicoterapia presencial, diagnóstico médico/psiquiátrico definitivo ni prescripción farmacológica.\n• No es un servicio de emergencias 24/7: ante ideación suicida activa, autolesiones graves, psicosis aguda o peligro inminente, debes acudir inmediatamente a urgencias o a las líneas de emergencia de tu país.\n• Responsabilidad del profesional: en el Plan Profesional (grabadora clínica, notas SOAP, expedientes y consentimientos), el psicólogo o estudiante supervisado es el único responsable ético, clínico y legal del diagnóstico, consentimiento informado del paciente y tratamiento.\n• Decisiones personales: cada usuario es responsable de las decisiones afectivas, laborales, legales o financieras que tome tras interactuar con la plataforma.\n• Naturaleza de la IA: aunque Nexus verifica internamente sus respuestas, los sistemas de IA pueden presentar imprecisiones; toda información clínica crítica debe contrastarse con criterio profesional humano.")
+                                .font(.subheadline).foregroundColor(.gray)
+
+                            Text("4. Notificaciones y propiedad intelectual").font(.headline).foregroundColor(.white)
+                            Text("Las notificaciones inteligentes cada 4 horas (08:00–20:00) son opcionales y configurables desde Ajustes. Todos los derechos de diseño, arquitectura y marca de Nexus Studios pertenecen a su creador y desarrollador, Jhon Arias.")
                                 .font(.subheadline).foregroundColor(.gray)
                         }
                         .padding()
@@ -3371,6 +3874,31 @@ struct NexusSettingsView: View {
                 }
             }
         }
+    }
+
+    private static var avatarFileURL: URL {
+        FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("nexus_profile_avatar.jpg")
+    }
+
+    private static func loadSavedAvatar() -> UIImage? {
+        guard let data = try? Data(contentsOf: avatarFileURL) else { return nil }
+        return UIImage(data: data)
+    }
+
+    private static func saveAvatarImage(_ image: UIImage) {
+        let maxDim: CGFloat = 512
+        let scale = min(1.0, maxDim / max(image.size.width, image.size.height))
+        let targetSize = CGSize(width: image.size.width * scale, height: image.size.height * scale)
+        let renderer = UIGraphicsImageRenderer(size: targetSize)
+        let resized = renderer.image { _ in image.draw(in: CGRect(origin: .zero, size: targetSize)) }
+        if let jpeg = resized.jpegData(compressionQuality: 0.85) {
+            try? jpeg.write(to: avatarFileURL, options: .atomic)
+        }
+    }
+
+    private static func deleteSavedAvatar() {
+        try? FileManager.default.removeItem(at: avatarFileURL)
     }
 
     private func exportLocalBackup() {

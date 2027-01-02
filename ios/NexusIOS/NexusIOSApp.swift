@@ -16,6 +16,8 @@ struct NexusIOSApp: App {
                     NexusCrashReporter.shared.install()
                     api.checkForAppUpdate()
                     NexusSmartAlertManager.shared.pollAccountAlerts(api: api)
+                    NexusSmart4HourNotificationManager.shared.ensureScheduledIfEnabled()
+                    NexusSoundEngine.shared.playAppOpen()
                 }
         }
     }

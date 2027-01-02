@@ -163,6 +163,10 @@ fun ConsoleScreen(
     val vocalProsodyLabel by viewModel.vocalProsodyLabel.collectAsState()
     val showQuotaLimitAlert by viewModel.showQuotaLimitAlert.collectAsState()
     var drawerSearch by remember { mutableStateOf("") }
+    var showInChatSearch by remember { mutableStateOf(false) }
+    var inChatSearchQuery by remember { mutableStateOf("") }
+    var showEditLastDialog by remember { mutableStateOf(false) }
+    var editLastDraft by remember { mutableStateOf("") }
     var renameThreadTarget by remember { mutableStateOf<com.example.ai.ChatThread?>(null) }
     var renameThreadDraft by remember { mutableStateOf("") }
 
@@ -1069,10 +1073,28 @@ fun ConsoleScreen(
                         )
                     }
 
-                    IconButton(onClick = {
-                        viewModel.stopAudio()
-                        viewModel.createNewThread()
-                    }) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (messages.any { !it.isSystemLog }) {
+                            IconButton(
+                                onClick = {
+                                    com.example.util.NexusSoundEngine.playSoftTap(context)
+                                    showInChatSearch = !showInChatSearch
+                                    if (!showInChatSearch) inChatSearchQuery = ""
+                                },
+                                modifier = Modifier.size(38.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Search,
+                                    contentDescription = "Buscar en este chat",
+                                    tint = if (showInChatSearch) Color.White else Color.White.copy(alpha = 0.72f),
+                                    modifier = Modifier.size(19.dp)
+                                )
+                            }
+                        }
+                        IconButton(onClick = {
+                            viewModel.stopAudio()
+                            viewModel.createNewThread()
+                        }) {
                         androidx.compose.foundation.Canvas(modifier = Modifier.size(20.dp)) {
                             val strokeW = 1.65.dp.toPx()
                             val pad = 1.5.dp.toPx()
@@ -1107,6 +1129,7 @@ fun ConsoleScreen(
                                 cap = androidx.compose.ui.graphics.StrokeCap.Round
                             )
                         }
+                    }
                     }
                 }
 
@@ -1149,13 +1172,102 @@ fun ConsoleScreen(
                 }
 
                 // Stream of text (ChatGPT-style top-to-bottom flow — grows downward so scrolling NEVER stutters or fights the user)
+                if (showInChatSearch) {
+                    val matchCount = remember(messages, inChatSearchQuery) {
+                        val q = inChatSearchQuery.trim()
+                        if (q.isEmpty()) 0 else messages.count { !it.isSystemLog && it.text.contains(q, ignoreCase = true) }
+                    }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 4.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Color(0xFF141418))
+                            .border(0.75.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(12.dp))
+                            .padding(horizontal = 12.dp, vertical = 8.dp)
+                    ) {
+                        Icon(Icons.Default.Search, contentDescription = null, tint = Color.White.copy(alpha = 0.45f), modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Box(modifier = Modifier.weight(1f)) {
+                            if (inChatSearchQuery.isEmpty()) {
+                                Text("Buscar dentro de este chat...", color = Color.White.copy(alpha = 0.38f), fontSize = 13.sp)
+                            }
+                            BasicTextField(
+                                value = inChatSearchQuery,
+                                onValueChange = { inChatSearchQuery = it },
+                                singleLine = true,
+                                textStyle = androidx.compose.ui.text.TextStyle(color = Color.White, fontSize = 13.sp),
+                                cursorBrush = SolidColor(Color.White),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                        if (inChatSearchQuery.isNotBlank()) {
+                            Text(
+                                text = "$matchCount",
+                                color = Color.White.copy(alpha = 0.65f),
+                                fontSize = 11.sp,
+                                modifier = Modifier.padding(horizontal = 6.dp)
+                            )
+                        }
+                        Icon(
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = "Cerrar búsqueda",
+                            tint = Color.White.copy(alpha = 0.6f),
+                            modifier = Modifier
+                                .size(16.dp)
+                                .clickable {
+                                    showInChatSearch = false
+                                    inChatSearchQuery = ""
+                                }
+                        )
+                    }
+                }
+
+                if (showEditLastDialog) {
+                    AlertDialog(
+                        onDismissRequest = { showEditLastDialog = false },
+                        containerColor = Color(0xFF141418),
+                        title = { Text("Editar último mensaje", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 16.sp) },
+                        text = {
+                            OutlinedTextField(
+                                value = editLastDraft,
+                                onValueChange = { editLastDraft = it },
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedTextColor = Color.White,
+                                    unfocusedTextColor = Color.White,
+                                    focusedBorderColor = Color.White,
+                                    unfocusedBorderColor = Color(0xFF333333)
+                                ),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        },
+                        confirmButton = {
+                            Button(
+                                onClick = {
+                                    showEditLastDialog = false
+                                    viewModel.editAndResendLastUserMessage(editLastDraft)
+                                },
+                                colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color.Black)
+                            ) { Text("Reenviar", fontWeight = FontWeight.Bold) }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = { showEditLastDialog = false }) {
+                                Text("Cancelar", color = TextSecondary)
+                            }
+                        }
+                    )
+                }
+
                 val listState = androidx.compose.foundation.lazy.rememberLazyListState()
                 val streamingMessageId by viewModel.streamingMessageId.collectAsState()
-                val visibleMessages = remember(messages) {
+                val visibleMessages = remember(messages, inChatSearchQuery) {
+                    val q = inChatSearchQuery.trim()
                     messages.filter { msg ->
-                        !msg.isSystemLog ||
+                        val baseOk = !msg.isSystemLog ||
                             msg.text.startsWith("[SYS_ERR]") ||
                             com.example.ai.NexusLogSanitizer.isUserVisible(msg.text)
+                        baseOk && (q.isEmpty() || msg.text.contains(q, ignoreCase = true))
                     }
                 }
                 val isAtBottom by remember {
@@ -1260,6 +1372,75 @@ fun ConsoleScreen(
                                 Spacer(modifier = Modifier.height(24.dp))
 
                                 val quickPrompts = if (isProfessionalMode) strings.quickPromptsPro else strings.quickPromptsPersonal
+
+                                // 3 accesos directos minimalistas estilo Apple (1 toque)
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(Color(0xFF141418))
+                                            .border(0.75.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(12.dp))
+                                            .clickable {
+                                                com.example.util.NexusSoundEngine.playSoftTap(context)
+                                                inputText = com.example.ui.i18n.tr(strings.langCode, "Resuelve este caso psicológico (5Ps, hipótesis DSM-5-TR/CIE-11 y plan de intervención): ", "Solve this psychological case (5Ps, DSM-5-TR/ICD-11 hypotheses, and intervention plan): ")
+                                            }
+                                            .padding(horizontal = 8.dp, vertical = 10.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = com.example.ui.i18n.tr(strings.langCode, "Caso clínico", "Psych case"),
+                                            color = Color.White.copy(alpha = 0.92f),
+                                            fontSize = 11.5.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            maxLines = 1
+                                        )
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(Color(0xFF141418))
+                                            .border(0.75.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(12.dp))
+                                            .clickable { launchNexusLive() }
+                                            .padding(horizontal = 8.dp, vertical = 10.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = com.example.ui.i18n.tr(strings.langCode, "Ponme a prueba", "Test me live"),
+                                            color = Color.White.copy(alpha = 0.92f),
+                                            fontSize = 11.5.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            maxLines = 1
+                                        )
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(Color(0xFF141418))
+                                            .border(0.75.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(12.dp))
+                                            .clickable {
+                                                com.example.util.NexusSoundEngine.playSoftTap(context)
+                                                multimodalFilePicker.launch(arrayOf("*/*"))
+                                            }
+                                            .padding(horizontal = 8.dp, vertical = 10.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = com.example.ui.i18n.tr(strings.langCode, "PDF / Foto", "PDF / Photo"),
+                                            color = Color.White.copy(alpha = 0.92f),
+                                            fontSize = 11.5.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+
+                                Spacer(modifier = Modifier.height(10.dp))
 
                                 Column(
                                     verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -2110,16 +2291,7 @@ fun ConsoleScreen(
                         .background(SurfaceElevated)
                         .clickable {
                             showAttachSheet = false
-                            multimodalFilePicker.launch(
-                                arrayOf(
-                                    "application/pdf",
-                                    "text/*",
-                                    "audio/*",
-                                    "image/*",
-                                    "application/msword",
-                                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-                                )
-                            )
+                            multimodalFilePicker.launch(arrayOf("*/*"))
                         }
                         .padding(horizontal = 16.dp, vertical = 14.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -2563,10 +2735,18 @@ fun ChatBubbleUI(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            // 1. Copiar
+                            // 1. Copiar limpio (sin símbolos Markdown, listo para Word / APA)
                             IconButton(
                                 onClick = {
-                                    clipboardManager.setText(AnnotatedString(message.text))
+                                    val cleanWord = message.text
+                                        .replace(Regex("```[a-zA-Z0-9]*\\n?"), "")
+                                        .replace("```", "")
+                                        .replace(Regex("(?m)^#{1,6}\\s+"), "")
+                                        .replace(Regex("\\*\\*(.*?)\\*\\*"), "$1")
+                                        .replace(Regex("\\*(.*?)\\*"), "$1")
+                                        .replace(Regex("`([^`]+)`"), "$1")
+                                        .trim()
+                                    clipboardManager.setText(AnnotatedString(cleanWord))
                                     haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
                                     justCopied = true
                                 },
@@ -2574,13 +2754,102 @@ fun ChatBubbleUI(
                             ) {
                                 Icon(
                                     imageVector = if (justCopied) Icons.Default.Check else Icons.Outlined.ContentCopy,
-                                    contentDescription = "Copiar",
+                                    contentDescription = "Copiar limpio",
                                     tint = if (justCopied) Color.White else Color.White.copy(alpha = 0.56f),
                                     modifier = Modifier.size(17.dp)
                                 )
                             }
 
-                            // 2. Escuchar con voz neuronal de la IA
+                            // 1b. Exportar respuesta individual a PDF
+                            val pdfContext = LocalContext.current
+                            IconButton(
+                                onClick = {
+                                    haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                                    runCatching {
+                                        val cleanText = message.text
+                                            .replace(Regex("```[a-zA-Z0-9]*\\n?"), "")
+                                            .replace("```", "")
+                                            .replace(Regex("(?m)^#{1,6}\\s+"), "")
+                                            .replace(Regex("\\*\\*(.*?)\\*\\*"), "$1")
+                                            .replace(Regex("\\*(.*?)\\*"), "$1")
+                                            .replace(Regex("`([^`]+)`"), "$1")
+                                            .trim()
+                                        val doc = android.graphics.pdf.PdfDocument()
+                                        val titlePaint = android.graphics.Paint().apply {
+                                            color = android.graphics.Color.BLACK
+                                            textSize = 15f
+                                            isFakeBoldText = true
+                                            isAntiAlias = true
+                                        }
+                                        val bodyPaint = android.graphics.Paint().apply {
+                                            color = android.graphics.Color.DKGRAY
+                                            textSize = 11f
+                                            isAntiAlias = true
+                                        }
+                                        var pageNum = 1
+                                        var page = doc.startPage(android.graphics.pdf.PdfDocument.PageInfo.Builder(595, 842, pageNum).create())
+                                        var canvas = page.canvas
+                                        canvas.drawText("Nexus — Documento / Caso Resuelto", 40f, 48f, titlePaint)
+                                        var y = 78f
+                                        for (para in cleanText.split("\n")) {
+                                            val words = para.split(" ")
+                                            var line = ""
+                                            for (w in words) {
+                                                val test = if (line.isEmpty()) w else "$line $w"
+                                                if (bodyPaint.measureText(test) > 515f) {
+                                                    if (y > 790f) {
+                                                        doc.finishPage(page)
+                                                        pageNum += 1
+                                                        page = doc.startPage(android.graphics.pdf.PdfDocument.PageInfo.Builder(595, 842, pageNum).create())
+                                                        canvas = page.canvas
+                                                        y = 48f
+                                                    }
+                                                    canvas.drawText(line, 40f, y, bodyPaint)
+                                                    y += 16f
+                                                    line = w
+                                                } else {
+                                                    line = test
+                                                }
+                                            }
+                                            if (line.isNotEmpty()) {
+                                                if (y > 790f) {
+                                                    doc.finishPage(page)
+                                                    pageNum += 1
+                                                    page = doc.startPage(android.graphics.pdf.PdfDocument.PageInfo.Builder(595, 842, pageNum).create())
+                                                    canvas = page.canvas
+                                                    y = 48f
+                                                }
+                                                canvas.drawText(line, 40f, y, bodyPaint)
+                                            }
+                                            y += 18f
+                                        }
+                                        doc.finishPage(page)
+                                        val dir = File(pdfContext.cacheDir, "exports").apply { mkdirs() }
+                                        val file = File(dir, "Nexus_Trabajo_${System.currentTimeMillis()}.pdf")
+                                        java.io.FileOutputStream(file).use { doc.writeTo(it) }
+                                        doc.close()
+                                        val uri = androidx.core.content.FileProvider.getUriForFile(pdfContext, "${pdfContext.packageName}.fileprovider", file)
+                                        val share = Intent(Intent.ACTION_SEND).apply {
+                                            type = "application/pdf"
+                                            putExtra(Intent.EXTRA_STREAM, uri)
+                                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                        }
+                                        pdfContext.startActivity(Intent.createChooser(share, "Exportar PDF"))
+                                    }.onFailure {
+                                        android.widget.Toast.makeText(pdfContext, "No se pudo exportar el PDF", android.widget.Toast.LENGTH_SHORT).show()
+                                    }
+                                },
+                                modifier = Modifier.size(30.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.PictureAsPdf,
+                                    contentDescription = "Exportar PDF",
+                                    tint = Color.White.copy(alpha = 0.56f),
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+
+                            // 2. Escuchar respuesta por voz
                             if (onToggleSpeak != null) {
                                 IconButton(
                                     onClick = { onToggleSpeak() },
@@ -3731,6 +4000,7 @@ private fun AureaLiveVoiceOverlay(
     var showRenameChat by remember { mutableStateOf(false) }
     var chatDraft by remember { mutableStateOf("") }
     var showMediationDialog by remember { mutableStateOf(false) }
+    var showLiveSubtitles by remember { mutableStateOf(true) }
     var mediationEnabledDraft by remember { mutableStateOf(isMediationMode) }
     var otherNameDraft by remember { mutableStateOf(otherPersonName) }
     var relationDraft by remember { mutableStateOf(relationshipContext) }
@@ -4141,22 +4411,47 @@ private fun AureaLiveVoiceOverlay(
                 }
             )
 
-            IconButton(
-                onClick = {
-                    mediationEnabledDraft = isMediationMode
-                    otherNameDraft = otherPersonName
-                    relationDraft = relationshipContext
-                    debateDraft = debateListenMode
-                    showMediationDialog = true
-                },
-                modifier = Modifier.size(40.dp)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Icon(
-                    imageVector = Icons.Outlined.Settings,
-                    contentDescription = com.example.ui.i18n.tr(lang, "Ajustes en vivo", "Live settings", "Live-Einstellungen", "Paramètres live", "Ajustes ao vivo", "Impostazioni live"),
-                    tint = Color.White.copy(alpha = 0.85f),
-                    modifier = Modifier.size(23.dp)
-                )
+                Box(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(if (showLiveSubtitles) Color.White else Color.White.copy(alpha = 0.10f))
+                        .border(0.75.dp, Color.White.copy(alpha = 0.16f), CircleShape)
+                        .clickable {
+                            com.example.util.NexusSoundEngine.playSoftTap(context)
+                            showLiveSubtitles = !showLiveSubtitles
+                        }
+                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "CC",
+                        color = if (showLiveSubtitles) Color.Black else Color.White.copy(alpha = 0.82f),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+
+                IconButton(
+                    onClick = {
+                        mediationEnabledDraft = isMediationMode
+                        otherNameDraft = otherPersonName
+                        relationDraft = relationshipContext
+                        debateDraft = debateListenMode
+                        showMediationDialog = true
+                    },
+                    modifier = Modifier.size(40.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Settings,
+                        contentDescription = com.example.ui.i18n.tr(lang, "Ajustes en vivo", "Live settings", "Live-Einstellungen", "Paramètres live", "Ajustes ao vivo", "Impostazioni live"),
+                        tint = Color.White.copy(alpha = 0.85f),
+                        modifier = Modifier.size(23.dp)
+                    )
+                }
             }
         }
 
@@ -4313,7 +4608,7 @@ private fun AureaLiveVoiceOverlay(
                 }
             }
 
-            if (userTranscript.isNotBlank()) {
+            if (showLiveSubtitles && userTranscript.isNotBlank()) {
                 Spacer(modifier = Modifier.height(10.dp))
                 Text(
                     text = userTranscript,
@@ -4326,7 +4621,7 @@ private fun AureaLiveVoiceOverlay(
                 )
             }
 
-            if (aiTranscript.isNotBlank()) {
+            if (showLiveSubtitles && aiTranscript.isNotBlank()) {
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
                     text = aiTranscript,
@@ -4571,6 +4866,7 @@ private fun AureaLiveVoiceOverlay(
     }
 
     if (isCameraEnabled) {
+        var hdCaptureTrigger by remember { mutableIntStateOf(0) }
         Box(
             modifier = Modifier
                 .align(Alignment.TopEnd)
@@ -4584,6 +4880,7 @@ private fun AureaLiveVoiceOverlay(
             com.example.ui.components.LiveVisionCamera(
                 modifier = Modifier.fillMaxSize(),
                 useFrontCamera = useFrontCamera,
+                hdCaptureTrigger = hdCaptureTrigger,
                 onFrameCaptured = onVideoFrame
             )
             Row(
@@ -4591,16 +4888,25 @@ private fun AureaLiveVoiceOverlay(
                     .align(Alignment.BottomCenter)
                     .padding(bottom = 6.dp)
                     .clip(CircleShape)
-                    .background(Color.Black.copy(alpha = 0.7f))
+                    .background(Color.Black.copy(alpha = 0.72f))
                     .padding(horizontal = 8.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Text(
-                    text = com.example.ui.i18n.tr(lang, "Gestos", "Mood", "Mimik", "Gestes", "Gestos", "Gesti"),
-                    color = Color.White,
+                    text = "HD",
+                    color = Color.Black,
                     fontSize = 10.sp,
-                    fontWeight = FontWeight.SemiBold
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(Color.White)
+                        .clickable {
+                            com.example.util.NexusSoundEngine.playSoftTap(context)
+                            hdCaptureTrigger += 1
+                            android.widget.Toast.makeText(context, "Captura HD enviada a Nexus", android.widget.Toast.LENGTH_SHORT).show()
+                        }
+                        .padding(horizontal = 6.dp, vertical = 1.dp)
                 )
                 Icon(
                     imageVector = Icons.Outlined.Cameraswitch,

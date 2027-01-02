@@ -53,6 +53,7 @@ class MainActivity : AppCompatActivity() {
         // Apply initial security settings
         val isHighSecurity = settingsPrefs.getBoolean("high_security_mode_enabled", false)
         applySecuritySettings(isHighSecurity)
+        com.example.util.NexusSoundEngine.playAppOpen(this)
         
         // Track lifecycle to know if app is in foreground
         lifecycle.addObserver(object : DefaultLifecycleObserver {
@@ -81,13 +82,14 @@ class MainActivity : AppCompatActivity() {
                 com.example.utils.CrashReporter.uploadPendingCrashAsync(this@MainActivity)
                 com.example.utils.CrashReporter.pollAccountNotifications(this@MainActivity)
                 
-                // Schedule Proactive Intelligence & Automated Wellness/Backup Workers
-                val workRequest = PeriodicWorkRequestBuilder<ProactiveIntelligenceWorker>(15, TimeUnit.MINUTES).build()
-                WorkManager.getInstance(this@MainActivity).enqueueUniquePeriodicWork(
-                    "nexus_proactive_intel",
-                    androidx.work.ExistingPeriodicWorkPolicy.KEEP,
-                    workRequest
+                // Schedule Smart 4-Hour Reminders & Automated Wellness/Backup Workers
+                val smart4hEnabled = settingsPrefs.getBoolean(
+                    ProactiveIntelligenceWorker.PREF_SMART_4H_KEY,
+                    true
                 )
+                if (smart4hEnabled) {
+                    ProactiveIntelligenceWorker.scheduleEvery4Hours(this@MainActivity)
+                }
                 com.example.workers.NexusAutomationScheduler.ensureScheduled(this@MainActivity)
             } catch (e: Exception) {
                 e.printStackTrace()

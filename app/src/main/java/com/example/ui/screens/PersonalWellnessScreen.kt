@@ -444,6 +444,47 @@ fun PersonalWellnessScreen(
             }
         }
 
+        // Herramientas Inteligentes Personal / Free (#3, #4, #5)
+        item {
+            var activeFreeTool by remember { mutableStateOf<String?>(null) }
+            if (activeFreeTool != null) {
+                androidx.compose.ui.window.Dialog(
+                    onDismissRequest = { activeFreeTool = null },
+                    properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+                ) {
+                    when (activeFreeTool) {
+                        "DECISION" -> HardDecisionScreen(onBack = { activeFreeTool = null })
+                        "VOICE_PLAN" -> VoiceToPlanScreen(onBack = { activeFreeTool = null })
+                        "MEMORY" -> PersonalMemoryManagerScreen(onBack = { activeFreeTool = null })
+                    }
+                }
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(
+                    Triple("DECISION", "Decisión Difícil · Puntos Ciegos", "Análisis honesto de sesgos, riesgos y 2 caminos en 10s"),
+                    Triple("VOICE_PLAN", "Voz Desordenada → Plan Claro", "Transcribe automáticamente lo que dices y ordena tus pasos"),
+                    Triple("MEMORY", "Memoria Personal de Nexus", "Revisa, añade o borra lo que Nexus recuerda entre chats")
+                ).forEach { (id, title, sub) ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(SurfaceCard)
+                            .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(14.dp))
+                            .clickable { activeFreeTool = id }
+                            .padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(title, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                            Spacer(Modifier.height(2.dp))
+                            Text(sub, color = TextSecondary, fontSize = 12.sp)
+                        }
+                    }
+                }
+            }
+        }
+
         // 0. LABORATORIO PSICOLÓGICO AVANZADO (Pánico 1-Toque, Analizar Chats, Roleplay, Genograma, TCC, Historia, Cápsulas)
         item {
             val isPrem = remember {

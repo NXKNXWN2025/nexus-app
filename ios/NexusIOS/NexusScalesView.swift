@@ -317,6 +317,50 @@ struct NexusScalesView: View {
                         Text(savedBanner).font(.caption).foregroundColor(.white)
                     }
                 }
+
+                // Comparador de evolución clínica para la escala seleccionada
+                let scaleHistory = NexusClinicalStore.loadScaleResults().filter { $0.scaleId == selectedScale.id }
+                if scaleHistory.count >= 2, let latest = scaleHistory.first, let earliest = scaleHistory.last {
+                    let delta = latest.score - earliest.score
+                    let deltaText = delta < 0 ? "\(delta) pts · Mejoría" : (delta > 0 ? "+\(delta) pts · Incremento" : "Sin cambio")
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack {
+                            Text(tr(api.appLanguage, "EVOLUCIÓN · \(selectedScale.name)", "PROGRESS · \(selectedScale.name)"))
+                                .font(.caption2.bold())
+                                .tracking(1)
+                                .foregroundColor(.gray)
+                            Spacer()
+                            Text(deltaText)
+                                .font(.caption2.bold())
+                                .foregroundColor(delta <= 0 ? .white : .orange)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 3)
+                                .background(Color.white.opacity(0.10))
+                                .cornerRadius(6)
+                        }
+                        HStack(spacing: 12) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(tr(api.appLanguage, "Inicial", "Baseline")).font(.caption2).foregroundColor(.gray)
+                                Text("\(earliest.score)/\(earliest.maxScore)").font(.headline).foregroundColor(.white.opacity(0.75))
+                                Text(earliest.severity).font(.caption2).foregroundColor(.gray)
+                            }
+                            Spacer()
+                            Image(systemName: "arrow.right")
+                                .font(.caption.bold())
+                                .foregroundColor(.white.opacity(0.45))
+                            Spacer()
+                            VStack(alignment: .trailing, spacing: 2) {
+                                Text(tr(api.appLanguage, "Actual", "Latest")).font(.caption2).foregroundColor(.gray)
+                                Text("\(latest.score)/\(latest.maxScore)").font(.headline).foregroundColor(.white)
+                                Text(latest.severity).font(.caption2).foregroundColor(.white.opacity(0.8))
+                            }
+                        }
+                    }
+                    .padding(14)
+                    .background(Color(white: 0.09))
+                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.white.opacity(0.14), lineWidth: 0.9))
+                    .cornerRadius(12)
+                }
             }
             .padding()
         }
