@@ -1532,7 +1532,7 @@ class NexusAiRepository(private val context: Context) {
         }
     }
 
-    /** Sintetiza voz neuronal natural desde /api/ai/tts (Gemini TTS + respaldo OpenAI TTS). */
+    /** Sintetiza voz natural desde /api/ai/tts (Gemini TTS + respaldo OpenAI TTS). */
     suspend fun synthesizeSpeech(
         text: String,
         voiceName: String = "Aoede"

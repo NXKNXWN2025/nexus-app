@@ -79,7 +79,7 @@ class LiveAudioEngine(
 
     fun startRecording() {
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            onAudioError("Permite el acceso al micrófono para hablar con Áurea.")
+            onAudioError("Permite el acceso al micrófono para iniciar la sesión de voz.")
             return
         }
         stopRecording()
@@ -304,7 +304,7 @@ class LiveAudioEngine(
             null
         } ?: run {
             restoreAudioRouting()
-            onAudioError("No se pudo inicializar el altavoz para Áurea.")
+            onAudioError("No se pudo inicializar el altavoz para la sesión de voz.")
             return
         }
 

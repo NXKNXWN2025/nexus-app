@@ -392,6 +392,16 @@ fun NexusSilkWaveVisualizer(
         }
     }
 
+    // Buffers reutilizables para evitar asignaciones por frame a 60 fps (cero tirones GC)
+    val steps = 96
+    val strandFactors = remember { floatArrayOf(0.20f, 0.40f, 0.60f, 0.80f) }
+    val ribbonPath = remember { Path() }
+    val crestPath = remember { Path() }
+    val lowerPath = remember { Path() }
+    val strandPaths = remember { Array(4) { Path() } }
+    val botXs = remember { FloatArray(steps + 1) }
+    val botYs = remember { FloatArray(steps + 1) }
+
     Canvas(modifier = modifier.fillMaxSize()) {
         val spec = if (isMuted) LiveAudioSpectrum() else readSpectrum()
         val energy = spec.level.coerceIn(0f, 1f)
@@ -436,7 +446,6 @@ fun NexusSilkWaveVisualizer(
             center = glowCenter
         )
 
-        val steps = 96
         val twoPi = (2.0 * PI).toFloat()
         val piF = PI.toFloat()
 
@@ -478,16 +487,12 @@ fun NexusSilkWaveVisualizer(
             )
         }
 
-        // 6 cintas de seda con filamentos paralelos tejidos (malla luminosa)
-        val strandFactors = floatArrayOf(0.20f, 0.40f, 0.60f, 0.80f)
+        // 6 cintas de seda con filamentos paralelos tejidos (malla luminosa, cero GC por frame)
         for (layer in layers) {
-            val ribbonPath = Path()
-            val crestPath = Path()
-            val lowerPath = Path()
-            val strandPaths = Array(strandFactors.size) { Path() }
-            val topYs = FloatArray(steps + 1)
-            val botXs = FloatArray(steps + 1)
-            val botYs = FloatArray(steps + 1)
+            ribbonPath.reset()
+            crestPath.reset()
+            lowerPath.reset()
+            for (k in strandPaths.indices) strandPaths[k].reset()
 
             val phase = timeSec * stateSpeed * layer.phaseMul + layer.phaseOff
             val ampTotal = (layer.ampDp * d * stateBoost + (mid * 26f + low * 18f) * d) * muteScale
@@ -509,7 +514,6 @@ fun NexusSilkWaveVisualizer(
                 val yTop = baseline + centerOffset - halfThick * 0.66f
                 val yBot = baseline + centerOffset + halfThick * 0.62f
 
-                topYs[s] = yTop
                 botXs[s] = x
                 botYs[s] = yBot
                 if (s == 0) {
@@ -633,6 +637,9 @@ fun NexusBottomHorizonGlow(
         }
     }
 
+    val edgeWave = remember { Path() }
+    val edgeFill = remember { Path() }
+
     Canvas(modifier = modifier.fillMaxSize()) {
         val spec = if (isMuted) LiveAudioSpectrum() else readSpectrum()
         val energy = spec.level.coerceIn(0f, 1f)
@@ -688,8 +695,8 @@ fun NexusBottomHorizonGlow(
         val steps = 64
         val twoPi = (2.0 * PI).toFloat()
         val piF = PI.toFloat()
-        val edgeWave = Path()
-        val edgeFill = Path()
+        edgeWave.reset()
+        edgeFill.reset()
         val baseLift = (6f + energy * 12f + low * 8f) * d * muteScale
         for (s in 0..steps) {
             val u = s.toFloat() / steps.toFloat()

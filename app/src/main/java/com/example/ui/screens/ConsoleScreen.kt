@@ -56,7 +56,6 @@ import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.Balance
-import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Air
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.MoreHoriz
@@ -166,8 +165,6 @@ fun ConsoleScreen(
     var drawerSearch by remember { mutableStateOf("") }
     var renameThreadTarget by remember { mutableStateOf<com.example.ai.ChatThread?>(null) }
     var renameThreadDraft by remember { mutableStateOf("") }
-    var showNewLiveTitleDialog by remember { mutableStateOf(false) }
-    var newLiveTitleDraft by remember { mutableStateOf("") }
 
     val audioPermissionState = com.google.accompanist.permissions.rememberPermissionState(
         android.Manifest.permission.RECORD_AUDIO
@@ -409,7 +406,11 @@ fun ConsoleScreen(
                 val dStrings = com.example.ui.i18n.LocalNexusStrings.current
                 val dLang = dStrings.langCode
                 val authMgr = remember(context) { com.example.auth.AuthManager(context) }
-                val drawerUserName = remember(context) { authMgr.getCurrentName().ifBlank { "Nexus" } }
+                val drawerUserName = remember(context) {
+                    authMgr.getCurrentName().ifBlank {
+                        com.example.ui.i18n.tr(dLang, "Mi cuenta", "My account", "Mein Konto", "Mon compte", "Minha conta", "Il mio account")
+                    }
+                }
                 val drawerIsPro = remember(context) {
                     context.getSharedPreferences("nexus_subscription", android.content.Context.MODE_PRIVATE)
                         .getBoolean("is_premium", false)
@@ -421,7 +422,7 @@ fun ConsoleScreen(
                         .statusBarsPadding()
                         .navigationBarsPadding()
                 ) {
-                    // Cabecera editorial estilo Apple: Ψ NEXUS + botón cerrar circular
+                    // Cabecera limpia estilo Apple (sin repetir marca ni símbolos)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -429,24 +430,13 @@ fun ConsoleScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Text(
-                                text = "Ψ",
-                                color = Color.White,
-                                fontSize = 22.sp,
-                                fontFamily = FontFamily.Serif
-                            )
-                            Text(
-                                text = "NEXUS",
-                                color = Color.White,
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                letterSpacing = 2.6.sp
-                            )
-                        }
+                        Text(
+                            text = dStrings.conversations,
+                            color = Color.White,
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            letterSpacing = (-0.2).sp
+                        )
                         Box(
                             modifier = Modifier
                                 .size(32.dp)
@@ -601,7 +591,7 @@ fun ConsoleScreen(
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
                                     Text(
-                                        text = "Nexus Live",
+                                        text = com.example.ui.i18n.tr(dLang, "Voz en vivo", "Live Voice", "Live-Stimme", "Voix en direct", "Voz ao vivo", "Voce live"),
                                         color = Color.White,
                                         fontSize = 14.sp,
                                         fontWeight = FontWeight.SemiBold
@@ -614,7 +604,7 @@ fun ConsoleScreen(
                                     )
                                 }
                                 Text(
-                                    text = com.example.ui.i18n.tr(dLang, "Voz en tiempo real", "Real-time voice", "Echtzeit-Stimme", "Voix en direct", "Voz ao vivo", "Voce live"),
+                                    text = com.example.ui.i18n.tr(dLang, "Conversación en tiempo real", "Real-time conversation", "Echtzeit-Gespräch", "Conversation en direct", "Conversa em tempo real", "Conversazione in tempo reale"),
                                     color = Color.White.copy(alpha = 0.52f),
                                     fontSize = 11.5.sp
                                 )
@@ -649,11 +639,11 @@ fun ConsoleScreen(
                                         .background(Color.White.copy(alpha = 0.08f)),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    Text(
-                                        text = "Ψ",
-                                        color = Color.White.copy(alpha = 0.90f),
-                                        fontSize = 15.sp,
-                                        fontFamily = FontFamily.Serif
+                                    Icon(
+                                        imageVector = Icons.Default.Balance,
+                                        contentDescription = null,
+                                        tint = Color.White.copy(alpha = 0.82f),
+                                        modifier = Modifier.size(15.dp)
                                     )
                                 }
                                 Spacer(Modifier.width(10.dp))
@@ -701,7 +691,7 @@ fun ConsoleScreen(
                         }
                     }
 
-                    val nowMs = System.currentTimeMillis()
+                    val nowMs = remember(filteredThreads) { System.currentTimeMillis() }
                     val oneDayMs = 24L * 60L * 60L * 1000L
                     val pinnedThreads = remember(filteredThreads) { filteredThreads.filter { it.isPinned } }
                     val unpinnedThreads = remember(filteredThreads) { filteredThreads.filter { !it.isPinned } }
@@ -952,43 +942,6 @@ fun ConsoleScreen(
                         }
                     )
                 }
-                if (showNewLiveTitleDialog) {
-                    val nLang = com.example.ui.i18n.LocalNexusStrings.current.langCode
-                    AlertDialog(
-                        onDismissRequest = { showNewLiveTitleDialog = false },
-                        containerColor = Color(0xFF141414),
-                        title = { Text(com.example.ui.i18n.tr(nLang, "Nuevo chat con $aiAssistantName", "New chat with $aiAssistantName", "Neuer Chat mit $aiAssistantName", "Nouveau chat vocal", "Novo chat de voz", "Nuova chat vocale"), color = Color.White, fontWeight = FontWeight.Bold) },
-                        text = {
-                            OutlinedTextField(
-                                value = newLiveTitleDraft,
-                                onValueChange = { newLiveTitleDraft = it },
-                                placeholder = { Text(com.example.ui.i18n.tr(nLang, "Nombre de la sesión (opcional)", "Session name (optional)", "Name (optional)", "Nom (facultatif)", "Nome (opcional)", "Nome (opzionale)"), color = TextTertiary, fontSize = 13.sp) },
-                                singleLine = true,
-                                colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White, focusedBorderColor = Color.White, unfocusedBorderColor = Color(0xFF333333))
-                            )
-                        },
-                        confirmButton = {
-                            Button(
-                                onClick = {
-                                    val chosen = newLiveTitleDraft.trim()
-                                    showNewLiveTitleDialog = false
-                                    scope.launch { drawerState.close() }
-                                    if (audioPermissionState.status.isGranted) {
-                                        viewModel.startLiveSession(customTitle = chosen.ifBlank { null }, startNewThread = true)
-                                    } else {
-                                        aureaPermissionLauncher.launch(android.Manifest.permission.RECORD_AUDIO)
-                                    }
-                                },
-                                colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color.Black)
-                            ) { Text(com.example.ui.i18n.tr(nLang, "Iniciar", "Start", "Starten", "Démarrer", "Iniciar", "Avvia"), fontWeight = FontWeight.Bold) }
-                        },
-                        dismissButton = {
-                            TextButton(onClick = { showNewLiveTitleDialog = false }) {
-                                Text(com.example.ui.i18n.tr(nLang, "Cancelar", "Cancel", "Abbrechen", "Annuler", "Cancelar", "Annulla"), color = TextSecondary)
-                            }
-                        }
-                    )
-                }
             }
         },
         content = {
@@ -1047,14 +1000,14 @@ fun ConsoleScreen(
                     .imePadding()
                     .background(Color.Black)
             ) {
-                // Barra superior minimalista editorial: [=]   Ψ NEXUS / Asistente Clínico   [📝]
+                // Barra superior limpia estilo Apple: [=]   Nexus / Asistente Clínico   [📝]
                 val headerLang = com.example.ui.i18n.LocalNexusStrings.current.langCode
                 val brandHeaderTitle = remember(aiAssistantName) {
                     val trimmed = aiAssistantName.trim()
                     if (trimmed.isEmpty() || trimmed.equals("Áurea", ignoreCase = true) || trimmed.equals("Nexus", ignoreCase = true)) {
-                        "NEXUS"
+                        "Nexus"
                     } else {
-                        trimmed.uppercase()
+                        trimmed
                     }
                 }
                 Row(
@@ -1092,25 +1045,14 @@ fun ConsoleScreen(
                             .clickable { launchNexusLive() }
                             .padding(horizontal = 10.dp, vertical = 2.dp)
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Text(
-                                text = "Ψ",
-                                color = Color.White,
-                                fontSize = 22.sp,
-                                fontFamily = FontFamily.Serif
-                            )
-                            Text(
-                                text = brandHeaderTitle,
-                                color = Color.White,
-                                fontSize = 17.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                letterSpacing = 3.sp,
-                                maxLines = 1
-                            )
-                        }
+                        Text(
+                            text = brandHeaderTitle,
+                            color = Color.White,
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            letterSpacing = (-0.2).sp,
+                            maxLines = 1
+                        )
                         Text(
                             text = com.example.ui.i18n.tr(
                                 headerLang,

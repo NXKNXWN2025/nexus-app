@@ -353,7 +353,7 @@ final class NexusLiveVoiceManager: NSObject, ObservableObject {
     @Published var isPushToTalkMode: Bool = false
     @Published var isHoldingToTalk: Bool = false
     @Published var showSubtitles: Bool = true
-    @Published var useOrbVisualizer: Bool = true
+    @Published var useOrbVisualizer: Bool = false
 
     private var _sessionCommittedTurns: [(role: String, text: String)] = []
     private var _recentSwitchTimes: [CFAbsoluteTime] = []
@@ -1242,6 +1242,7 @@ final class NexusLiveVoiceManager: NSObject, ObservableObject {
                 sendInitialHistoryIfNeeded(gen: gen)
             }
             NexusLiveHaptics.shared.playConnect()
+            NexusSoundEngine.shared.playLiveConnect()
             DispatchQueue.main.async {
                 guard self.isActive(gen: gen) else { return }
                 self.isConnecting = false
@@ -2101,19 +2102,19 @@ struct NexusSilkWaveVisualizerView: View {
     let stateMode: Int // 0 conectando, 1 escuchando, 2 pensando, 3 hablando
     let isMuted: Bool
 
-    private let particles: [NexusWaveParticleSeed] = (0..<28).map { i in
+    private let particles: [NexusWaveParticleSeed] = (0..<136).map { i in
         let s = Double(i) * 1.61803398875 + 0.37
         let f1 = abs((sin(s * 12.9898) * 43758.5453).truncatingRemainder(dividingBy: 1.0))
         let f2 = abs((sin(s * 78.233) * 24634.6345).truncatingRemainder(dividingBy: 1.0))
         let f3 = abs((sin(s * 39.425) * 19283.4712).truncatingRemainder(dividingBy: 1.0))
         return NexusWaveParticleSeed(
-            xNorm: 0.14 + f1 * 0.72,
+            xNorm: 0.02 + f1 * 0.96,
             phase: f2,
-            riseSpeed: 0.045 + f3 * 0.075,
-            driftAmp: 6.0 + f1 * 14.0,
-            driftFreq: 0.7 + f2 * 1.1,
-            size: 1.0 + CGFloat(f3) * 1.5,
-            brightness: 0.28 + f1 * 0.58
+            riseSpeed: 0.028 + f3 * 0.058,
+            driftAmp: 6.0 + f1 * 16.0,
+            driftFreq: 0.55 + f2 * 1.15,
+            size: i < 16 ? (2.1 + CGFloat(f3) * 1.8) : (0.7 + CGFloat(f3) * 1.45),
+            brightness: i < 16 ? (0.75 + f1 * 0.25) : (0.22 + f1 * 0.68)
         )
     }
 
@@ -2125,8 +2126,133 @@ struct NexusSilkWaveVisualizerView: View {
             }
         }
         .frame(maxWidth: .infinity)
-        .frame(height: 225)
+        .frame(height: 310)
     }
+}
+
+/// Resplandor blanco dinámico en el borde inferior estilo Gemini Live (aurora + onda inferior + micro-destellos).
+struct NexusBottomHorizonGlowView: View {
+    let levelMeter: LiveAudioLevelMeter
+    let stateMode: Int
+    let isMuted: Bool
+
+    private let sparks: [NexusWaveParticleSeed] = (0..<36).map { i in
+        let s = Double(i) * 2.137 + 0.51
+        let f1 = abs((sin(s * 17.31) * 43758.5453).truncatingRemainder(dividingBy: 1.0))
+        let f2 = abs((sin(s * 63.17) * 24634.6345).truncatingRemainder(dividingBy: 1.0))
+        let f3 = abs((sin(s * 31.73) * 19283.4712).truncatingRemainder(dividingBy: 1.0))
+        return NexusWaveParticleSeed(
+            xNorm: 0.04 + f1 * 0.92,
+            phase: f2,
+            riseSpeed: 0.045 + f3 * 0.075,
+            driftAmp: 5.0 + f1 * 12.0,
+            driftFreq: 0.7 + f2 * 1.1,
+            size: 0.85 + CGFloat(f3) * 1.45,
+            brightness: 0.30 + f1 * 0.65
+        )
+    }
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 60.0)) { timeline in
+            let t = timeline.date.timeIntervalSinceReferenceDate
+            Canvas { context, size in
+                let spec = isMuted
+                    ? AudioSpectrumSnapshot(level: 0, low: 0, mid: 0, high: 0)
+                    : levelMeter.readSpectrumDecayed()
+                let energy = Double(min(1.0, max(0.0, spec.level)))
+                let low = Double(min(1.0, max(0.0, spec.low)))
+                let mid = Double(min(1.0, max(0.0, spec.mid)))
+                let high = Double(min(1.0, max(0.0, spec.high)))
+                let muteScale = isMuted ? 0.35 : 1.0
+                let w = Double(size.width)
+                let h = Double(size.height)
+
+                let speed: Double = stateMode == 3 ? 1.15 : (stateMode == 2 ? 1.50 : (stateMode == 1 ? 0.72 : 0.52))
+                let boost: Double = stateMode == 3 ? 1.25 : (stateMode == 2 ? 0.90 : (stateMode == 1 ? 1.00 : 0.70))
+                let mistSilver = Color(red: 0.824, green: 0.839, blue: 0.875)
+
+                let lobes: [(Double, Double, Double)] = [
+                    (0.26 + 0.14 * sin(t * speed * 0.65), 0.44, 0.08 + low * 0.10 + energy * 0.06),
+                    (0.50 + 0.16 * sin(t * speed * 0.80 + 2.1), 0.56, 0.11 + mid * 0.12 + energy * 0.08),
+                    (0.74 + 0.14 * sin(t * speed * 0.58 + 4.2), 0.46, 0.07 + high * 0.10 + energy * 0.06)
+                ]
+                for (xFrac, radFrac, rawAlpha) in lobes {
+                    let alpha = min(0.24, max(0.0, rawAlpha * boost * muteScale))
+                    let cx = w * xFrac
+                    let cy = h * 1.08
+                    let r = max(w * radFrac, h * (0.90 + energy * 0.28))
+                    let grad = Gradient(colors: [
+                        mistSilver.opacity(alpha),
+                        mistSilver.opacity(alpha * 0.36),
+                        Color.clear
+                    ])
+                    context.fill(
+                        Path(ellipseIn: CGRect(x: cx - r, y: cy - r, width: r * 2.0, height: r * 2.0)),
+                        with: .radialGradient(grad, center: CGPoint(x: cx, y: cy), startRadius: 2, endRadius: r)
+                    )
+                }
+
+                let steps = 64
+                var edgeWave = Path()
+                var edgeFill = Path()
+                let baseLift = (6.0 + energy * 12.0 + low * 8.0) * muteScale
+                for s in 0...steps {
+                    let u = Double(s) / Double(steps)
+                    let x = u * w
+                    let env = max(0.0, sin(u * Double.pi))
+                    let ripple = sin(u * 2.2 * Double.pi * 2.0 + t * speed * 1.3) * 0.6
+                        + sin(u * 3.8 * Double.pi * 2.0 - t * speed * 0.9) * 0.4
+                    let y = h - (baseLift * (0.40 + 0.60 * env) + ripple * (4.0 + mid * 9.0) * env * muteScale)
+                    if s == 0 {
+                        edgeWave.move(to: CGPoint(x: x, y: y))
+                        edgeFill.move(to: CGPoint(x: x, y: h))
+                        edgeFill.addLine(to: CGPoint(x: x, y: y))
+                    } else {
+                        edgeWave.addLine(to: CGPoint(x: x, y: y))
+                        edgeFill.addLine(to: CGPoint(x: x, y: y))
+                    }
+                }
+                edgeFill.addLine(to: CGPoint(x: w, y: h))
+                edgeFill.closeSubpath()
+
+                let fillGrad = Gradient(colors: [
+                    Color.clear,
+                    mistSilver.opacity(min(0.16, (0.06 + energy * 0.08) * muteScale)),
+                    mistSilver.opacity(min(0.28, (0.14 + energy * 0.12) * muteScale))
+                ])
+                context.fill(
+                    edgeFill,
+                    with: .linearGradient(fillGrad, startPoint: CGPoint(x: w * 0.5, y: h - 38.0), endPoint: CGPoint(x: w * 0.5, y: h))
+                )
+                context.stroke(
+                    edgeWave,
+                    with: .color(mistSilver.opacity(min(0.36, (0.15 + energy * 0.18) * muteScale))),
+                    style: StrokeStyle(lineWidth: 1.15, lineCap: .round)
+                )
+
+                for p in sparks {
+                    let life = (p.phase + t * (p.riseSpeed * 0.8 + energy * 0.04)).truncatingRemainder(dividingBy: 1.0)
+                    let px = p.xNorm * w + sin(t * p.driftFreq + p.phase * 6.28318) * p.driftAmp
+                    let py = h - 4.0 - life * (h * (0.62 + energy * 0.16))
+                    let fade = max(0.0, sin(life * Double.pi))
+                    let twinkle = 0.50 + 0.50 * sin(t * (2.2 + p.driftFreq) + p.phase * 17.0)
+                    let alpha = min(0.45, p.brightness * fade * twinkle * (0.28 + energy * 0.32) * muteScale)
+                    let d = p.size * CGFloat(0.78 + energy * 0.24)
+                    context.fill(
+                        Path(ellipseIn: CGRect(x: px - Double(d) * 0.5, y: py - Double(d) * 0.5, width: Double(d), height: Double(d))),
+                        with: .color(mistSilver.opacity(alpha))
+                    )
+                }
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .frame(height: 185)
+        .allowsHitTesting(false)
+    }
+}
+
+extension NexusSilkWaveVisualizerView {
+    private func _unusedPlaceholder() {}
 
     private func drawSilkWaves(in context: GraphicsContext, size: CGSize, t: Double) {
         let spec = isMuted
@@ -2136,66 +2262,84 @@ struct NexusSilkWaveVisualizerView: View {
         let low = Double(min(1.0, max(0.0, spec.low)))
         let mid = Double(min(1.0, max(0.0, spec.mid)))
         let high = Double(min(1.0, max(0.0, spec.high)))
-        let muteScale = isMuted ? 0.32 : 1.0
+        let muteScale = isMuted ? 0.30 : 1.0
 
         let stateSpeed: Double
         let stateBoost: Double
         switch stateMode {
-        case 3: stateSpeed = 1.65; stateBoost = 1.24
-        case 2: stateSpeed = 2.25; stateBoost = 0.78
-        case 1: stateSpeed = 1.05; stateBoost = 1.0
-        default: stateSpeed = 0.72; stateBoost = 0.68
+        case 3: stateSpeed = 1.75; stateBoost = 1.32
+        case 2: stateSpeed = 2.35; stateBoost = 0.85
+        case 1: stateSpeed = 1.15; stateBoost = 1.05
+        default: stateSpeed = 0.75; stateBoost = 0.72
         }
 
         let w = Double(size.width)
         let h = Double(size.height)
-        let baseline = h * 0.66
-        let glowCenter = CGPoint(x: size.width * 0.5, y: size.height * 0.62)
-        let glowRadius = max(size.width * 0.52, size.height * (0.98 + energy * 0.24))
+        let baseline = h * 0.50
+        let glowCenter = CGPoint(x: size.width * 0.5, y: size.height * 0.50)
+        let glowRadius = max(size.width * 0.54, size.height * (0.68 + energy * 0.26))
 
-        // Resplandor atmosférico ascendente (neblina aurora)
-        let glowAlpha = (0.10 + energy * 0.14 + low * 0.06) * muteScale
+        // Halo atmosférico suave centrado en la onda
+        let glowAlpha = (0.11 + energy * 0.16 + low * 0.08) * muteScale
         let glowGradient = Gradient(colors: [
             Color.white.opacity(glowAlpha),
-            Color.white.opacity(glowAlpha * 0.42),
+            Color.white.opacity(glowAlpha * 0.38),
             Color.clear
         ])
+        context.fill(
+            Path(ellipseIn: CGRect(
+                x: glowCenter.x - glowRadius,
+                y: glowCenter.y - glowRadius * 0.62,
+                width: glowRadius * 2.0,
+                height: glowRadius * 1.24
+            )),
+            with: .radialGradient(
+                glowGradient,
+                center: glowCenter,
+                startRadius: 4,
+                endRadius: glowRadius
+            )
+        )
+
+        // Polvo estelar / micro-partículas luminosas + destellos con halo flotando arriba y abajo de la onda
+        for (idx, p) in particles.enumerated() {
+            let life = (p.phase + t * (p.riseSpeed + energy * 0.055)).truncatingRemainder(dividingBy: 1.0)
+            let dir: Double = idx % 2 == 0 ? -1.0 : 1.0
+            let isGlint = idx < 16
+            let spreadRange = isGlint ? h * (0.20 + energy * 0.08) : h * (0.42 + energy * 0.12)
+            let px = p.xNorm * w + sin(t * p.driftFreq + p.phase * 6.28318) * p.driftAmp
+            let waveBias = sin(p.xNorm * 2.5 * Double.pi * 2.0 + t * stateSpeed * 0.9) * (24.0 * muteScale)
+            let py = baseline + waveBias * 0.45 + dir * (3.0 + life * spreadRange)
+            let fade = max(0.0, sin(life * Double.pi))
+            let twinkle = 0.52 + 0.48 * sin(t * (2.6 + p.driftFreq) + p.phase * 19.0)
+            let alpha = min(1.0, p.brightness * fade * twinkle * (0.62 + energy * 0.58) * (isMuted ? 0.38 : 1.0))
+            let d = p.size * CGFloat(0.85 + energy * 0.38)
+            if isGlint && alpha > 0.12 {
+                let haloR = Double(d) * 2.4
+                let haloRect = CGRect(x: px - haloR, y: py - haloR, width: haloR * 2.0, height: haloR * 2.0)
+                let haloGrad = Gradient(colors: [
+                    Color.white.opacity(alpha * 0.85),
+                    Color.white.opacity(alpha * 0.24),
+                    Color.clear
+                ])
                 context.fill(
-                    Path(ellipseIn: CGRect(
-                        x: glowCenter.x - glowRadius,
-                        y: glowCenter.y - glowRadius * 0.72,
-                        width: glowRadius * 2.0,
-                        height: glowRadius * 1.44
-                    )),
-                    with: .radialGradient(
-                        glowGradient,
-                        center: glowCenter,
-                        startRadius: 4,
-                        endRadius: glowRadius
-                    )
+                    Path(ellipseIn: haloRect),
+                    with: .radialGradient(haloGrad, center: CGPoint(x: px, y: py), startRadius: 0.5, endRadius: haloR)
                 )
+            }
+            let rect = CGRect(x: px - Double(d) * 0.5, y: py - Double(d) * 0.5, width: Double(d), height: Double(d))
+            context.fill(Path(ellipseIn: rect), with: .color(Color.white.opacity(alpha)))
+        }
 
-                // Micro-partículas luminosas ascendentes por encima de la onda
-                for p in particles {
-                    let life = (p.phase + t * (p.riseSpeed + energy * 0.055)).truncatingRemainder(dividingBy: 1.0)
-                    let riseRange = h * (0.50 + energy * 0.14)
-                    let px = p.xNorm * w + sin(t * p.driftFreq + p.phase * 6.28318) * p.driftAmp
-                    let py = baseline - 6.0 - life * riseRange
-                    let fade = sin(life * Double.pi)
-                    let twinkle = 0.65 + 0.35 * sin(t * (2.4 + p.driftFreq) + p.phase * 15.0)
-                    let alpha = p.brightness * fade * twinkle * (0.55 + energy * 0.65) * (isMuted ? 0.38 : 1.0)
-                    let d = p.size * CGFloat(0.82 + energy * 0.38)
-                    let rect = CGRect(x: px - Double(d) * 0.5, y: py - Double(d) * 0.5, width: Double(d), height: Double(d))
-                    context.fill(Path(ellipseIn: rect), with: .color(Color.white.opacity(alpha)))
-                }
-
-                // 4 cintas de seda luminosas superpuestas de borde a borde
-                let layers: [(freq1: Double, freq2: Double, phaseMul: Double, phaseOff: Double, amp: Double, band: Double, topAlpha: Double, strokeAlpha: Double)] = [
-                    (2.1, 3.6, 0.90, 0.00, 17.0, 22.0, 0.24, 0.66),
-                    (2.7, 4.3, -1.12, 1.85, 22.0, 28.0, 0.30, 0.80),
-                    (3.2, 5.1, 1.28, 3.30, 26.0, 24.0, 0.36, 0.92),
-                    (3.9, 6.2, -0.82, 4.90, 15.0, 14.0, 0.26, 0.98)
-                ]
+        // 6 cintas de seda luminosas entrelazadas de borde a borde (estilo malla cuántica fluida)
+        let layers: [(freq1: Double, freq2: Double, phaseMul: Double, phaseOff: Double, amp: Double, band: Double, topAlpha: Double, strokeAlpha: Double)] = [
+            (1.6, 2.9, 0.85, 0.00, 22.0, 26.0, 0.16, 0.52),
+            (2.2, 3.8, -1.05, 1.35, 30.0, 32.0, 0.22, 0.74),
+            (2.8, 4.7, 1.25, 2.65, 36.0, 28.0, 0.28, 0.88),
+            (3.4, 5.5, -0.92, 3.95, 28.0, 20.0, 0.24, 0.94),
+            (4.1, 6.4, 1.42, 5.10, 18.0, 12.0, 0.18, 0.98),
+            (2.5, 4.1, -1.32, 0.75, 42.0, 10.0, 0.12, 0.62)
+        ]
 
                 let steps = 96
                 for layer in layers {
@@ -2253,17 +2397,35 @@ struct NexusSilkWaveVisualizerView: View {
 
                     let silkGradient = Gradient(colors: [
                         Color.white.opacity((layer.topAlpha + energy * 0.14) * muteScale),
-                        Color.white.opacity((layer.topAlpha * 0.44 + low * 0.06) * muteScale),
-                        Color.white.opacity(0.02 * muteScale)
+                        Color.white.opacity((layer.topAlpha * 0.36 + low * 0.05) * muteScale),
+                        Color.white.opacity(0.015 * muteScale)
                     ])
                     context.fill(
                         ribbonPath,
                         with: .linearGradient(
                             silkGradient,
-                            startPoint: CGPoint(x: size.width * 0.5, y: baseline - 52.0),
-                            endPoint: CGPoint(x: size.width * 0.5, y: baseline + 56.0)
+                            startPoint: CGPoint(x: size.width * 0.5, y: baseline - 75.0),
+                            endPoint: CGPoint(x: size.width * 0.5, y: baseline + 75.0)
                         )
                     )
+
+                    // 4 filamentos internos tejidos (malla fina de seda)
+                    let strandFactors: [CGFloat] = [0.20, 0.40, 0.60, 0.80]
+                    let meshAlpha = (0.16 + energy * 0.12) * (isMuted ? 0.45 : 1.0)
+                    for (k, f) in strandFactors.enumerated() {
+                        var strandPath = Path()
+                        for s in 0...steps {
+                            let tp = topPoints[s]
+                            let bp = botPoints[s]
+                            let pt = CGPoint(x: tp.x, y: tp.y + (bp.y - tp.y) * f)
+                            if s == 0 { strandPath.move(to: pt) } else { strandPath.addLine(to: pt) }
+                        }
+                        context.stroke(
+                            strandPath,
+                            with: .color(Color.white.opacity(meshAlpha * (1.0 - Double(k) * 0.12))),
+                            style: StrokeStyle(lineWidth: 0.55)
+                        )
+                    }
 
                     let bloomAlpha = (0.14 + high * 0.10 + energy * 0.08) * muteScale
                     context.stroke(
@@ -2364,9 +2526,18 @@ struct AureaLiveVoiceView: View {
         ZStack {
             Color.black.ignoresSafeArea()
 
+            VStack {
+                Spacer()
+                NexusBottomHorizonGlowView(
+                    levelMeter: manager.levelMeter,
+                    stateMode: manager.visualState,
+                    isMuted: manager.isMuted
+                )
+            }
+            .ignoresSafeArea(edges: .bottom)
+
             VStack(spacing: 0) {
                 headerBar
-                liveQuickIslandPill
                 if manager.crisisDetected {
                     NexusCrisisBannerView {
                         manager.crisisDetected = false
@@ -2374,18 +2545,15 @@ struct AureaLiveVoiceView: View {
                     .padding(.horizontal, 18)
                     .padding(.top, 10)
                 }
-                Spacer(minLength: 10)
+                Spacer(minLength: 18)
                 waveHeroSection
+                Spacer(minLength: 14)
                 statusSection
                 if manager.isMediationMode {
                     mediationSpeakerBar
                 }
                 if manager.showSubtitles {
                     transcriptSection
-                }
-                Spacer(minLength: 10)
-                if manager.isPushToTalkMode {
-                    pushToTalkButton
                 }
                 if manager.isMediationMode {
                     mediationActionRow
@@ -2495,53 +2663,27 @@ struct AureaLiveVoiceView: View {
     }
 
     private var headerBar: some View {
-        HStack(alignment: .center, spacing: 10) {
+        let rawName = api.aiAssistantName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let titleLabel = (rawName.isEmpty || rawName.lowercased() == "áurea" || rawName.lowercased() == "nexus")
+            ? "Nexus Live"
+            : "\(rawName) Live"
+        return HStack(alignment: .center, spacing: 10) {
             Button(action: {
                 aiNameDraft = api.aiAssistantName
                 showRenameAiAlert = true
             }) {
-                HStack(spacing: 7) {
-                    Text("Ψ")
-                        .font(.system(size: 22, weight: .regular, design: .serif))
-                        .foregroundColor(.white)
-                    Text(api.aiAssistantName.uppercased())
-                        .font(.system(size: 17, weight: .semibold))
-                        .tracking(1.6)
-                        .foregroundColor(.white)
-                        .lineLimit(1)
-                }
+                Text(titleLabel)
+                    .font(.system(size: 22, weight: .medium))
+                    .foregroundColor(.white)
+                    .lineLimit(1)
             }
             .buttonStyle(.plain)
             .accessibilityLabel(tr(api.appLanguage, "Renombrar asistente", "Rename assistant", "Assistent umbenennen", "Renommer l'assistant", "Renomear assistente", "Rinomina assistente"))
 
-            Button(action: {
-                chatTitleDraft = manager.sessionTitle
-                showRenameChatAlert = true
-            }) {
-                HStack(spacing: 5) {
-                    Circle()
-                        .fill(manager.isConnected ? Color.white.opacity(0.82) : Color.white.opacity(0.35))
-                        .frame(width: 5.5, height: 5.5)
-                    Text(
-                        manager.isMediationMode
-                            ? tr(api.appLanguage, "Live · 2 voces", "Live · 2 voices", "Live · 2 Stimmen", "Live · 2 voix", "Live · 2 vozes", "Live · 2 voci")
-                            : "Live"
-                    )
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundColor(.white.opacity(0.76))
-                    .lineLimit(1)
-                }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 5)
-                .background(Capsule().fill(Color(white: 0.11)))
-                .overlay(Capsule().stroke(Color.white.opacity(0.10), lineWidth: 1))
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(tr(api.appLanguage, "Renombrar sesión", "Rename session", "Sitzung umbenennen", "Renommer la session", "Renomear sessão", "Rinomina sessione"))
-
             Spacer()
 
             Button(action: {
+                NexusSoundEngine.shared.playSoftTap()
                 mediationEnabledDraft = manager.isMediationMode
                 otherNameDraft = manager.otherPersonName
                 relationDraft = manager.relationshipContext
@@ -2560,99 +2702,38 @@ struct AureaLiveVoiceView: View {
         .padding(.top, 14)
     }
 
-    /// Píldora minimalista estilo Dynamic Island para ajustar ritmo de pausa o Push-to-Talk en 1 toque.
-    private var liveQuickIslandPill: some View {
-        let lang = api.appLanguage
-        let paceTitle: String = {
-            switch manager.turnPace {
-            case "fast": return tr(lang, "Ritmo Rápido · 1.0s", "Fast · 1.0s")
-            case "reflective": return tr(lang, "Ritmo Reflexivo · 2.3s", "Reflective · 2.3s")
-            default: return tr(lang, "Ritmo Natural · 1.5s", "Natural · 1.5s")
-            }
-        }()
-        return HStack(spacing: 8) {
-            Button(action: {
-                NexusHaptics.light()
-                let next = manager.turnPace == "natural" ? "reflective" : (manager.turnPace == "reflective" ? "fast" : "natural")
-                manager.setTurnPace(next)
-            }) {
-                HStack(spacing: 5) {
-                    Image(systemName: "timer")
-                        .font(.system(size: 10.5, weight: .semibold))
-                    Text(paceTitle)
-                        .font(.system(size: 11.5, weight: .medium))
-                }
-                .foregroundColor(.white.opacity(0.84))
-                .padding(.horizontal, 11)
-                .padding(.vertical, 6)
-                .background(.ultraThinMaterial)
-                .background(Color.white.opacity(0.05))
-                .clipShape(Capsule())
-                .overlay(Capsule().stroke(Color.white.opacity(0.12), lineWidth: 0.5))
-            }
-            .buttonStyle(.plain)
-
-            Button(action: {
-                NexusHaptics.light()
-                manager.setPushToTalkMode(!manager.isPushToTalkMode)
-            }) {
-                HStack(spacing: 5) {
-                    Image(systemName: manager.isPushToTalkMode ? "hand.tap.fill" : "hand.tap")
-                        .font(.system(size: 10.5, weight: .semibold))
-                    Text(tr(lang, "Pulsa y habla", "Push-to-Talk"))
-                        .font(.system(size: 11.5, weight: .medium))
-                }
-                .foregroundColor(manager.isPushToTalkMode ? .black : .white.opacity(0.75))
-                .padding(.horizontal, 11)
-                .padding(.vertical, 6)
-                .background(manager.isPushToTalkMode ? Color.white : Color.white.opacity(0.07))
-                .clipShape(Capsule())
-                .overlay(Capsule().stroke(Color.white.opacity(manager.isPushToTalkMode ? 1.0 : 0.12), lineWidth: 0.5))
-            }
-            .buttonStyle(.plain)
-        }
-        .padding(.top, 10)
-    }
-
     private var statusSection: some View {
         VStack(spacing: 8) {
-            HStack(spacing: 8) {
-                Text(activeStatusLabel)
-                    .font(.system(size: 15, weight: .regular))
-                    .tracking(0.3)
-                    .foregroundColor(.white.opacity(0.56))
+            HStack(spacing: 10) {
+                Text("\(activeStatusLabel)...")
+                    .font(.system(size: 22, weight: .regular))
+                    .tracking(0.2)
+                    .foregroundColor(.white.opacity(0.92))
 
                 if manager.isConnecting || manager.isReconnecting {
                     ProgressView()
                         .progressViewStyle(.circular)
-                        .tint(.white.opacity(0.75))
-                        .scaleEffect(0.7)
+                        .tint(.white.opacity(0.8))
+                        .scaleEffect(0.8)
                 } else {
-                    NexusMiniSoundBarsView(
-                        levelMeter: manager.levelMeter,
-                        isMuted: manager.isMuted,
-                        isActive: manager.isConnected || manager.isAiSpeaking
-                    )
+                    TimelineView(.animation(minimumInterval: 1.0 / 20.0)) { tl in
+                        let t = tl.date.timeIntervalSinceReferenceDate
+                        HStack(spacing: 5) {
+                            ForEach(0..<3, id: \.self) { idx in
+                                let wave = manager.isMuted ? 0.25 : (0.30 + 0.70 * max(0, sin(t * 4.2 - Double(idx) * 0.9)))
+                                Circle()
+                                    .fill(Color.white.opacity(wave))
+                                    .frame(width: 5.5, height: 5.5)
+                            }
+                        }
+                    }
                 }
             }
 
             if manager.isAiSpeaking {
-                Text(tr(api.appLanguage, "Toca la esfera para interrumpir", "Tap the orb to interrupt", "Kugel tippen zum Unterbrechen", "Touchez l'orbe pour interrompre", "Toque na esfera para interromper", "Tocca la sfera per interrompere"))
-                    .font(.system(size: 11, weight: .regular))
-                    .foregroundColor(.white.opacity(0.36))
-            } else if manager.isPushToTalkMode {
-                Text(manager.isHoldingToTalk
-                     ? tr(api.appLanguage, "Hablando… suelta al terminar", "Speaking… release when done")
-                     : tr(api.appLanguage, "Mantén presionado para hablar", "Hold to speak"))
-                    .font(.system(size: 11.5, weight: .medium))
-                    .foregroundColor(.white.opacity(manager.isHoldingToTalk ? 0.85 : 0.45))
-            } else if !manager.vocalProsodyLabel.isEmpty && !manager.isMuted {
-                Text(manager.vocalProsodyLabel)
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundColor(.white.opacity(0.45))
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 3)
-                    .background(Capsule().fill(Color.white.opacity(0.06)))
+                Text(tr(api.appLanguage, "Toca la onda para interrumpir", "Tap the wave to interrupt", "Welle tippen zum Unterbrechen", "Touchez l'onde pour interrompre", "Toque na onda para interromper", "Tocca l'onda per interrompere"))
+                    .font(.system(size: 11.5, weight: .regular))
+                    .foregroundColor(.white.opacity(0.38))
             }
         }
     }
@@ -2847,18 +2928,29 @@ struct AureaLiveVoiceView: View {
                         : tr(lang, "Pausar", "Pause", "Pausieren", "Pause", "Pausar", "Pausa"))
             )
 
-            // 3. Micrófono
+            // 3. Micrófono (con halo luminoso sutil cuando está activo, estilo referencia)
             Button(action: {
                 NexusHaptics.light()
                 manager.toggleMute()
             }) {
-                Image(systemName: manager.isMuted ? "mic.slash" : "mic")
-                    .font(.system(size: 19, weight: .light))
-                    .foregroundColor(manager.isMuted ? .black : .white.opacity(0.92))
-                    .frame(width: 54, height: 54)
-                    .background(manager.isMuted ? Color.white : Color.white.opacity(0.07))
-                    .overlay(Circle().stroke(Color.white.opacity(manager.isMuted ? 0.95 : 0.12), lineWidth: 1))
-                    .clipShape(Circle())
+                ZStack {
+                    if !manager.isMuted {
+                        Circle()
+                            .fill(
+                                RadialGradient(
+                                    colors: [Color.white.opacity(0.38), Color.white.opacity(0.0)],
+                                    center: .center,
+                                    startRadius: 2,
+                                    endRadius: 28
+                                )
+                            )
+                            .frame(width: 56, height: 56)
+                    }
+                    Image(systemName: manager.isMuted ? "mic.slash" : "mic.fill")
+                        .font(.system(size: 19, weight: .regular))
+                        .foregroundColor(manager.isMuted ? .white.opacity(0.42) : .white)
+                        .frame(width: 50, height: 50)
+                }
             }
             .buttonStyle(.plain)
             .accessibilityLabel(
@@ -2867,17 +2959,19 @@ struct AureaLiveVoiceView: View {
                     : tr(lang, "Silenciar micrófono", "Mute microphone", "Mikrofon stumm", "Couper le micro", "Silenciar microfone", "Silenzia microfono")
             )
 
-            // 4. Finalizar (botón blanco sólido)
+            // 4. Finalizar (botón circular oscuro translúcido elegante)
             Button(action: {
                 NexusHaptics.medium()
+                NexusSoundEngine.shared.playLiveEnd()
                 manager.stopSession()
                 dismiss()
             }) {
                 Image(systemName: "xmark")
-                    .font(.system(size: 19, weight: .medium))
-                    .foregroundColor(.black)
-                    .frame(width: 54, height: 54)
-                    .background(Color.white)
+                    .font(.system(size: 18, weight: .medium))
+                    .foregroundColor(.white)
+                    .frame(width: 48, height: 48)
+                    .background(Color.white.opacity(0.16))
+                    .overlay(Circle().stroke(Color.white.opacity(0.14), lineWidth: 0.5))
                     .clipShape(Circle())
             }
             .buttonStyle(.plain)

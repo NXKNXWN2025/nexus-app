@@ -38,7 +38,7 @@ class GeminiLiveClient(
     fun connectWithToken(wsUrl: String, setupMessageJson: String?) {
         disconnect()
         if (wsUrl.isBlank()) {
-            onError("No se recibió dirección de conexión para Áurea.")
+            onError("No se recibió dirección de conexión para la sesión de voz.")
             return
         }
 

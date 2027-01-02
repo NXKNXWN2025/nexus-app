@@ -133,6 +133,7 @@ struct ContentView: View {
 
             if showSplash {
                 NexusSplashView {
+                    NexusSoundEngine.shared.playAppOpen()
                     withAnimation(.easeOut(duration: 0.35)) {
                         showSplash = false
                     }
@@ -849,7 +850,7 @@ struct NexusChatView: View {
 
     private var brandTitle: String {
         let n = api.aiAssistantName.trimmingCharacters(in: .whitespacesAndNewlines)
-        return (n.isEmpty || n == "Áurea" || n.lowercased() == "nexus") ? "NEXUS" : n.uppercased()
+        return (n.isEmpty || n == "Áurea" || n.lowercased() == "nexus") ? "Nexus" : n
     }
 
     private var quickPrompts: [String] {
@@ -1056,14 +1057,20 @@ struct NexusChatView: View {
                                 }
                             },
                             onNewLiveChat: { customTitle in
-                                let newLive = startNewThread(isLive: true, customTitle: customTitle)
                                 withAnimation(.spring(response: 0.30, dampingFraction: 0.88)) {
                                     isSidebarOpen = false
                                 }
-                                liveSessionThreadId = newLive.id
-                                liveInitialTitle = newLive.title
-                                liveInitialHistory = []
-                                showAureaVoice = true
+                                DispatchQueue.main.asyncAfter(deadline: .now() + 0.22) {
+                                    if !customTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                                        let newLive = startNewThread(isLive: true, customTitle: customTitle)
+                                        liveSessionThreadId = newLive.id
+                                        liveInitialTitle = newLive.title
+                                        liveInitialHistory = []
+                                        showAureaVoice = true
+                                    } else {
+                                        prepareAndOpenLiveVoice()
+                                    }
+                                }
                             },
                             onRename: { id, newTitle in
                                 renameThread(id: id, to: newTitle)
@@ -1208,6 +1215,7 @@ struct NexusChatView: View {
                 Button(action: {
                     isInputFocused = false
                     NexusHaptics.light()
+                    NexusSoundEngine.shared.playSoftTap()
                     withAnimation(.spring(response: 0.30, dampingFraction: 0.88)) {
                         isSidebarOpen = true
                     }
@@ -1264,15 +1272,11 @@ struct NexusChatView: View {
                     Text("\(api.dailyUsed)/\(api.dailyLimit) \(tr(lang, "consultas hoy", "queries today", "Anfragen heute", "requêtes aujourd'hui", "consultas hoje", "richieste oggi"))")
                 } label: {
                     VStack(spacing: 1) {
-                        HStack(spacing: 8) {
-                            Text("Ψ")
-                                .font(.system(size: 22, weight: .regular, design: .serif))
-                            Text(brandTitle)
-                                .font(.system(size: 17, weight: .semibold))
-                                .tracking(2.8)
-                                .lineLimit(1)
-                        }
-                        .foregroundColor(.white)
+                        Text(brandTitle)
+                            .font(.system(size: 17, weight: .semibold))
+                            .tracking(-0.2)
+                            .lineLimit(1)
+                            .foregroundColor(.white)
                         Text(tr(lang, "Asistente Clínico", "Clinical Assistant", "Klinischer Assistent", "Assistant Clinique", "Assistente Clínico", "Assistente Clinico"))
                             .font(.system(size: 11.5, weight: .regular))
                             .foregroundColor(.white.opacity(0.55))
@@ -1594,7 +1598,7 @@ struct NexusChatView: View {
                     Button(action: {
                         analyzeThoughtsForText(msg.text)
                     }) {
-                        Label(tr(api.appLanguage, "Analizar pensamientos", "Analyze thoughts", "Gedanken analysieren", "Analyser les pensées", "Analisar pensamentos", "Analizza pensieri"), systemImage: "sparkles")
+                        Label(tr(api.appLanguage, "Analizar pensamientos", "Analyze thoughts", "Gedanken analysieren", "Analyser les pensées", "Analisar pensamentos", "Analizza pensieri"), systemImage: "text.magnifyingglass")
                     }
                     if isProfessional || messages.count >= 2 {
                         Button(action: { generateRealSoapFromChat() }) {
@@ -1933,14 +1937,8 @@ struct NexusChatView: View {
                 }
                 .accessibilityLabel(tr(lang, "Detener respuesta", "Stop reply", "Antwort stoppen", "Arrêter", "Parar resposta", "Ferma risposta"))
             } else if isEmptyInput {
-                Image(systemName: "waveform")
-                    .font(.system(size: 16, weight: .bold))
-                    .frame(width: 38, height: 38)
-                    .background(Color.white)
-                    .foregroundColor(.black)
-                    .clipShape(Circle())
-                    .contentShape(Circle())
-                    .onTapGesture {
+                HStack(spacing: 6) {
+                    Button(action: {
                         isInputFocused = false
                         if api.canSendAttachment {
                             NexusHaptics.light()
@@ -1949,16 +1947,37 @@ struct NexusChatView: View {
                         } else {
                             showAttachmentLimitAlert = true
                         }
+                    }) {
+                        Image(systemName: "mic")
+                            .font(.system(size: 17, weight: .regular))
+                            .foregroundColor(.white.opacity(0.68))
+                            .frame(width: 34, height: 38)
+                            .contentShape(Rectangle())
                     }
-                    .onLongPressGesture(minimumDuration: 0.45) {
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(tr(lang, "Nota de voz", "Voice note", "Sprachnotiz", "Note vocale", "Nota de voz", "Nota vocale"))
+
+                    Button(action: {
                         isInputFocused = false
                         NexusHaptics.medium()
+                        NexusSoundEngine.shared.playSoftTap()
                         prepareAndOpenLiveVoice()
+                    }) {
+                        Image(systemName: "waveform")
+                            .font(.system(size: 16, weight: .bold))
+                            .frame(width: 38, height: 38)
+                            .background(Color.white)
+                            .foregroundColor(.black)
+                            .clipShape(Circle())
                     }
-                    .accessibilityAddTraits(.isButton)
-                    .accessibilityLabel(tr(lang, "Nota de voz (mantén para voz en vivo)", "Voice note (hold for live voice)", "Sprachnotiz (halten für Live)", "Note vocale (maintenir pour le direct)", "Nota de voz (segure para ao vivo)", "Nota vocale (tieni premuto per live)"))
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(tr(lang, "Iniciar Nexus Live", "Start Nexus Live", "Nexus Live starten", "Démarrer Nexus Live", "Iniciar Nexus Live", "Avvia Nexus Live"))
+                }
             } else {
-                Button(action: send) {
+                Button(action: {
+                    NexusSoundEngine.shared.playMessageSent()
+                    send()
+                }) {
                     Image(systemName: "arrow.up")
                         .font(.system(size: 16, weight: .bold))
                         .frame(width: 38, height: 38)
@@ -2551,37 +2570,38 @@ struct ChatThreadsSheetView: View {
     var body: some View {
         let lang = api.appLanguage
         VStack(spacing: 0) {
-            // Cabecera del sidebar vertical estilo ChatGPT / Gemini
+            // Cabecera del sidebar vertical limpia estilo Apple
             HStack(spacing: 10) {
-                HStack(spacing: 7) {
-                    Text("Ψ")
-                        .font(.system(size: 20, weight: .regular, design: .serif))
-                        .foregroundColor(.white)
-                    Text("NEXUS")
-                        .font(.system(size: 14.5, weight: .semibold))
-                        .tracking(2.2)
-                        .foregroundColor(.white)
-                }
+                Text(tr(lang, "Conversaciones", "Conversations", "Unterhaltungen", "Conversations", "Conversas", "Conversazioni"))
+                    .font(.system(size: 18, weight: .semibold))
+                    .tracking(-0.2)
+                    .foregroundColor(.white)
                 Spacer()
-                Button(action: onClose) {
-                    Image(systemName: "sidebar.left")
-                        .font(.system(size: 17, weight: .regular))
-                        .foregroundColor(.white.opacity(0.72))
-                        .frame(width: 34, height: 34)
+                Button(action: {
+                    NexusSoundEngine.shared.playSoftTap()
+                    onClose()
+                }) {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 12.5, weight: .semibold))
+                        .foregroundColor(.white.opacity(0.78))
+                        .frame(width: 30, height: 30)
+                        .background(Color.white.opacity(0.08))
+                        .overlay(Circle().stroke(Color.white.opacity(0.10), lineWidth: 0.75))
+                        .clipShape(Circle())
                 }
                 .buttonStyle(.plain)
             }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, 18)
             .padding(.top, 14)
-            .padding(.bottom, 10)
+            .padding(.bottom, 12)
 
-            // Buscador limpio
+            // Buscador estilo Apple pill
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass")
-                    .font(.system(size: 13))
+                    .font(.system(size: 13.5))
                     .foregroundColor(.white.opacity(0.42))
                 TextField(
-                    tr(lang, "Buscar chats…", "Search chats…", "Chats suchen…", "Rechercher…", "Buscar chats…", "Cerca chat…"),
+                    tr(lang, "Buscar conversaciones…", "Search conversations…", "Chats suchen…", "Rechercher…", "Buscar conversas…", "Cerca chat…"),
                     text: $searchText
                 )
                 .font(.system(size: 14))
@@ -2590,55 +2610,89 @@ struct ChatThreadsSheetView: View {
                 if !searchText.isEmpty {
                     Button(action: { searchText = "" }) {
                         Image(systemName: "xmark.circle.fill")
-                            .font(.system(size: 13))
+                            .font(.system(size: 13.5))
                             .foregroundColor(.white.opacity(0.45))
                     }
                     .buttonStyle(.plain)
                 }
             }
             .padding(.horizontal, 12)
-            .padding(.vertical, 9)
-            .background(Color(white: 0.11))
-            .overlay(RoundedRectangle(cornerRadius: 11).stroke(Color.white.opacity(0.09), lineWidth: 1))
-            .cornerRadius(11)
+            .padding(.vertical, 10)
+            .background(Color(red: 0.08, green: 0.08, blue: 0.095))
+            .overlay(RoundedRectangle(cornerRadius: 13).stroke(Color.white.opacity(0.08), lineWidth: 0.75))
+            .cornerRadius(13)
             .padding(.horizontal, 14)
-            .padding(.bottom, 10)
+            .padding(.bottom, 12)
 
-            // Acciones principales en columna vertical (igual que ChatGPT / Gemini)
-            VStack(spacing: 6) {
-                Button(action: onNewChat) {
+            // Acciones principales estilo Apple: Nuevo chat + Nexus Live
+            VStack(spacing: 8) {
+                Button(action: {
+                    NexusHaptics.light()
+                    NexusSoundEngine.shared.playSoftTap()
+                    onNewChat()
+                }) {
                     HStack(spacing: 10) {
                         Image(systemName: "square.and.pencil")
-                            .font(.system(size: 15, weight: .medium))
+                            .font(.system(size: 15, weight: .semibold))
                         Text(tr(lang, "Nuevo chat", "New chat", "Neuer Chat", "Nouveau chat", "Novo chat", "Nuova chat"))
                             .font(.system(size: 14.5, weight: .semibold))
                         Spacer()
+                        Image(systemName: "plus")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundColor(.black.opacity(0.55))
                     }
                     .foregroundColor(.black)
-                    .padding(.horizontal, 13)
-                    .padding(.vertical, 10)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 11.5)
                     .background(Color.white)
-                    .cornerRadius(11)
+                    .cornerRadius(13)
                 }
                 .buttonStyle(.plain)
 
                 Button(action: {
-                    newLiveTitleDraft = ""
-                    showNewLiveAlert = true
+                    NexusHaptics.medium()
+                    NexusSoundEngine.shared.playLiveConnect()
+                    onNewLiveChat("")
                 }) {
-                    HStack(spacing: 10) {
-                        Image(systemName: "waveform")
-                            .font(.system(size: 14, weight: .medium))
-                        Text(tr(lang, "Chat de voz en vivo", "Live voice chat", "Live-Sprachchat", "Chat vocal en direct", "Chat de voz ao vivo", "Chat vocale live"))
-                            .font(.system(size: 14, weight: .medium))
+                    HStack(spacing: 11) {
+                        ZStack {
+                            Circle()
+                                .fill(Color.white.opacity(0.12))
+                                .frame(width: 32, height: 32)
+                                .overlay(Circle().stroke(Color.white.opacity(0.22), lineWidth: 0.75))
+                            Image(systemName: "waveform")
+                                .font(.system(size: 14.5, weight: .semibold))
+                                .foregroundColor(.white)
+                        }
+                        VStack(alignment: .leading, spacing: 1.5) {
+                            HStack(spacing: 5) {
+                                Text(tr(lang, "Voz en vivo", "Live Voice", "Live-Stimme", "Voix en direct", "Voz ao vivo", "Voce live"))
+                                    .font(.system(size: 14, weight: .semibold))
+                                    .foregroundColor(.white)
+                                Circle()
+                                    .fill(Color.white.opacity(0.85))
+                                    .frame(width: 5.5, height: 5.5)
+                            }
+                            Text(tr(lang, "Conversación en tiempo real", "Real-time conversation", "Echtzeit-Gespräch", "Conversation en direct", "Conversa em tempo real", "Conversazione in tempo reale"))
+                                .font(.system(size: 11.5))
+                                .foregroundColor(.white.opacity(0.52))
+                        }
                         Spacer()
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundColor(.white.opacity(0.38))
                     }
-                    .foregroundColor(.white.opacity(0.92))
-                    .padding(.horizontal, 13)
+                    .padding(.horizontal, 12)
                     .padding(.vertical, 10)
-                    .background(Color(white: 0.11))
-                    .overlay(RoundedRectangle(cornerRadius: 11).stroke(Color.white.opacity(0.10), lineWidth: 1))
-                    .cornerRadius(11)
+                    .background(
+                        LinearGradient(
+                            colors: [Color(red: 0.10, green: 0.10, blue: 0.125), Color(red: 0.075, green: 0.075, blue: 0.09)],
+                            startPoint: .leading,
+                            endPoint: .trailing
+                        )
+                    )
+                    .overlay(RoundedRectangle(cornerRadius: 13).stroke(Color.white.opacity(0.13), lineWidth: 0.8))
+                    .cornerRadius(13)
                 }
                 .buttonStyle(.plain)
             }
@@ -2693,7 +2747,7 @@ struct ChatThreadsSheetView: View {
                         .foregroundColor(.white)
                 }
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(api.currentUserName.isEmpty ? "Nexus" : api.currentUserName)
+                    Text(api.currentUserName.isEmpty ? tr(lang, "Mi cuenta", "My account") : api.currentUserName)
                         .font(.system(size: 13.5, weight: .semibold))
                         .foregroundColor(.white)
                         .lineLimit(1)
@@ -2758,10 +2812,14 @@ struct ChatThreadsSheetView: View {
         let lang = api.appLanguage
         let isActive = item.id == activeThreadId
         HStack(spacing: 10) {
-            Image(systemName: item.isLiveSession ? "waveform" : "bubble.left")
-                .font(.system(size: 13))
-                .foregroundColor(isActive ? .white : .white.opacity(0.45))
-                .frame(width: 20)
+            ZStack {
+                RoundedRectangle(cornerRadius: 8)
+                    .fill(isActive ? Color.white.opacity(0.14) : Color.white.opacity(0.05))
+                    .frame(width: 28, height: 28)
+                Image(systemName: item.isLiveSession ? "waveform" : "bubble.left")
+                    .font(.system(size: 12.5, weight: .medium))
+                    .foregroundColor(isActive ? .white : .white.opacity(0.52))
+            }
 
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 5) {
