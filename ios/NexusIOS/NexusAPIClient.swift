@@ -676,6 +676,16 @@ final class NexusAPIClient: ObservableObject {
         }
     }
 
+    func sendChat(
+        text: String,
+        history: [[String: String]] = [],
+        isProfessional: Bool = false
+    ) async -> (reply: String?, error: String?) {
+        let out = await sendChatMessage(text, history: history, isProfessional: isProfessional)
+        let trimmed = out.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? (nil, "Sin respuesta") : (trimmed, nil)
+    }
+
     func sendChatMessage(
         _ text: String,
         history: [[String: String]] = [],

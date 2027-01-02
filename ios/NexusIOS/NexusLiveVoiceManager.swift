@@ -1880,15 +1880,7 @@ final class NexusLiveVoiceManager: NSObject, ObservableObject {
         default:
             instruction = "[CAMBIO DE MODO EN VIVO: CONVERSACIÓN LIBRE] Vuelve a conversación natural fluida, cercana y reflexiva."
         }
-        let payload: [String: Any] = [
-            "clientContent": [
-                "turns": [
-                    ["role": "user", "parts": [["text": instruction]]]
-                ],
-                "turnComplete": true
-            ]
-        ]
-        sendRawJSON(payload, gen: sessionGeneration)
+        sendSessionContextCue(instruction, turnComplete: true)
     }
 
     func captureCameraHDNow() {
@@ -1896,18 +1888,10 @@ final class NexusLiveVoiceManager: NSObject, ObservableObject {
         NexusHaptics.medium()
         NexusSoundEngine.shared.playSoftTap()
         cameraController.captureHighResFrame()
-        let payload: [String: Any] = [
-            "clientContent": [
-                "turns": [
-                    [
-                        "role": "user",
-                        "parts": [["text": "[CAPTURA HD EN VIVO]: Acabo de capturar una foto en alta definición con la cámara. Lee todo el texto, ejercicio o caso visible y dame la solución exacta paso a paso."]]
-                    ]
-                ],
-                "turnComplete": true
-            ]
-        ]
-        sendRawJSON(payload, gen: sessionGeneration)
+        sendSessionContextCue(
+            "[CAPTURA HD EN VIVO]: Acabo de capturar una foto en alta definición con la cámara. Lee todo el texto, ejercicio o caso visible y dame la solución exacta paso a paso.",
+            turnComplete: true
+        )
     }
 
     private func notifyVisionModeChanged(enabled: Bool) {

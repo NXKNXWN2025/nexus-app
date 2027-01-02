@@ -973,7 +973,7 @@ struct NexusProgressView: View {
         if let data = try? JSONEncoder().encode(entries) {
             UserDefaults.standard.set(data, forKey: "nexus_journal_entries")
         }
-        NexusCloudSyncManager.shared.backupNow(api: api) { _, _ in }
+        NexusCloudSyncManager.shared.syncNow(api: api) { _, _ in }
     }
 
     private func loadEntries() {

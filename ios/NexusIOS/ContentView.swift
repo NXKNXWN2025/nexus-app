@@ -2713,7 +2713,11 @@ struct NexusChatView: View {
         guard !clean.isEmpty else { return }
         if let lastIdx = messages.lastIndex(where: { $0.isUser }) {
             messages = Array(messages.prefix(lastIdx))
-            persistCurrentThread()
+            if let curId = activeThreadId, let tIdx = threads.firstIndex(where: { $0.id == curId }) {
+                threads[tIdx].messages = messages
+                threads[tIdx].updatedAt = Date()
+                ChatThreadStore.saveThreads(threads)
+            }
         }
         inputText = clean
         send()
@@ -3731,7 +3735,7 @@ struct NexusSettingsView: View {
                 }
             }
             .tint(.white)
-            .onChange(of: smart4hRemindersEnabled) { _, newValue in
+            .onChange(of: smart4hRemindersEnabled) { newValue in
                 NexusSmart4HourNotificationManager.shared.setEnabled(newValue)
             }
 
@@ -3747,7 +3751,7 @@ struct NexusSettingsView: View {
                 }
             }
             .tint(.white)
-            .onChange(of: uiSoundsEnabled) { _, newValue in
+            .onChange(of: uiSoundsEnabled) { newValue in
                 NexusSoundEngine.shared.isEnabled = newValue
                 if newValue { NexusSoundEngine.shared.playSuccess() }
             }
@@ -3822,7 +3826,7 @@ struct NexusSettingsView: View {
                         .foregroundColor(.gray)
                 }
             }
-            .onChange(of: profileAvatarPickerItem) { _, newItem in
+            .onChange(of: profileAvatarPickerItem) { newItem in
                 guard let newItem else { return }
                 Task {
                     if let data = try? await newItem.loadTransferable(type: Data.self),
