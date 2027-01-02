@@ -64,9 +64,8 @@ class ProactiveIntelligenceWorker(context: Context, params: WorkerParameters) : 
 
         private fun buildSmartMessage(context: Context, hour: Int): Pair<String, String> {
             val pendingHabits = try {
-                val store = HabitsStore(context)
-                val today = store.todayKey()
-                store.load().count { !it.completedDates.contains(today) }
+                val today = HabitsStore.todayKey()
+                HabitsStore.load(context).count { !it.completedDates.contains(today) }
             } catch (_: Exception) {
                 0
             }
